@@ -4,7 +4,7 @@ package io.openemu.mobile;
 enum ConsoleSystem {
     GAME_BOY("gb","Game Boy","GB",0xffb5e7a0,true,"gb"),
     GAME_BOY_COLOR("gbc","Game Boy Color","GBC",0xffe7b5f0,true,"gbc"),
-    GAME_BOY_ADVANCE("gba","Game Boy Advance","GBA",0xffaabdf7,false,"gba"),
+    GAME_BOY_ADVANCE("gba","Game Boy Advance","GBA",0xffaabdf7,true,"gba"),
     NINTENDO_DS("nds","Nintendo DS","DS",0xffa4dce4,false,"nds"),
     NES("nes","Nintendo Entertainment System","NES",0xfff6b1a6,false,"nes"),
     SNES("snes","Super Nintendo","SNES",0xffe3c5a2,false,"sfc");

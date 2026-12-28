@@ -64,6 +64,29 @@ final class ConsoleSkin {
             c("SELECT",4,74,h-43,76,24,true,GRAY),
             c("START",8,166,h-43,76,24,true,GRAY));
     }
+    static ConsoleSkin mobileAdvance(float width,float height){
+        ConsoleSkin b=of(ConsoleSystem.GAME_BOY_ADVANCE);
+        if(width<=0||height<=0)return b;
+        if(width>height){
+            float h=Math.max(210,Math.min(330,560*height/width));
+            float sh=h-40,sw=Math.min(340,sh*1.5f);sh=sw/1.5f;
+            float y=(h-sh)/2,ds=Math.min(92,h-90);
+            return new ConsoleSkin(b.name,560,h,b.shell,b.edge,b.ink,b.bezel,b.display,
+                r((560-sw)/2,y,sw,sh),null,r(10,(h-ds)/2,ds,ds),
+                c("L",256,10,7,88,24,true,GRAY),c("R",512,462,7,88,24,true,GRAY),
+                c("B",2,455,h/2+5,43,43,true,DARK),c("A",1,507,h/2-36,43,43,true,DARK),
+                c("SELECT",4,12,h-37,88,25,true,GRAY),c("START",8,460,h-37,88,25,true,GRAY));
+        }
+        float h=Math.max(410,Math.min(680,320*height/width)),sh=292/1.5f;
+        float top=14+sh+52,bottom=h-55,band=bottom-top;
+        float dsize=Math.min(132,Math.max(80,band)),dy=top+(band-dsize)/2;
+        float button=Math.min(66,Math.max(48,band*.62f)),center=top+band/2,stagger=Math.min(15,Math.max(0,(band-button)/2));
+        return new ConsoleSkin(b.name,320,h,b.shell,b.edge,b.ink,b.bezel,b.display,
+            r(14,14,292,sh),null,r(14,dy,dsize,dsize),
+            c("L",256,14,14+sh+10,100,26,true,GRAY),c("R",512,206,14+sh+10,100,26,true,GRAY),
+            c("B",2,166,center-button/2+stagger,button,button,true,DARK),c("A",1,242,center-button/2-stagger,button,button,true,DARK),
+            c("SELECT",4,74,h-43,76,24,true,GRAY),c("START",8,166,h-43,76,24,true,GRAY));
+    }
     int input(float x,float y){
         float dx=(x-dpad[0])/dpad[2]-.5f,dy=(y-dpad[1])/dpad[3]-.5f;
         if(Math.abs(dx)<=.5f&&Math.abs(dy)<=.5f){

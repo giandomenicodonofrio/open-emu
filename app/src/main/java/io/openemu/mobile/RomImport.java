@@ -6,8 +6,8 @@ import java.util.zip.*;
 
 /** Import a raw ROM or one ROM from an archive; never extract archive paths to disk. */
 final class RomImport {
-    static final int ROM_LIMIT=8*1024*1024;
-    private static final int ZIP_LIMIT=16*1024*1024;
+    static final int ROM_LIMIT=32*1024*1024;
+    private static final int ZIP_LIMIT=48*1024*1024;
     private static final int MAX_ENTRIES=128;
 
     static final class Result {
@@ -25,7 +25,7 @@ final class RomImport {
         boolean signature=file.length>=4&&file[0]==0x50&&file[1]==0x4b&&
             ((file[2]==3&&file[3]==4)||(file[2]==5&&file[3]==6)||(file[2]==7&&file[3]==8));
         if(signature||name.toLowerCase(Locale.ROOT).endsWith(".zip"))return archive(file);
-        if(file.length>ROM_LIMIT)throw new IOException("ROM exceeds 8 MB");
+        if(file.length>ROM_LIMIT)throw new IOException("ROM exceeds 32 MB");
         return new Result(name,file,RomHeader.detect(file));
     }
 
@@ -42,15 +42,15 @@ final class RomImport {
                 String name=path.substring(path.lastIndexOf('/')+1);
                 String lower=name.toLowerCase(Locale.ROOT);
                 boolean candidate=!entry.isDirectory()&&!path.startsWith("__MACOSX/")&&!name.startsWith(".")&&
-                    (lower.endsWith(".gb")||lower.endsWith(".gbc"));
+                    (lower.endsWith(".gb")||lower.endsWith(".gbc")||lower.endsWith(".gba"));
                 ByteArrayOutputStream out=candidate?new ByteArrayOutputStream():null;
                 int n;
                 while((n=zip.read(buffer))!=-1){
                     if(n==0)continue;
                     total+=n;
-                    if(total>ZIP_LIMIT)throw new IOException("ZIP expands beyond 16 MB");
+                    if(total>ZIP_LIMIT)throw new IOException("ZIP expands beyond 48 MB");
                     if(out!=null){
-                        if(out.size()+n>ROM_LIMIT)throw new IOException("ROM exceeds 8 MB");
+                        if(out.size()+n>ROM_LIMIT)throw new IOException("ROM exceeds 32 MB");
                         out.write(buffer,0,n);
                     }
                 }
@@ -64,7 +64,7 @@ final class RomImport {
                 }
             }
         }
-        if(result==null)throw new IOException(invalid==null?"ZIP contains no supported .gb or .gbc ROM":"Invalid ROM in ZIP: "+invalid.getMessage());
+        if(result==null)throw new IOException(invalid==null?"ZIP contains no supported .gb, .gbc or .gba ROM":"Invalid ROM in ZIP: "+invalid.getMessage());
         return result;
     }
 
@@ -72,7 +72,7 @@ final class RomImport {
         ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buffer=new byte[8192];int n;
         while((n=in.read(buffer))!=-1){
             if(n==0)continue;
-            if(out.size()+n>max)throw new IOException("File exceeds 16 MB");
+            if(out.size()+n>max)throw new IOException("File exceeds 48 MB");
             out.write(buffer,0,n);
         }
         return out.toByteArray();

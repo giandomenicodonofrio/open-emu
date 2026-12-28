@@ -25,7 +25,10 @@ public final class ImportSmoke {
         reject(zip(gtaShape,"a.gbc","b.gbc"),"multi.zip");
         reject(zip(gtaShape,"readme.txt"),"empty.zip");
         reject(zip(new byte[9*1024*1024],"big.gbc"),"big.zip");
-        reject(zip(new byte[17*1024*1024],"huge.txt"),"bomb.zip");
+        reject(zip(new byte[49*1024*1024],"huge.txt"),"bomb.zip");
+        byte[] gba=new byte[32*1024*1024];gba[0xb2]=(byte)0x96;gba[0xbd]=(byte)(-0x19-0x96);
+        if(read(gba,"game.gba").system!=ConsoleSystem.GAME_BOY_ADVANCE)throw new AssertionError("GBA routing");
+        if(read(zip(gba,"game.gba"),"game.zip").system!=ConsoleSystem.GAME_BOY_ADVANCE)throw new AssertionError("GBA ZIP routing");
         reject(new byte[32],"bad.zip");
         System.out.println("Raw and ZIP ROM import tests passed");
     }

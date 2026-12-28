@@ -10,6 +10,7 @@ public final class InputSmoke {
         l.update(48);eq(l.nextFrame(),0);
         l.reset();eq(l.nextFrame(),0);
         l.update(8);l.reset();eq(l.nextFrame(),0);
+        l.update(256|512);l.update(0);eq(l.nextFrame(),768);eq(l.nextFrame(),768);eq(l.nextFrame(),0);
         System.out.println("Input latch tests passed");
     }
 }

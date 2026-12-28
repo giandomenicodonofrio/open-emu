@@ -15,7 +15,13 @@ final class RomHeader {
         int cart=bytes[0x147]&255;
         if(cart!=0&&cart!=1&&cart!=2&&cart!=3&&cart!=5&&cart!=6&&cart!=8&&cart!=9&&cart!=0x11&&cart!=0x12&&cart!=0x13&&cart!=0x19&&cart!=0x1a&&cart!=0x1b)throw new IOException("Unsupported DMG cartridge");
     }
+    static boolean gbaHeader(byte[] bytes){
+        if(bytes.length<192||bytes.length>32*1024*1024||(bytes[0xb2]&255)!=0x96)return false;
+        int check=0;for(int i=0xa0;i<=0xbc;i++)check-=bytes[i]&255;
+        return ((check-0x19)&255)==(bytes[0xbd]&255);
+    }
     static ConsoleSystem detect(byte[] bytes)throws IOException{
+        if(gbaHeader(bytes))return ConsoleSystem.GAME_BOY_ADVANCE;
         common(bytes);
         int color=bytes[0x143]&255;
         if(color==0x80||color==0xc0){

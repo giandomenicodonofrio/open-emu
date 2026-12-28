@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
     private static native void coreClose();
     private static native byte[] coreSnapshot();
     private static native boolean coreRestore(byte[] data,int[] frame);
-    private static final int PICK=20, EXPORT=21, IMPORT_SAVE=22, LIMIT=8*1024*1024, STATE_LIMIT=1024*1024+32;
+    private static final int PICK=20, EXPORT=21, IMPORT_SAVE=22, LIMIT=32*1024*1024, STATE_LIMIT=2*1024*1024+32;
     private static final long PERIOD=16742706L;
     private static final int BG=0xff101419, PANEL=0xff1d242d, FG=0xfff0f3f5, SUB=0xffa4afbd, ACCENT=0xffb5e7a0;
     private static final ConsoleSystem DMG=ConsoleSystem.GAME_BOY;
@@ -45,12 +45,12 @@ public final class MainActivity extends Activity {
         public int sampleRate(){return 32768;}
         public long framePeriod(){return PERIOD;}
     };
-    private final CoreManager coreManager=new CoreManager(dmgCore,new SameBoyCore());
+    private final CoreManager coreManager=new CoreManager(dmgCore,new SameBoyCore(),new MgbaCore());
     private EmulationCore core=dmgCore;
     private ConsoleSystem activeSystem=DMG;
-    private final int[] frame=new int[160*144];
+    private int[] frame=new int[160*144];
     private short[] sound=new short[dmgCore.audioCount()];
-    private final Bitmap bitmap=Bitmap.createBitmap(core.width(),core.height(),Bitmap.Config.ARGB_8888);
+    private Bitmap bitmap=Bitmap.createBitmap(core.width(),core.height(),Bitmap.Config.ARGB_8888);
     private int touchKeys, gamepadKeys, speed=1;
     private final InputLatch inputLatch=new InputLatch();
     private String pendingGame;
@@ -106,6 +106,7 @@ public final class MainActivity extends Activity {
     }
     private void leavePlayer(){
         playing=false;paused=true;clearInput();stopLoop();saveGame();
+        if(getRequestedOrientation()!=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         applyPlayerInsets();
     }
@@ -145,14 +146,14 @@ public final class MainActivity extends Activity {
         String previous=getPreferences(0).getString("last",null);
         if(previous==null||!previous.matches("[0-9a-f]{64}"))return null;
         String lastSystem=getPreferences(0).getString("last_system","gb");
-        ConsoleSystem system=lastSystem.equals("gbc")?ConsoleSystem.GAME_BOY_COLOR:DMG;
+        ConsoleSystem system=lastSystem.equals("gba")?ConsoleSystem.GAME_BOY_ADVANCE:lastSystem.equals("gbc")?ConsoleSystem.GAME_BOY_COLOR:DMG;
         File f=new File(romDir(system),previous+"."+system.extension);return f.isFile()?f:null;
     }
     private File romDir(ConsoleSystem system){
         // Keep v0.1/v0.2 paths intact for Game Boy. New cores get their own namespace.
         return system==DMG?library:new File(getFilesDir(),"roms/"+system.id);
     }
-    private ConsoleSystem systemOf(File f){return f.getName().endsWith(".gbc")?ConsoleSystem.GAME_BOY_COLOR:DMG;}
+    private ConsoleSystem systemOf(File f){return f.getName().endsWith(".gba")?ConsoleSystem.GAME_BOY_ADVANCE:f.getName().endsWith(".gbc")?ConsoleSystem.GAME_BOY_COLOR:DMG;}
     private File scoped(File base,ConsoleSystem system){File dir=system==DMG?base:new File(base,system.id);dir.mkdirs();return dir;}
     private File saveFile(String suffix){return new File(scoped(saves,activeSystem),gameId+suffix);}
     private File[] games(ConsoleSystem system){
@@ -216,7 +217,7 @@ public final class MainActivity extends Activity {
             add(gameList,tile,10);
         }
         countLabel.setText(shown+" of "+fs.length+" games"+(favoritesOnly?"  •  Favorites":""));
-        if(shown==0){LinearLayout empty=card();add(empty,heading(fs.length==0?"Your library is empty":"No matching games",18),6);add(empty,secondary(fs.length==0?"Import a compatible .gb, .gbc or .zip file to get started.":"Try a different search or filter."),0);add(gameList,empty,8);}
+        if(shown==0){LinearLayout empty=card();add(empty,heading(fs.length==0?"Your library is empty":"No matching games",18),6);add(empty,secondary(fs.length==0?"Import a compatible .gb, .gbc, .gba or .zip file to get started.":"Try a different search or filter."),0);add(gameList,empty,8);}
     }
     private void renameGame(File f){
         EditText input=new EditText(this);input.setSingleLine(true);input.setText(displayName(f));
@@ -227,6 +228,7 @@ public final class MainActivity extends Activity {
     }
     private void showPlayer(File f){
         playing=true;home=false;selected=activeSystem;
+        if(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE)setRequestedOrientation(getPreferences(0).getBoolean("gba_landscape",true)?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout root=page();root.setPadding(dp(4),dp(2),dp(4),dp(3));
         applyPlayerInsets();
@@ -258,11 +260,16 @@ public final class MainActivity extends Activity {
         menu.getMenu().add(0,2,1,muted?"Unmute":"Mute");
         menu.getMenu().add(0,3,2,immersive?"Show system bars":"Fullscreen");
         menu.getMenu().add(0,4,3,"Controls help");
+        if(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE)menu.getMenu().add(0,5,4,"Switch portrait / landscape");
         menu.setOnMenuItemClickListener(item->{
             switch(item.getItemId()){
                 case 1:showDisplayOptions();break;
                 case 2:muted=!muted;syncLoop();break;
                 case 3:immersive=!immersive;getPreferences(0).edit().putBoolean("player_immersive",immersive).apply();applyPlayerInsets();break;
+                case 5:
+                    boolean landscape=!getPreferences(0).getBoolean("gba_landscape",true);
+                    getPreferences(0).edit().putBoolean("gba_landscape",landscape).apply();
+                    setRequestedOrientation(landscape?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);break;
                 case 4:
                     paused=true;pauseButton.setText("Resume");syncLoop();
                     new AlertDialog.Builder(this).setTitle("Controls").setMessage("Drag on the D-pad and use another finger for A or B. START and SELECT are below. Swipe from the edge to reveal Android system bars. External controllers are supported.").setPositiveButton("OK",null).show();break;
@@ -363,6 +370,7 @@ public final class MainActivity extends Activity {
             if(loaded&&!saveGame())return;
             stopLoop();core.close();loaded=false;gameId=id(f);
             activeSystem=target;core=coreManager.select(target);sound=new short[core.audioCount()];
+            frame=new int[core.width()*core.height()];bitmap=Bitmap.createBitmap(core.width(),core.height(),Bitmap.Config.ARGB_8888);
             File sf=saveFile(".sav");
             byte[] saved=sf.isFile()?readAtomic(sf,(256*1024)):new byte[0];
             int result=core.open(bytes,saved);
@@ -486,7 +494,7 @@ public final class MainActivity extends Activity {
     }
     private void replaceSave(byte[] data)throws Exception{
         byte[] old=core.save();
-        if(old==null||data.length==0||data.length!=old.length)throw new IOException("RAM size does not match this cartridge");
+        if(old==null||data.length==0||(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE?!(data.length==512||data.length==8192||data.length==32768||data.length==65536||data.length==131072):data.length!=old.length))throw new IOException("RAM size does not match this cartridge");
         File f=new File(romDir(activeSystem),gameId+"."+activeSystem.extension);
         byte[] rom=read(f,LIMIT);if(activeSystem==DMG)RomHeader.validateLegacyDmg(rom);else if(RomHeader.detect(rom)!=activeSystem)throw new IOException("Wrong system");
         backupRam();
@@ -560,6 +568,8 @@ public final class MainActivity extends Activity {
         case KeyEvent.KEYCODE_DPAD_LEFT:return 32;
         case KeyEvent.KEYCODE_DPAD_UP:return 64;
         case KeyEvent.KEYCODE_DPAD_DOWN:return 128;
+        case KeyEvent.KEYCODE_BUTTON_L1:case KeyEvent.KEYCODE_Q:return 256;
+        case KeyEvent.KEYCODE_BUTTON_R1:case KeyEvent.KEYCODE_W:return 512;
         default:return 0;}}
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int bit=map(e.getKeyCode());

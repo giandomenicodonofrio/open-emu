@@ -1,13 +1,13 @@
-# Open Emu • v0.5.2
+# Open Emu • v0.6.0
 
-Native Android Game Boy and Game Boy Color emulator. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
+Native Android Game Boy, Game Boy Color and Game Boy Advance emulator. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
 ## Install
 
 1. Open Actions → Android APK in this repository.
 2. Select a successful main run and download the open-emu-android artifact.
 3. Extract app-debug.apk, transfer it to Android 6.0+ and allow installation from the chosen file manager if prompted.
-4. Import a legally obtained, Game Boy or Game Boy Color ROM (.gb, .gbc or single-game .zip) using the system file picker. No game ROM or proprietary BIOS is included.
+4. Import a legally obtained, Game Boy or Game Boy Color ROM (.gb, .gbc, .gba or single-game .zip) using the system file picker. No game ROM or proprietary BIOS is included.
 
 ## Features
 - Offline ROM import and persistent local library, deduplicated by SHA-256.
@@ -18,7 +18,7 @@ Native Android Game Boy and Game Boy Color emulator. It uses Peanut-GB and MiniG
 ## v0.5.1 ZIP imports
 - Import raw .gb/.gbc files or ZIP archives containing one valid ROM. The ROM header determines the system; the internal filename supplies the library title.
 - SHA-256 deduplication uses the uncompressed ROM. Archives are read in memory, never extracted to arbitrary filesystem paths.
-- Limits: 8 MiB per ROM, 16 MiB compressed archive and total expanded bytes, 128 entries. Multiple valid games require separate imports.
+- Limits: 32 MiB per ROM, 48 MiB compressed archive and total expanded bytes, 128 entries. Multiple valid games require separate imports.
 - Other archive formats (RAR, 7z) are not supported.
 
 ## v0.5 Game Boy Color
@@ -47,11 +47,11 @@ Native Android Game Boy and Game Boy Color emulator. It uses Peanut-GB and MiniG
 
 ## v0.3 library-first frontend
 
-- Home shows systems and the last played game. Game Boy and Game Boy Color are enabled; other systems are labeled unavailable.
+- Home shows systems and the last played game. Game Boy, Game Boy Color and Game Boy Advance are enabled; other systems are labeled unavailable.
 - Each system has its own library namespace. Existing Game Boy ROMs, cartridge saves, state slots and preferences are preserved at their existing paths.
 - Import adds a game to its library without launching it. Search, favorites and alphabetical ordering are local. Long press a game to rename it.
 - Player is a separate screen; Back/Library pauses the live session. Reopening the same game resumes that session; switching games requires confirmation and ends it.
-- CoreManager selects the DMG or CGB adapter.
+- CoreManager selects DMG, CGB or GBA.
 - No cover downloads, no game ROMs bundled.
 
 ## v0.2 controls and save safety
@@ -67,7 +67,7 @@ Install RGBDS 1.0.x, Bash, curl, Python and make. Run `bash scripts/prepare-same
 APK: app/build/outputs/apk/debug/app-debug.apk.
 
 ## Scope / limitations
-Game Boy and Game Boy Color implementation; GBA, link cable and analog controllers are not supported. Existing dual-mode cartridges previously imported in the DMG library remain there; new imports are detected by header. Pokémon Red was reported working on v0.1; other games and v0.2 require device testing. Audio is best-effort at the moment. No commercial games are distributed. Debug APK signing is for development; builds across runners may use different keys, requiring uninstall (which deletes local saves). No cloud sync. Export your cartridge RAM before reinstalling.
+Game Boy and Game Boy Color implementation; link cable and analog controllers are not supported. Existing dual-mode cartridges previously imported in the DMG library remain there; new imports are detected by header. Pokémon Red was reported working on v0.1; other games and v0.2 require device testing. Audio is best-effort at the moment. No commercial games are distributed. Debug APK signing is for development; builds across runners may use different keys, requiring uninstall (which deletes local saves). No cloud sync. Export your cartridge RAM before reinstalling.
 
 ## Source notices
 See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstream: https://github.com/deltabeard/Peanut-GB/tree/d0bcca771c83a2638c93a9ae61f3d51f226dc905.
