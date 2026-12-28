@@ -22,6 +22,16 @@ public final class SkinSmoke {
             }
         }
         }
+        for(float[] dimensions:new float[][]{{320,440},{360,640},{412,800},{480,700},{600,700}}){
+            ConsoleSkin p=ConsoleSkin.mobileDs(dimensions[0],dimensions[1]);
+            for(float[] lcd:new float[][]{p.screen,p.second}){
+                if(lcd[0]<0||lcd[1]<0||lcd[0]+lcd[2]>p.w||lcd[1]+lcd[3]>p.h||Math.abs(lcd[3]/lcd[2]-.75f)>.001f)throw new AssertionError("DS LCD");
+            }
+            if(p.screen[1]+p.screen[3]>=p.second[1]||p.second[1]+p.second[3]>=p.dpad[1])throw new AssertionError("DS overlap");
+            for(ConsoleSkin.Control k:p.controls){
+                if(k.x<0||k.y<0||k.x+k.w>p.w||k.y+k.h>p.h||p.input(k.x+k.w/2,k.y+k.h/2)!=k.bit)throw new AssertionError("DS "+k.label);
+            }
+        }
         System.out.println("Skin geometry and control mapping passed");
     }
 }

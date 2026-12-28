@@ -7,15 +7,17 @@ final class NdsCore implements EmulationCore {
     private static native byte[] nativeSave();
     private static native void nativeTouch(int x,int y,boolean down);
     private static native void nativeClose();
-    private int produced;
+    private int produced,x,y;
+    private boolean down,pendingTouch;
     public int open(byte[] rom,byte[] save){return -1;}
-    int openFile(java.io.File rom,byte[] save){return nativeOpenFile(rom.getAbsolutePath(),save);}
-    public boolean frame(int keys,int[] video,short[] sound){produced=nativeFrame(keys,video,sound);return produced>=0;}
+    int openFile(java.io.File rom,byte[] save){resetTouch();return nativeOpenFile(rom.getAbsolutePath(),save);}
+    public boolean frame(int keys,int[] video,short[] sound){nativeTouch(x,y,down||pendingTouch);pendingTouch=false;produced=nativeFrame(keys,video,sound);return produced>=0;}
     public byte[] save(){return nativeSave();}
     public byte[] snapshot(){return null;}
     public boolean restore(byte[] state,int[] frame){return false;}
     public boolean supportsStates(){return false;}
-    public void touch(int x,int y,boolean down){nativeTouch(x,y,down);}
+    public void touch(int x,int y,boolean down){if(down){this.x=x;this.y=y;pendingTouch=true;}this.down=down;}
+    public void resetTouch(){down=false;pendingTouch=false;nativeTouch(0,0,false);}
     public void close(){nativeClose();}
     public int width(){return 256;}
     public int height(){return 384;}
