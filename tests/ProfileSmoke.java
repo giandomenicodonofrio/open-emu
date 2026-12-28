@@ -24,10 +24,11 @@ public final class ProfileSmoke {
             float center=base.dpad[0]+base.dpad[2]/2;
             check(Math.abs(p.dpad[0]+p.dpad[2]/2-(mirror?p.w-center:center))<.001,id+" dpad center");
             check(p.input(p.dpad[0]+p.dpad[2]/2,p.dpad[1]+p.dpad[3]*.1f)==64,id+" up");
+            check(!overlaps(p.dpad,p.screen)&&!overlaps(p.dpad,p.second),id+" dpad LCD overlap");
             for(ConsoleSkin.Control k:p.controls){
                 check(k.x>=0&&k.y>=0&&k.x+k.w<=p.w&&k.y+k.h<=p.h,id+" bounds "+k.label);
                 check(p.input(k.x+k.w/2,k.y+k.h/2)==k.bit,id+" input "+k.label);
-                check(!overlaps(ConsoleSkin.r(k.x,k.y,k.w,k.h),p.second),id+" DS touch overlap");
+                check(!overlaps(ConsoleSkin.r(k.x,k.y,k.w,k.h),p.second)&&!overlaps(ConsoleSkin.r(k.x,k.y,k.w,k.h),p.screen),id+" LCD overlap");
             }
             if(p.second!=null){
                 float x=p.second[0]+p.second[2]/2,y=p.second[1]+p.second[3]/2;

@@ -120,9 +120,9 @@ final class ConsoleSkin {
         int red=0xffba4545;
         if(width>height){
             float h=Math.max(210,Math.min(340,560*height/width));
-            float sh=h-20,sw=sh*256/240;
+            float sw=Math.min(320,(h-20)*256/240),sh=sw*240/256;
             return new ConsoleSkin(b.name,560,h,b.shell,b.edge,b.ink,b.bezel,b.display,
-                r((560-sw)/2,10,sw,sh),null,r(14,(h-100)/2,100,100),
+                r((560-sw)/2,(h-sh)/2,sw,sh),null,r(14,(h-100)/2,100,100),
                 c("B",2,442,h/2+6,44,44,true,red),c("A",1,500,h/2-32,44,44,true,red),
                 c("SELECT",4,15,h-34,96,23,true,DARK),c("START",8,449,h-34,96,23,true,DARK));
         }
