@@ -24,6 +24,17 @@ jobs:
           bash scripts/prepare-sameboy.sh
       - name: Prepare mGBA
         run: bash scripts/prepare-mgba.sh
+      - name: Prepare SkyEmu
+        run: bash scripts/prepare-skyemu.sh
+      - name: DS native smoke test
+        run: |
+          cmake -S app/src/main/cpp -B /tmp/openemu-nds -DOPENEMU_NDS_SMOKE=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/openemu-nds --target nds_smoke -j2
+          timeout 90 /tmp/openemu-nds/nds_smoke
+      - name: DS streaming import test
+        run: |
+          javac -d /tmp/openemu-nds-import app/src/main/java/io/openemu/mobile/ConsoleSystem.java app/src/main/java/io/openemu/mobile/RomHeader.java app/src/main/java/io/openemu/mobile/StagedRom.java tests/DsImportSmoke.java
+          java -cp /tmp/openemu-nds-import io.openemu.mobile.DsImportSmoke
       - name: GBA native smoke test
         run: |
           cmake -S app/src/main/cpp -B /tmp/openemu-gba -DOPENEMU_GBA_SMOKE=ON -DCMAKE_BUILD_TYPE=Release

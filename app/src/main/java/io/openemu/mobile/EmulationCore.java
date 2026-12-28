@@ -12,6 +12,9 @@ interface EmulationCore {
     int height();
     int audioCount();
     default int audioProduced(){return audioCount();}
+    default boolean supportsStates(){return true;}
+    default void touch(int x,int y,boolean down){}
+    default void resetTouch(){}
     int sampleRate();
     long framePeriod();
 }

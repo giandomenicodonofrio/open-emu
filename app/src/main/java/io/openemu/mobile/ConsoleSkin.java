@@ -87,6 +87,21 @@ final class ConsoleSkin {
             c("B",2,166,center-button/2+stagger,button,button,true,DARK),c("A",1,242,center-button/2-stagger,button,button,true,DARK),
             c("SELECT",4,74,h-43,76,24,true,GRAY),c("START",8,166,h-43,76,24,true,GRAY));
     }
+    static ConsoleSkin mobileDs(float width,float height){
+        ConsoleSkin b=of(ConsoleSystem.NINTENDO_DS);
+        if(width<=0||height<=0)return b;
+        float h=Math.max(560,Math.min(700,320*height/width));
+        float sw=Math.min(292,(h-190)/1.5f),sh=sw*.75f,x=(320-sw)/2;
+        float secondY=14+sh+12,controls=secondY+sh+12;
+        float dsize=Math.min(100,h-controls-58),dy=controls+30;
+        float by=dy+(dsize-32)/2;
+        return new ConsoleSkin(b.name,320,h,b.shell,b.edge,b.ink,b.bezel,b.display,
+            r(x,14,sw,sh),r(x,secondY,sw,sh),r(12,dy,dsize,dsize),
+            c("L",256,12,controls,90,22,true,GRAY),c("R",512,218,controls,90,22,true,GRAY),
+            c("X",1024,246,by-34,32,32,true,DARK),c("Y",2048,210,by,32,32,true,DARK),
+            c("A",1,282,by,32,32,true,DARK),c("B",2,246,by+34,32,32,true,DARK),
+            c("SELECT",4,105,h-27,50,18,true,GRAY),c("START",8,165,h-27,50,18,true,GRAY));
+    }
     int input(float x,float y){
         float dx=(x-dpad[0])/dpad[2]-.5f,dy=(y-dpad[1])/dpad[3]-.5f;
         if(Math.abs(dx)<=.5f&&Math.abs(dy)<=.5f){

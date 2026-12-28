@@ -8,6 +8,10 @@ import android.view.View;
 /** A scalable console surface. Preview faces never deliver input to a core. */
 final class ConsoleFace extends View {
     interface Input { void changed(int mask); }
+    interface Stylus { void changed(int x,int y,boolean down); }
+    private Stylus stylus;
+    private int stylusId=-1;
+    void setStylus(Stylus stylus){this.stylus=stylus;}
     private ConsoleSkin skin;
     private final boolean mobileLayout;
     private final ConsoleSystem mobileSystem;
@@ -22,19 +26,19 @@ final class ConsoleFace extends View {
     private boolean running;
     ConsoleFace(Context context,ConsoleSkin skin,Bitmap frame,Input input){
         super(context);this.skin=skin;this.frame=frame;this.input=input;
-        mobileSystem="ADVANCE".equals(skin.name)?ConsoleSystem.GAME_BOY_ADVANCE:"COLOR".equals(skin.name)?ConsoleSystem.GAME_BOY_COLOR:ConsoleSystem.GAME_BOY;
-        mobileLayout=input!=null&&("DOT MATRIX".equals(skin.name)||"COLOR".equals(skin.name)||"ADVANCE".equals(skin.name));
+        mobileSystem="DUAL SCREEN".equals(skin.name)?ConsoleSystem.NINTENDO_DS:"ADVANCE".equals(skin.name)?ConsoleSystem.GAME_BOY_ADVANCE:"COLOR".equals(skin.name)?ConsoleSystem.GAME_BOY_COLOR:ConsoleSystem.GAME_BOY;
+        mobileLayout=input!=null&&("DOT MATRIX".equals(skin.name)||"COLOR".equals(skin.name)||"ADVANCE".equals(skin.name)||"DUAL SCREEN".equals(skin.name));
         pixel.setFilterBitmap(false);pixel.setAntiAlias(false);
         setContentDescription(skin.name+(input==null?" console preview":" console controls; use external controller for accessible input"));
         setClickable(input!=null);
     }
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
         super.onSizeChanged(w,h,oldw,oldh);
-        if(mobileLayout&&w>0&&h>0){skin=mobileSystem==ConsoleSystem.GAME_BOY_ADVANCE?ConsoleSkin.mobileAdvance(w,h):ConsoleSkin.mobileHandheld(mobileSystem,w,h);reset();}
+        if(mobileLayout&&w>0&&h>0){skin=mobileSystem==ConsoleSystem.NINTENDO_DS?ConsoleSkin.mobileDs(w,h):mobileSystem==ConsoleSystem.GAME_BOY_ADVANCE?ConsoleSkin.mobileAdvance(w,h):ConsoleSkin.mobileHandheld(mobileSystem,w,h);reset();}
     }
     void setRunning(boolean running){this.running=running;invalidate();}
     void setStyle(int style){this.style=style;invalidate();}
-    void reset(){keys=0;if(input!=null)input.changed(0);invalidate();}
+    void reset(){keys=0;stylusId=-1;if(input!=null)input.changed(0);if(stylus!=null)stylus.changed(0,0,false);invalidate();}
     private void rr(Canvas c,float x,float y,float w,float h,float rad,int color){
         p.setColor(color);p.setStyle(Paint.Style.FILL);c.drawRoundRect(new RectF(x,y,x+w,y+h),rad,rad,p);
     }
@@ -47,12 +51,14 @@ final class ConsoleFace extends View {
         else rr(c,r[0]-12,r[1]-13,r[2]+24,r[3]+30,12,skin.bezel);
         rr(c,r[0],r[1],r[2],r[3],2,skin.display);
         if(live&&frame!=null){
-            float ratio=Math.min(r[2]/frame.getWidth(),r[3]/frame.getHeight());
-            float w=frame.getWidth()*ratio,h=frame.getHeight()*ratio,x=r[0]+(r[2]-w)/2,y=r[1]+(r[3]-h)/2;
+            int sourceHeight=skin.second!=null?frame.getHeight()/2:frame.getHeight();
+            int top=skin.second!=null&&r==skin.second?sourceHeight:0;
+            float ratio=Math.min(r[2]/frame.getWidth(),r[3]/sourceHeight);
+            float w=frame.getWidth()*ratio,h=sourceHeight*ratio,x=r[0]+(r[2]-w)/2,y=r[1]+(r[3]-h)/2;
             if(style==1)pixel.setColorFilter(grayFilter);
             else if(style==2)pixel.setColorFilter(amberFilter);
             else pixel.setColorFilter(null);
-            c.drawBitmap(frame,null,new RectF(x,y,x+w,y+h),pixel);
+            c.drawBitmap(frame,new Rect(0,top,frame.getWidth(),top+sourceHeight),new RectF(x,y,x+w,y+h),pixel);
         }else{
             label(c,"OPEN EMU",r[0]+r[2]/2,r[1]+r[3]/2-3,Math.min(18,r[2]/8),0xff3c4c43,true);
             label(c,"CORE PREVIEW",r[0]+r[2]/2,r[1]+r[3]/2+15,9,0xff3c4c43,false);
@@ -66,8 +72,8 @@ final class ConsoleFace extends View {
         rr(c,0,0,skin.w,skin.h,mobileLayout?16:28,skin.edge);
         rr(c,2,1,skin.w-4,skin.h-4,mobileLayout?14:25,skin.shell);
         display(c,skin.screen,input!=null);
-        if(skin.second!=null)display(c,skin.second,false);
-        if(mobileLayout&&mobileSystem!=ConsoleSystem.GAME_BOY_ADVANCE){
+        if(skin.second!=null)display(c,skin.second,input!=null);
+        if(mobileLayout&&mobileSystem!=ConsoleSystem.GAME_BOY_ADVANCE&&mobileSystem!=ConsoleSystem.NINTENDO_DS){
             float y=skin.screen[1]+skin.screen[3]+12;
             circle(c,18,y,3,running?0xffeb6352:0xff77737b);
             label(c,"OPEN EMU  /  "+skin.name,160,y+3,8,skin.ink,true);
@@ -102,9 +108,22 @@ final class ConsoleFace extends View {
         if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);
         int action=e.getActionMasked(),skip=action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP?e.getActionIndex():-1;
         int mask=0;
+        if(stylus!=null&&skin.second!=null){
+            float[] r=skin.second;
+            if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
+                int i=e.getActionIndex();float x=(e.getX(i)-ox)/scale,y=(e.getY(i)-oy)/scale;
+                if(stylusId<0&&x>=r[0]&&x<r[0]+r[2]&&y>=r[1]&&y<r[1]+r[3])stylusId=e.getPointerId(i);
+            }
+            int i=e.findPointerIndex(stylusId);
+            if(action==MotionEvent.ACTION_CANCEL||i<0||i==skip){stylusId=-1;stylus.changed(0,0,false);}
+            else{
+                float x=(e.getX(i)-ox)/scale,y=(e.getY(i)-oy)/scale;
+                stylus.changed(Math.max(0,Math.min(255,(int)((x-r[0])*256/r[2]))),Math.max(0,Math.min(191,(int)((y-r[1])*192/r[3]))),true);
+            }
+        }
         if(action!=MotionEvent.ACTION_CANCEL){
             for(int i=0;i<e.getPointerCount();i++){
-                if(i==skip)continue;
+                if(i==skip||e.getPointerId(i)==stylusId)continue;
                 mask|=skin.input((e.getX(i)-ox)/scale,(e.getY(i)-oy)/scale);
             }
         }

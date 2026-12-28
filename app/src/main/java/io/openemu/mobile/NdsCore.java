@@ -1,0 +1,26 @@
+package io.openemu.mobile;
+
+final class NdsCore implements EmulationCore {
+    static { System.loadLibrary("openemu_nds"); }
+    private static native int nativeOpenFile(String path,byte[] save);
+    private static native int nativeFrame(int keys,int[] video,short[] sound);
+    private static native byte[] nativeSave();
+    private static native void nativeTouch(int x,int y,boolean down);
+    private static native void nativeClose();
+    private int produced;
+    public int open(byte[] rom,byte[] save){return -1;}
+    int openFile(java.io.File rom,byte[] save){return nativeOpenFile(rom.getAbsolutePath(),save);}
+    public boolean frame(int keys,int[] video,short[] sound){produced=nativeFrame(keys,video,sound);return produced>=0;}
+    public byte[] save(){return nativeSave();}
+    public byte[] snapshot(){return null;}
+    public boolean restore(byte[] state,int[] frame){return false;}
+    public boolean supportsStates(){return false;}
+    public void touch(int x,int y,boolean down){nativeTouch(x,y,down);}
+    public void close(){nativeClose();}
+    public int width(){return 256;}
+    public int height(){return 384;}
+    public int audioCount(){return 8192;}
+    public int audioProduced(){return Math.max(0,produced);}
+    public int sampleRate(){return 48000;}
+    public long framePeriod(){return 16715116L;}
+}

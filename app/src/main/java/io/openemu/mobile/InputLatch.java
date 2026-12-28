@@ -3,11 +3,11 @@ package io.openemu.mobile;
 /** One instance per player. Retains fast taps across frame boundaries. UI-thread only. */
 final class InputLatch {
     private int held;
-    private final int[] remaining=new int[10];
+    private final int[] remaining=new int[12];
     void update(int mask){
-        mask&=1023;
+        mask&=4095;
         int rising=mask&~held;
-        for(int i=0;i<10;i++)if((rising&(1<<i))!=0)remaining[i]=2;
+        for(int i=0;i<12;i++)if((rising&(1<<i))!=0)remaining[i]=2;
         held=mask;
         // A newly held direction supersedes a released opposite direction.
         if((held&16)!=0&&(held&32)==0)remaining[5]=0;
@@ -17,7 +17,7 @@ final class InputLatch {
     }
     int nextFrame(){
         int mask=held;
-        for(int i=0;i<10;i++)if(remaining[i]>0){mask|=1<<i;remaining[i]--;}
+        for(int i=0;i<12;i++)if(remaining[i]>0){mask|=1<<i;remaining[i]--;}
         if((mask&48)==48)mask&=~48;
         if((mask&192)==192)mask&=~192;
         return mask;

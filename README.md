@@ -78,3 +78,9 @@ See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstrea
 - Choose an image using Android's document picker. Input limited to 12 MiB, decoded with sampling and stored as a small JPEG. No network service or account required.
 - Remove a ROM without deleting its metadata or saves. Reimport the same ROM to regain access.
 - Timing measures approximate foreground running time, not emulated time; speed changes do not multiply duration. Statistics begin with this version, no historical reconstruction.
+
+## v0.8 Nintendo DS (experimental)
+- SkyEmu v5 (MIT), built in a separate native library; source https://github.com/skylersaleh/SkyEmu/tree/v5. Bundled replacement BIOS is used by default. Run bash scripts/prepare-skyemu.sh before Android builds.
+- Two independent 256x192 viewports from a stacked framebuffer, lower-screen stylus, 12 buttons, stereo 48 kHz audio, portrait layout.
+- Disk-backed ROM/ZIP imports (128 MiB ROM, 160 MiB archive/expanded bytes, 128 entries). DS header CRC and executable bounds validated. DS ROM opening uses a native file mapping instead of a Java byte array. DSi-only ROMs are not supported.
+- Separate DS battery saves up to 8 MiB. DS save states, firmware import, microphone, multiplayer and landscape remain unavailable; other cores retain existing features. Real game compatibility and device performance require validation.

@@ -45,7 +45,7 @@ public final class MainActivity extends Activity {
         public int sampleRate(){return 32768;}
         public long framePeriod(){return PERIOD;}
     };
-    private final CoreManager coreManager=new CoreManager(dmgCore,new SameBoyCore(),new MgbaCore());
+    private final CoreManager coreManager=new CoreManager(dmgCore,new SameBoyCore(),new MgbaCore(),new NdsCore());
     private EmulationCore core=dmgCore;
     private ConsoleSystem activeSystem=DMG;
     private int[] frame=new int[160*144];
@@ -163,7 +163,7 @@ public final class MainActivity extends Activity {
             mark.setBackground(shape(BG,12));r.addView(mark,new LinearLayout.LayoutParams(dp(64),dp(60)));
             LinearLayout words=vertical();words.setPadding(dp(12),0,0,0);
             words.addView(heading(system.label,18));
-            words.addView(secondary(system.enabled?gameCount(system)+" games  •  Ready":"Core not available yet"));
+            words.addView(secondary(system.enabled?gameCount(system)+" games  •  "+(system==ConsoleSystem.NINTENDO_DS?"Experimental":"Ready"):"Core not available yet"));
             r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
             TextView arrow=text(system.enabled?"›":"—",22);arrow.setTextColor(SUB);r.addView(arrow);
             tile.addView(r);
@@ -176,14 +176,14 @@ public final class MainActivity extends Activity {
         String previous=getPreferences(0).getString("last",null);
         if(previous==null||!previous.matches("[0-9a-f]{64}"))return null;
         String lastSystem=getPreferences(0).getString("last_system","gb");
-        ConsoleSystem system=lastSystem.equals("gba")?ConsoleSystem.GAME_BOY_ADVANCE:lastSystem.equals("gbc")?ConsoleSystem.GAME_BOY_COLOR:DMG;
+        ConsoleSystem system=lastSystem.equals("nds")?ConsoleSystem.NINTENDO_DS:lastSystem.equals("gba")?ConsoleSystem.GAME_BOY_ADVANCE:lastSystem.equals("gbc")?ConsoleSystem.GAME_BOY_COLOR:DMG;
         File f=new File(romDir(system),previous+"."+system.extension);return f.isFile()?f:null;
     }
     private File romDir(ConsoleSystem system){
         // Keep v0.1/v0.2 paths intact for Game Boy. New cores get their own namespace.
         return system==DMG?library:new File(getFilesDir(),"roms/"+system.id);
     }
-    private ConsoleSystem systemOf(File f){return f.getName().endsWith(".gba")?ConsoleSystem.GAME_BOY_ADVANCE:f.getName().endsWith(".gbc")?ConsoleSystem.GAME_BOY_COLOR:DMG;}
+    private ConsoleSystem systemOf(File f){return f.getName().endsWith(".nds")?ConsoleSystem.NINTENDO_DS:f.getName().endsWith(".gba")?ConsoleSystem.GAME_BOY_ADVANCE:f.getName().endsWith(".gbc")?ConsoleSystem.GAME_BOY_COLOR:DMG;}
     private File scoped(File base,ConsoleSystem system){File dir=system==DMG?base:new File(base,system.id);dir.mkdirs();return dir;}
     private File saveFile(String suffix){return new File(scoped(saves,activeSystem),gameId+suffix);}
     private File[] games(ConsoleSystem system){
@@ -283,7 +283,7 @@ public final class MainActivity extends Activity {
         add(stats,secondary(sessions(f)+" sessions  •  "+(lastPlayed(f)>0?"Last played "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT).format(new Date(lastPlayed(f))):"Not played yet")),8);
         File ram=new File(scoped(saves,systemOf(f)),id(f)+".sav");
         int slots=0;for(int i=0;i<3;i++)if(new File(scoped(states,systemOf(f)),id(f)+"-"+i+".state").isFile())slots++;
-        add(stats,secondary((ram.isFile()?"Cartridge save stored":"No cartridge save yet")+"  •  "+slots+"/3 state slots"),0);
+        add(stats,secondary((ram.isFile()?"Cartridge save stored":"No cartridge save yet")+(selected==ConsoleSystem.NINTENDO_DS?"  •  DS states not yet available":"  •  "+slots+"/3 state slots")),0);
         add(root,stats,10);
         add(root,section("Manage game"),0);
         add(root,button("Rename game",v->renameGame(f)),4);
@@ -370,7 +370,7 @@ public final class MainActivity extends Activity {
             add(gameList,tile,10);
         }
         countLabel.setText(shown+" of "+fs.length+" games"+(favoritesOnly?"  •  Favorites":""));
-        if(shown==0){LinearLayout empty=card();add(empty,heading(fs.length==0?"Your library is empty":"No matching games",18),6);add(empty,secondary(fs.length==0?"Import a compatible .gb, .gbc, .gba or .zip file to get started.":"Try a different search or filter."),0);add(gameList,empty,8);}
+        if(shown==0){LinearLayout empty=card();add(empty,heading(fs.length==0?"Your library is empty":"No matching games",18),6);add(empty,secondary(fs.length==0?"Import a compatible .gb, .gbc, .gba, .nds or .zip file to get started.":"Try a different search or filter."),0);add(gameList,empty,8);}
     }
     private void renameGame(File f){
         EditText input=new EditText(this);input.setSingleLine(true);input.setText(displayName(f));
@@ -392,6 +392,7 @@ public final class MainActivity extends Activity {
         status=secondary(activeSystem.label);labels.addView(status);nav.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
         Button more=button("⋮",v->showPlayerMenu(v));more.setContentDescription("Player options");nav.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(nav);
         screen=new ConsoleFace(this,ConsoleSkin.of(activeSystem),bitmap,mask->{touchKeys=mask;updateInput();});
+        if(activeSystem==ConsoleSystem.NINTENDO_DS)screen.setStylus((x,y,down)->core.touch(x,y,down));
         screen.setStyle(activeSystem==DMG?displayStyle:0);screen.setRunning(!paused);
         root.addView(screen,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout actions=row();
@@ -479,15 +480,13 @@ public final class MainActivity extends Activity {
                 try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
                     if(c!=null&&c.moveToFirst()&&!c.isNull(0))name=c.getString(0);
                 }
-                RomImport.Result imported;
-                try(InputStream in=getContentResolver().openInputStream(uri)){imported=RomImport.read(in,name);}
-                byte[] bytes=imported.bytes;
-                ConsoleSystem target=imported.system;
-                String id=hash(bytes);
-                File directory=romDir(target);directory.mkdirs();
-                File f=new File(directory,id+"."+target.extension);
-                atomicWrite(f,bytes);
-                String label=imported.name;
+                final ConsoleSystem target;final String id,label;
+                try(InputStream in=getContentResolver().openInputStream(uri);StagedRom imported=StagedRom.read(in,name,new File(getFilesDir(),"import-staging"))){
+                    target=imported.system;id=hashFile(imported.file);label=imported.name;
+                    File directory=romDir(target);directory.mkdirs();
+                    File f=new File(directory,id+"."+target.extension);
+                    if(!imported.file.renameTo(f))throw new IOException("Could not store ROM");
+                }
                 runOnUiThread(()->{if(isDestroyed())return;importing=false;if(!getPreferences(0).contains("name_"+id))getPreferences(0).edit().putString("name_"+id,label).apply();showSystem(target);toast("Game added to library");});
             }catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;importing=false;toast("Import failed: "+e.getMessage());});}
         },"rom-import").start();
@@ -497,6 +496,23 @@ public final class MainActivity extends Activity {
         while((n=in.read(buf))!=-1){if(n==0)continue;if(out.size()+n>max)throw new IOException("File too large");out.write(buf,0,n);}return out.toByteArray();
     }
     private static byte[] read(File f,int max)throws IOException{try(InputStream in=new FileInputStream(f)){return readBounded(in,max);}}
+    private static String hashFile(File file)throws Exception{
+        MessageDigest md=MessageDigest.getInstance("SHA-256");
+        try(InputStream in=new BufferedInputStream(new FileInputStream(file))){byte[] b=new byte[32768];int n;while((n=in.read(b))!=-1)if(n>0)md.update(b,0,n);}
+        StringBuilder out=new StringBuilder();for(byte b:md.digest())out.append(String.format(Locale.ROOT,"%02x",b&255));return out.toString();
+    }
+    private int openCore(File file,byte[] rom,byte[] save){return core instanceof NdsCore?((NdsCore)core).openFile(file,save):core.open(rom,save);}
+    private int saveLimit(){return activeSystem==ConsoleSystem.NINTENDO_DS?8*1024*1024:256*1024;}
+    private byte[] verifiedRom(File file,ConsoleSystem target)throws Exception{
+        if(target==ConsoleSystem.NINTENDO_DS){
+            if(RomHeader.detectFile(file)!=target||!hashFile(file).equals(id(file)))throw new IOException("Invalid DS ROM");
+            return null;
+        }
+        byte[] bytes=read(file,LIMIT);
+        if(target==DMG)RomHeader.validateLegacyDmg(bytes);else if(RomHeader.detect(bytes)!=target)throw new IOException("Wrong system");
+        if(!hash(bytes).equals(id(file)))throw new IOException("ROM integrity check failed");
+        return bytes;
+    }
     private static String hash(byte[] bytes)throws Exception{
         byte[] digest=MessageDigest.getInstance("SHA-256").digest(bytes);
         StringBuilder s=new StringBuilder();for(byte b:digest)s.append(String.format(Locale.ROOT,"%02x",b&255));return s.toString();
@@ -518,17 +534,15 @@ public final class MainActivity extends Activity {
     }
     private void startGame(File f){
         try {
-            byte[] bytes=read(f,LIMIT);
             ConsoleSystem target=systemOf(f);
-            if(target==DMG)RomHeader.validateLegacyDmg(bytes);else if(RomHeader.detect(bytes)!=target)throw new IOException("Wrong system");
-            if(!hash(bytes).equals(id(f)))throw new IOException("ROM integrity check failed");
+            byte[] bytes=verifiedRom(f,target);
             if(loaded&&!saveGame())return;
             stopLoop();core.close();loaded=false;gameId=id(f);
             activeSystem=target;core=coreManager.select(target);sound=new short[core.audioCount()];
             frame=new int[core.width()*core.height()];bitmap=Bitmap.createBitmap(core.width(),core.height(),Bitmap.Config.ARGB_8888);
             File sf=saveFile(".sav");
-            byte[] saved=sf.isFile()?readAtomic(sf,(256*1024)):new byte[0];
-            int result=core.open(bytes,saved);
+            byte[] saved=sf.isFile()?readAtomic(sf,saveLimit()):new byte[0];
+            int result=openCore(f,bytes,saved);
             if(result!=0){core.close();throw new IOException("Unsupported or damaged ROM ("+result+")");}
             loaded=true;paused=false;clearInput();lastRam=core.save();newSession=true;
             bitmap.eraseColor(0xffe6efba);
@@ -547,8 +561,9 @@ public final class MainActivity extends Activity {
     private void showSaves(){
         if(!loaded){toast("Open a game first");return;}
         paused=true;pauseButton.setText("Resume");saveGame();syncLoop();
-        String[] options={"Flush cartridge save","Save state","Load state","Export .sav","Import .sav","Restore previous cartridge backup"};
+        String[] options=core.supportsStates()?new String[]{"Flush cartridge save","Save state","Load state","Export .sav","Import .sav","Restore previous cartridge backup"}:new String[]{"Flush cartridge save","Export .sav","Import .sav","Restore previous cartridge backup"};
         new AlertDialog.Builder(this).setTitle("Saves • game paused").setItems(options,(d,i)->{
+            if(!core.supportsStates()&&i>0)i+=2;
             switch(i){
                 case 0:if(saveGame())toast("Cartridge RAM stored");break;
                 case 1:chooseSlot(false);break;
@@ -641,7 +656,7 @@ public final class MainActivity extends Activity {
             }else{
                 byte[] imported;
                 try(InputStream in=getContentResolver().openInputStream(data.getData())){
-                    if(in==null)throw new IOException("Cannot open file");imported=readBounded(in,(256*1024));
+                    if(in==null)throw new IOException("Cannot open file");imported=readBounded(in,saveLimit());
                 }
                 replaceSave(imported);
             }
@@ -651,13 +666,13 @@ public final class MainActivity extends Activity {
         byte[] old=core.save();
         if(old==null||data.length==0||(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE?!(data.length==512||data.length==8192||data.length==32768||data.length==65536||data.length==131072):data.length!=old.length))throw new IOException("RAM size does not match this cartridge");
         File f=new File(romDir(activeSystem),gameId+"."+activeSystem.extension);
-        byte[] rom=read(f,LIMIT);if(activeSystem==DMG)RomHeader.validateLegacyDmg(rom);else if(RomHeader.detect(rom)!=activeSystem)throw new IOException("Wrong system");
+        byte[] rom=verifiedRom(f,activeSystem);
         backupRam();
         atomicWrite(saveFile(".sav"),data);
         stopLoop();loaded=false;
-        if(core.open(rom,data)!=0){
+        if(openCore(f,rom,data)!=0){
             atomicWrite(saveFile(".sav"),old);
-            loaded=core.open(rom,old)==0;
+            loaded=openCore(f,rom,old)==0;
             lastRam=old;screen.invalidate();syncLoop();
             throw new IOException("Could not restart game");
         }
@@ -670,7 +685,7 @@ public final class MainActivity extends Activity {
         if(!f.exists()){toast("No previous backup");return;}
         new AlertDialog.Builder(this).setTitle("Restore previous cartridge RAM?")
             .setMessage("This restarts the game and swaps the backup with the current RAM.")
-            .setPositiveButton("Restore",(d,w)->{try{replaceSave(readAtomic(f,(256*1024)));}catch(Exception e){toast("Restore failed: "+e.getMessage());}})
+            .setPositiveButton("Restore",(d,w)->{try{replaceSave(readAtomic(f,saveLimit()));}catch(Exception e){toast("Restore failed: "+e.getMessage());}})
             .setNegativeButton("Cancel",null).show();
     }
     private void initAudio(){
@@ -714,7 +729,7 @@ public final class MainActivity extends Activity {
     @Override protected void onPause(){foreground=false;clearInput();stopLoop();saveGame();super.onPause();}
     @Override protected void onDestroy(){stopLoop();core.close();super.onDestroy();}
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(!has){clearInput();if(screen!=null)screen.reset();}else if(playing)applyPlayerInsets();}
-    private void clearInput(){touchKeys=gamepadKeys=0;inputLatch.reset();}
+    private void clearInput(){touchKeys=gamepadKeys=0;inputLatch.reset();core.resetTouch();}
     private void updateInput(){if(playing&&loaded&&foreground&&!paused&&hasWindowFocus())inputLatch.update(touchKeys|gamepadKeys);else inputLatch.reset();}
     private int map(int k){switch(k){
         case KeyEvent.KEYCODE_BUTTON_A:case KeyEvent.KEYCODE_Z:return 1;
@@ -727,6 +742,8 @@ public final class MainActivity extends Activity {
         case KeyEvent.KEYCODE_DPAD_DOWN:return 128;
         case KeyEvent.KEYCODE_BUTTON_L1:case KeyEvent.KEYCODE_Q:return 256;
         case KeyEvent.KEYCODE_BUTTON_R1:case KeyEvent.KEYCODE_W:return 512;
+        case KeyEvent.KEYCODE_BUTTON_X:case KeyEvent.KEYCODE_A:return 1024;
+        case KeyEvent.KEYCODE_BUTTON_Y:case KeyEvent.KEYCODE_S:return 2048;
         default:return 0;}}
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int bit=map(e.getKeyCode());
