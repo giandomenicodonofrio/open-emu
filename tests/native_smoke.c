@@ -15,6 +15,28 @@ int main(void) {
     gb_init_lcd(&gb,draw_line);
     for(int i=0;i<120;i++){gb.direct.joypad=0xff;gb_run_frame(&gb);minigb_apu_audio_callback(&apu,samples);}
     assert(gb.cpu_reg.pc.reg==0x150);
+    active=1;
+    size_t len=state_size();
+    uint8_t *snapshot=malloc(len),*again=malloc(len);
+    assert(snapshot&&again);
+    gb.cpu_reg.a=0x42; pixels[10]=0xff123456;
+    state_write(snapshot);
+    gb.cpu_reg.a=0x99; pixels[10]=0;
+    assert(!state_read(snapshot,len-1));
+    assert(gb.cpu_reg.a==0x99);
+    assert(state_read(snapshot,len));
+    assert(gb.cpu_reg.a==0x42 && pixels[10]==(jint)0xff123456);
+    assert(gb.gb_rom_read==read_rom && gb.display.lcd_draw_line==draw_line);
+    state_write(again); assert(memcmp(snapshot,again,len)==0);
+    snapshot[0]^=1; assert(!state_read(snapshot,len));
+    for(int i=0;i<5;i++)gb_run_frame(&gb);
+    free(snapshot);free(again);
+    // Verify cartridge RAM also round-trips.
+    ram_size=8192;ram=calloc(ram_size,1);assert(ram);
+    len=state_size();snapshot=malloc(len);assert(snapshot);
+    ram[123]=0xab;state_write(snapshot);ram[123]=0;
+    assert(state_read(snapshot,len)&&ram[123]==0xab);
+    free(snapshot);
     close_core();
     puts("Native core smoke test passed");
     return 0;

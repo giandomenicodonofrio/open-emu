@@ -22,22 +22,26 @@ public final class MainActivity extends Activity {
     private static native boolean coreFrame(int keys,int[] frame,short[] audio);
     private static native byte[] coreSave();
     private static native void coreClose();
-    private static final int PICK=20, LIMIT=8*1024*1024;
+    private static native byte[] coreSnapshot();
+    private static native boolean coreRestore(byte[] data,int[] frame);
+    private static final int PICK=20, EXPORT=21, IMPORT_SAVE=22, LIMIT=8*1024*1024, STATE_LIMIT=512*1024;
     private static final long PERIOD=16742706L;
     private static final int BG=0xff121a21, PANEL=0xff26343c, FG=0xffe6efea;
     private final int[] frame=new int[160*144];
     private final short[] sound=new short[coreAudioCount()];
     private final Bitmap bitmap=Bitmap.createBitmap(160,144,Bitmap.Config.ARGB_8888);
-    private int touchKeys, gamepadKeys;
+    private int touchKeys, gamepadKeys, speed=1;
+    private String pendingGame;
+    private byte[] pendingExport;
     private long nextFrame,lastSave;
     private boolean loaded,paused,foreground,muted,importing;
     private String gameId;
     private byte[] lastRam=new byte[0];
     private AudioTrack audio;
     private TextView status,title;
-    private Button pauseButton,muteButton;
+    private Button pauseButton,muteButton,speedButton;
     private Screen screen;
-    private File library, saves;
+    private File library, saves, states;
     private final Choreographer.FrameCallback tick=this::tick;
 
     @Override public void onCreate(Bundle b) {
@@ -48,6 +52,7 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         library=new File(getFilesDir(),"roms"); library.mkdirs();
         saves=new File(getFilesDir(),"saves"); saves.mkdirs();
+        states=new File(getFilesDir(),"states"); states.mkdirs();
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(16),dp(10),dp(16),dp(8)); root.setBackgroundColor(BG);
         title=text("OPEN EMU",24); title.setTypeface(null,Typeface.BOLD); root.addView(title);
@@ -73,7 +78,9 @@ public final class MainActivity extends Activity {
         LinearLayout system=row();system.setGravity(Gravity.CENTER);
         system.addView(key("SELECT",4),weight());system.addView(key("START",8),weight());root.addView(system);
         LinearLayout actions=row();
-        actions.addView(button("Save",v->{if(loaded && saveGame())toast("Cartridge save stored");}),weight());
+        actions.addView(button("Saves",v->showSaves()),weight());
+        speedButton=button("1×",v->{speed=speed==1?2:speed==2?3:1;speedButton.setText(speed+"×");syncLoop();});
+        actions.addView(speedButton,weight());
         muteButton=button("Mute",v->{muted=!muted;muteButton.setText(muted?"Unmute":"Mute");syncLoop();});actions.addView(muteButton,weight());
         actions.addView(button("Close",v->closeGame()),weight());root.addView(actions);
         setContentView(root);
@@ -105,6 +112,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==EXPORT||request==IMPORT_SAVE){handleSaveResult(request,result,data);return;}
         if(request!=PICK||result!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();importing=true;status.setText("Importing ROM…");
         new Thread(()->{
@@ -163,10 +171,11 @@ public final class MainActivity extends Activity {
             if(loaded&&!saveGame())return;
             stopLoop();coreClose();loaded=false;gameId=id(f);
             File sf=new File(saves,gameId+".sav");
-            byte[] saved=sf.isFile()?read(sf,131072):new byte[0];
+            byte[] saved=sf.isFile()?readAtomic(sf,131072):new byte[0];
             int result=coreOpen(bytes,saved);
             if(result!=0){coreClose();throw new IOException("Unsupported or damaged ROM ("+result+")");}
             loaded=true;paused=false;touchKeys=gamepadKeys=0;lastRam=coreSave();
+            bitmap.eraseColor(0xffe6efba);screen.invalidate();
             pauseButton.setText("Pause");title.setText(name(f));status.setText("Game Boy • Running");
             getPreferences(0).edit().putString("last",gameId).apply();syncLoop();
         }catch(Exception e){if(!loaded){title.setText("OPEN EMU");status.setText("No game loaded");}toast("Cannot start game: "+e.getMessage());}
@@ -177,6 +186,138 @@ public final class MainActivity extends Activity {
         try{atomicWrite(new File(saves,gameId+".sav"),ram);lastRam=ram;return true;}
         catch(IOException e){toast("Save failed: "+e.getMessage());return false;}
     }
+    private static byte[] readAtomic(File f,int max)throws IOException{
+        try(InputStream in=new AtomicFile(f).openRead()){return readBounded(in,max);}
+    }
+    private void showSaves(){
+        if(!loaded){toast("Open a game first");return;}
+        paused=true;pauseButton.setText("Resume");saveGame();syncLoop();
+        String[] options={"Flush cartridge save","Save state","Load state","Export .sav","Import .sav","Restore previous cartridge backup"};
+        new AlertDialog.Builder(this).setTitle("Saves • game paused").setItems(options,(d,i)->{
+            switch(i){
+                case 0:if(saveGame())toast("Cartridge RAM stored");break;
+                case 1:chooseSlot(false);break;
+                case 2:chooseSlot(true);break;
+                case 3:exportSave();break;
+                case 4:importSave();break;
+                case 5:restoreBackup();break;
+            }
+        }).setNegativeButton("Cancel",null).show();
+    }
+    private File stateFile(int slot){return new File(states,gameId+"-"+slot+".state");}
+    private void chooseSlot(boolean load){
+        String[] options=new String[3];
+        for(int i=0;i<3;i++){File f=stateFile(i);options[i]="Slot "+(i+1)+(f.exists()?" • "+java.text.DateFormat.getDateTimeInstance().format(new Date(f.lastModified())):" • Empty");}
+        new AlertDialog.Builder(this).setTitle(load?"Load state":"Save state").setItems(options,(d,i)->{
+            File f=stateFile(i);
+            if(load){
+                if(!f.exists()){toast("Slot empty");return;}
+                new AlertDialog.Builder(this).setTitle("Load older progress?")
+                    .setMessage("Current cartridge RAM will be backed up. Loading restores both game position and cartridge RAM.")
+                    .setPositiveButton("Load",(x,y)->loadState(f)).setNegativeButton("Cancel",null).show();
+            }else if(f.exists()){
+                new AlertDialog.Builder(this).setTitle("Overwrite slot?").setPositiveButton("Overwrite",(x,y)->saveState(f)).setNegativeButton("Cancel",null).show();
+            }else saveState(f);
+        }).setNegativeButton("Cancel",null).show();
+    }
+    private byte[] stateDigest(byte[] data)throws Exception{
+        MessageDigest md=MessageDigest.getInstance("SHA-256");
+        md.update(gameId.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        return md.digest(data);
+    }
+    private void saveState(File f){
+        try{
+            byte[] data=coreSnapshot();
+            if(data==null||data.length>STATE_LIMIT-32)throw new IOException("State unavailable");
+            byte[] packed=new byte[data.length+32];
+            System.arraycopy(stateDigest(data),0,packed,0,32);
+            System.arraycopy(data,0,packed,32,data.length);
+            atomicWrite(f,packed);toast("State saved");
+        }catch(Exception e){toast("State save failed: "+e.getMessage());}
+    }
+    private void backupRam()throws IOException{
+        byte[] current=coreSave();
+        if(current!=null&&current.length>0)atomicWrite(new File(saves,gameId+".previous.sav"),current);
+    }
+    private void loadState(File f){
+        try{
+            byte[] packed=readAtomic(f,STATE_LIMIT);
+            if(packed.length<=32)throw new IOException("Invalid state");
+            byte[] data=Arrays.copyOfRange(packed,32,packed.length);
+            if(!MessageDigest.isEqual(Arrays.copyOf(packed,32),stateDigest(data)))throw new IOException("State checksum mismatch");
+            backupRam();
+            if(!coreRestore(data,frame))throw new IOException("Incompatible state");
+            touchKeys=gamepadKeys=0;
+            bitmap.setPixels(frame,0,160,0,0,160,144);screen.invalidate();
+            lastRam=null;
+            if(saveGame())toast("State loaded. Tap Resume.");
+        }catch(Exception e){toast("State load failed: "+e.getMessage());}
+    }
+    private void exportSave(){
+        if(!saveGame())return;
+        byte[] data=coreSave();
+        if(data==null||data.length==0){toast("This cartridge has no RAM");return;}
+        pendingGame=gameId;pendingExport=data;
+        Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/octet-stream");i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.putExtra(Intent.EXTRA_TITLE,title.getText().toString().replaceAll("[^a-zA-Z0-9._ -]","_")+".sav");
+        startActivityForResult(i,EXPORT);
+    }
+    private void importSave(){
+        if(coreSave().length==0){toast("This cartridge has no RAM");return;}
+        new AlertDialog.Builder(this).setTitle("Replace cartridge save?")
+            .setMessage("Choose a raw .sav for this exact game. The game will restart and the current RAM will be backed up.")
+            .setPositiveButton("Choose file",(d,w)->{
+                pendingGame=gameId;
+                Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);
+                startActivityForResult(i,IMPORT_SAVE);
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private void handleSaveResult(int request,int result,Intent data){
+        byte[] export=pendingExport;String target=pendingGame;pendingExport=null;pendingGame=null;
+        if(result!=RESULT_OK||data==null||data.getData()==null)return;
+        if(!loaded||!gameId.equals(target)){toast("Game changed. Repeat the operation.");return;}
+        try{
+            if(request==EXPORT){
+                if(export==null)throw new IOException("Export expired");
+                try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
+                    if(out==null)throw new IOException("Cannot open destination");out.write(export);
+                }
+                toast("Save exported");
+            }else{
+                byte[] imported;
+                try(InputStream in=getContentResolver().openInputStream(data.getData())){
+                    if(in==null)throw new IOException("Cannot open file");imported=readBounded(in,131072);
+                }
+                replaceSave(imported);
+            }
+        }catch(Exception e){toast("Save operation failed: "+e.getMessage());}
+    }
+    private void replaceSave(byte[] data)throws Exception{
+        byte[] old=coreSave();
+        if(data.length==0||data.length!=old.length)throw new IOException("RAM size does not match this cartridge");
+        File f=new File(library,gameId+".gb");
+        byte[] rom=read(f,LIMIT);validate(rom);
+        backupRam();
+        atomicWrite(new File(saves,gameId+".sav"),data);
+        stopLoop();loaded=false;
+        if(coreOpen(rom,data)!=0){
+            atomicWrite(new File(saves,gameId+".sav"),old);
+            loaded=coreOpen(rom,old)==0;
+            lastRam=old;screen.invalidate();syncLoop();
+            throw new IOException("Could not restart game");
+        }
+        loaded=true;paused=true;lastRam=coreSave();touchKeys=gamepadKeys=0;
+        bitmap.eraseColor(0xffe6efba);screen.invalidate();pauseButton.setText("Resume");syncLoop();
+        toast("Cartridge save restored. Tap Resume.");
+    }
+    private void restoreBackup(){
+        File f=new File(saves,gameId+".previous.sav");
+        if(!f.exists()){toast("No previous backup");return;}
+        new AlertDialog.Builder(this).setTitle("Restore previous cartridge RAM?")
+            .setMessage("This restarts the game and swaps the backup with the current RAM.")
+            .setPositiveButton("Restore",(d,w)->{try{replaceSave(readAtomic(f,131072));}catch(Exception e){toast("Restore failed: "+e.getMessage());}})
+            .setNegativeButton("Cancel",null).show();
+    }
     private void closeGame(){
         if(loaded&&!saveGame())return;
         stopLoop();coreClose();loaded=false;paused=false;gameId=null;touchKeys=gamepadKeys=0;
@@ -184,7 +325,7 @@ public final class MainActivity extends Activity {
         title.setText("OPEN EMU");status.setText("Import a ROM to begin");pauseButton.setText("Pause");screen.invalidate();
     }
     private void initAudio(){
-        if(muted||audio!=null)return;
+        if(muted||speed!=1||audio!=null)return;
         try {
             int min=AudioTrack.getMinBufferSize(32768,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT);
             if(min<=0)return;
@@ -202,14 +343,16 @@ public final class MainActivity extends Activity {
     }
     private void tick(long now){
         if(!loaded||!foreground||paused)return;
-        if(nextFrame==0||now-nextFrame>PERIOD*5)nextFrame=now;
+        long period=PERIOD/speed;
+        if(nextFrame==0||now-nextFrame>period*5)nextFrame=now;
         int n=0;
-        while(now>=nextFrame&&n++<3){
+        while(now>=nextFrame&&n<speed+2){
+            n++;
             if(!coreFrame(touchKeys|gamepadKeys,frame,sound)){
-                stopLoop();saveGame();coreClose();loaded=false;status.setText("Emulation stopped: core error");screen.invalidate();return;
+                stopLoop();coreClose();loaded=false;status.setText("Emulation stopped: core error");screen.invalidate();return;
             }
             if(audio!=null){try{if(audio.write(sound,0,sound.length,AudioTrack.WRITE_NON_BLOCKING)<0)releaseAudio();}catch(RuntimeException e){releaseAudio();}}
-            nextFrame+=PERIOD;
+            nextFrame+=period;
         }
         if(n>0){bitmap.setPixels(frame,0,160,0,0,160,144);screen.invalidate();}
         if(now-lastSave>5_000_000_000L){saveGame();lastSave=now;}

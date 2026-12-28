@@ -1,4 +1,4 @@
-# Open Emu • v0.1.0
+# Open Emu • v0.2.0
 
 Native Android Game Boy (DMG) emulator. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -12,8 +12,15 @@ Native Android Game Boy (DMG) emulator. It uses Peanut-GB and MiniGB APU, vendor
 ## Features
 - Offline ROM import and persistent local library, deduplicated by SHA-256.
 - DMG rendering, touch controls, D-pad/button key events, sound and mute.
-- Battery/cartridge RAM snapshots on pause, exit and periodically while running. Use the game's own save menu first. The Save button flushes cartridge RAM, not a save state.
+- Battery/cartridge RAM snapshots on pause, exit and periodically while running. Use the game's own save menu first. The Saves menu flushes cartridge RAM, manages three instant save slots and imports/exports raw .sav files.
 - Pauses when backgrounded; reopens the last game on launch (from cartridge save, not exact game position).
+
+## v0.2 controls and save safety
+
+- 1×/2×/3× toggles emulation speed; audio is muted automatically above 1×.
+- Saves pauses gameplay until Resume. Save state captures CPU, memory, graphics, audio and cartridge RAM; three slots per ROM SHA-256. Slots are local-only and tied to the native core version/ABI. Loading a state restores older cartridge RAM; the previous RAM is backed up.
+- Export .sav uses Android's document picker. Import requires the same RAM size; choose the correct ROM/version yourself. Import restarts the game and backs up prior RAM. Restore previous cartridge backup swaps the current RAM with the last backup.
+- If updating from an older debug APK fails with a signature mismatch, do not uninstall before extracting your saves. See docs/signing.md.
 
 ## Build locally
 JDK 17, Gradle 8.9, Android SDK 35, NDK 28.2.13676358 and CMake 3.22.1.
@@ -21,7 +28,7 @@ Run gradle :app:assembleDebug from the root (no Gradle wrapper is included yet).
 APK: app/build/outputs/apk/debug/app-debug.apk.
 
 ## Scope / limitations
-Initial DMG-only implementation. Color-only games, GBA, ZIP archives, RTC cartridges, link cable, save states and analog controllers are not supported. Dual-mode cartridges run in monochrome when compatible. Pokémon Red/Blue/Yellow are intended targets; actual game compatibility and device performance need testing. Audio is best-effort at the moment. No commercial games are distributed. Debug APK signing is for development; builds across runners may use different keys, requiring uninstall (which deletes local saves). No cloud backup/export yet. Avoid reinstalling over valuable saves.
+Initial DMG-only implementation. Color-only games, GBA, ZIP archives, RTC cartridges, link cable and analog controllers are not supported. Dual-mode cartridges run in monochrome when compatible. Pokémon Red was reported working on v0.1; other games and v0.2 require device testing. Audio is best-effort at the moment. No commercial games are distributed. Debug APK signing is for development; builds across runners may use different keys, requiring uninstall (which deletes local saves). No cloud sync. Export your cartridge RAM before reinstalling.
 
 ## Source notices
 See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstream: https://github.com/deltabeard/Peanut-GB/tree/d0bcca771c83a2638c93a9ae61f3d51f226dc905.

@@ -36,6 +36,52 @@ static void draw_line(struct gb_s *g,const uint8_t *p,uint_fast8_t y) {
     (void)g; if(y>=144) return;
     for(int x=0;x<160;x++) pixels[y*160+x]=palette[p[x]&3];
 }
+/* Private, versioned snapshots. Never accept these from external files.
+ * The layout is native-ABI-specific; bump magic if core/layout changes.
+ * Function and data pointers are removed on write and rebuilt on read. */
+#define STATE_MAGIC 0x4f455301u
+struct state_header {
+    uint32_t magic, gb_size, apu_size, ram_size, pointer_size, fast_size;
+};
+static size_t state_size(void) {
+    return sizeof(struct state_header)+sizeof(gb)+sizeof(apu)+sizeof(pixels)+ram_size;
+}
+static void state_write(uint8_t *out) {
+    struct state_header h={STATE_MAGIC,sizeof(gb),sizeof(apu),(uint32_t)ram_size,sizeof(void*),sizeof(uint_fast32_t)};
+    struct gb_s snapshot=gb;
+    snapshot.gb_rom_read=NULL; snapshot.gb_cart_ram_read=NULL;
+    snapshot.gb_cart_ram_write=NULL; snapshot.gb_error=NULL;
+    snapshot.gb_serial_tx=NULL; snapshot.gb_serial_rx=NULL;
+    snapshot.gb_bootrom_read=NULL; snapshot.display.lcd_draw_line=NULL;
+    snapshot.direct.priv=NULL; snapshot.direct.joypad=0xff;
+    memcpy(out,&h,sizeof(h)); out+=sizeof(h);
+    memcpy(out,&snapshot,sizeof(snapshot)); out+=sizeof(snapshot);
+    memcpy(out,&apu,sizeof(apu)); out+=sizeof(apu);
+    memcpy(out,pixels,sizeof(pixels)); out+=sizeof(pixels);
+    if(ram_size) memcpy(out,ram,ram_size);
+}
+static int state_read(const uint8_t *in,size_t size) {
+    if(!active || size!=state_size())return 0;
+    struct state_header h; memcpy(&h,in,sizeof(h)); in+=sizeof(h);
+    if(h.magic!=STATE_MAGIC || h.gb_size!=sizeof(gb) || h.apu_size!=sizeof(apu) ||
+       h.ram_size!=ram_size || h.pointer_size!=sizeof(void*) || h.fast_size!=sizeof(uint_fast32_t))return 0;
+    struct gb_s snapshot; memcpy(&snapshot,in,sizeof(snapshot)); in+=sizeof(snapshot);
+    if(snapshot.mbc!=gb.mbc || snapshot.cart_ram!=gb.cart_ram ||
+       snapshot.cart_is_mbc3O!=gb.cart_is_mbc3O ||
+       snapshot.num_rom_banks_mask!=gb.num_rom_banks_mask ||
+       snapshot.num_ram_banks!=gb.num_ram_banks ||
+       snapshot.hram_io[IO_BOOT]!=1)return 0;
+    snapshot.gb_rom_read=read_rom; snapshot.gb_cart_ram_read=read_ram;
+    snapshot.gb_cart_ram_write=write_ram; snapshot.gb_error=error_cb;
+    snapshot.gb_serial_tx=NULL; snapshot.gb_serial_rx=NULL;
+    snapshot.gb_bootrom_read=NULL; snapshot.display.lcd_draw_line=draw_line;
+    snapshot.direct.priv=NULL; snapshot.direct.joypad=0xff;
+    gb=snapshot;
+    memcpy(&apu,in,sizeof(apu)); in+=sizeof(apu);
+    memcpy(pixels,in,sizeof(pixels)); in+=sizeof(pixels);
+    if(ram_size)memcpy(ram,in,ram_size);
+    return 1;
+}
 static void close_core(void) {
     active=0; free(rom); free(ram); rom=ram=NULL; rom_size=ram_size=0;
 }
@@ -91,4 +137,26 @@ JNIEXPORT jbyteArray JNICALL JNI_FN(coreSave)(JNIEnv *env,jclass c) {
 }
 JNIEXPORT void JNICALL JNI_FN(coreClose)(JNIEnv *env,jclass c) {
     (void)env; (void)c; close_core();
+}
+
+JNIEXPORT jbyteArray JNICALL JNI_FN(coreSnapshot)(JNIEnv *env,jclass c) {
+    (void)c; if(!active)return NULL;
+    size_t size=state_size(); uint8_t *buf=malloc(size);
+    if(!buf)return NULL;
+    state_write(buf);
+    jbyteArray out=(*env)->NewByteArray(env,(jsize)size);
+    if(out)(*env)->SetByteArrayRegion(env,out,0,(jsize)size,(jbyte*)buf);
+    free(buf); return out;
+}
+JNIEXPORT jboolean JNICALL JNI_FN(coreRestore)(JNIEnv *env,jclass c,jbyteArray data,jintArray frame) {
+    (void)c;
+    if(!active || !data || !frame || (*env)->GetArrayLength(env,frame)!=160*144 ||
+       (size_t)(*env)->GetArrayLength(env,data)!=state_size())return JNI_FALSE;
+    size_t size=state_size(); uint8_t *buf=malloc(size);
+    if(!buf)return JNI_FALSE;
+    (*env)->GetByteArrayRegion(env,data,0,(jsize)size,(jbyte*)buf);
+    int ok=!(*env)->ExceptionCheck(env) && state_read(buf,size);
+    free(buf);
+    if(ok)(*env)->SetIntArrayRegion(env,frame,0,160*144,pixels);
+    return ok?JNI_TRUE:JNI_FALSE;
 }

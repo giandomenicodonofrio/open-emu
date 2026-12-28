@@ -8,3 +8,7 @@ local.properties
 *.gbc
 *.sav
 *.apk
+
+*.jks
+*.keystore
+*.state

@@ -7,9 +7,25 @@ android {
         applicationId 'io.openemu.mobile'
         minSdk 23
         targetSdk 34
-        versionCode 1
-        versionName '0.1.0'
+        versionCode 2
+        versionName '0.2.0'
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+    }
+    def signingVars = ['OPENEMU_KEYSTORE_PATH','OPENEMU_STORE_PASSWORD','OPENEMU_KEY_ALIAS','OPENEMU_KEY_PASSWORD']
+    def signingValues = signingVars.collect { System.getenv(it) }
+    if (signingValues.any { it } && !signingValues.every { it }) {
+        throw new GradleException('Incomplete Open Emu signing configuration')
+    }
+    if (signingValues.every { it }) {
+        signingConfigs {
+            persistent {
+                storeFile file(System.getenv('OPENEMU_KEYSTORE_PATH'))
+                storePassword System.getenv('OPENEMU_STORE_PASSWORD')
+                keyAlias System.getenv('OPENEMU_KEY_ALIAS')
+                keyPassword System.getenv('OPENEMU_KEY_PASSWORD')
+            }
+        }
+        buildTypes { debug { signingConfig signingConfigs.persistent } }
     }
     externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

@@ -28,7 +28,20 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+        env:
+          KEYSTORE_B64: ${{ secrets.OPENEMU_KEYSTORE_B64 }}
+          OPENEMU_STORE_PASSWORD: ${{ secrets.OPENEMU_STORE_PASSWORD }}
+          OPENEMU_KEY_ALIAS: ${{ secrets.OPENEMU_KEY_ALIAS }}
+          OPENEMU_KEY_PASSWORD: ${{ secrets.OPENEMU_KEY_PASSWORD }}
+        run: |
+          set -eu
+          if [ -n "$KEYSTORE_B64" ]; then
+            umask 077
+            export OPENEMU_KEYSTORE_PATH="$RUNNER_TEMP/openemu-signing.jks"
+            trap 'rm -f "$OPENEMU_KEYSTORE_PATH"' EXIT
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$OPENEMU_KEYSTORE_PATH"
+          fi
+          gradle --no-daemon :app:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v4
         with:
           name: open-emu-android
