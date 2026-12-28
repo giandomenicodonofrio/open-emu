@@ -42,7 +42,11 @@ final class ConsoleSkin {
     // Mobile layout: retain native LCD ratio but adapt shell height to available space.
     // Width is in normalized units, not device pixels; touch and drawing share geometry.
     static ConsoleSkin mobileGameBoy(float availableWidth,float availableHeight){
-        if(availableWidth<=0||availableHeight<=0)return of(ConsoleSystem.GAME_BOY);
+        return mobileHandheld(ConsoleSystem.GAME_BOY,availableWidth,availableHeight);
+    }
+    static ConsoleSkin mobileHandheld(ConsoleSystem system,float availableWidth,float availableHeight){
+        ConsoleSkin base=of(system);
+        if(availableWidth<=0||availableHeight<=0)return base;
         float h=Math.max(440,Math.min(700,320*availableHeight/availableWidth));
         float sw=Math.min(292,(h-180)/.9f),sh=sw*.9f;
         float screenBottom=14+sh;
@@ -53,10 +57,10 @@ final class ConsoleSkin {
         float button=Math.min(70,Math.max(58,band*.62f));
         float center=controlTop+band/2;
         float stagger=Math.min(18,Math.max(0,(band-button)/2));
-        return new ConsoleSkin("DOT MATRIX",320,h,0xffd4d0c7,0xff9e9b96,0xff4d4a61,0xff494a59,0xffa7be78,
+        return new ConsoleSkin(base.name,320,h,base.shell,base.edge,base.ink,base.bezel,base.display,
             r((320-sw)/2,14,sw,sh),null,r(14,dy,dsize,dsize),
-            c("B",2,163,center-button/2+stagger,button,button,true,RED),
-            c("A",1,239,center-button/2-stagger,button,button,true,RED),
+            c("B",2,163,center-button/2+stagger,button,button,true,base.controls[0].color),
+            c("A",1,239,center-button/2-stagger,button,button,true,base.controls[1].color),
             c("SELECT",4,74,h-43,76,24,true,GRAY),
             c("START",8,166,h-43,76,24,true,GRAY));
     }
@@ -64,8 +68,8 @@ final class ConsoleSkin {
         float dx=(x-dpad[0])/dpad[2]-.5f,dy=(y-dpad[1])/dpad[3]-.5f;
         if(Math.abs(dx)<=.5f&&Math.abs(dy)<=.5f){
             int mask=0;float ax=Math.abs(dx),ay=Math.abs(dy);
-            if(ax>.12f&&ax>=ay*.55f)mask|=dx<0?32:16;
-            if(ay>.12f&&ay>=ax*.55f)mask|=dy<0?64:128;
+            if(ax>.12f&&ax>=ay*.78f)mask|=dx<0?32:16;
+            if(ay>.12f&&ay>=ax*.78f)mask|=dy<0?64:128;
             return mask;
         }
         for(Control c:controls){

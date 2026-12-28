@@ -52,6 +52,7 @@ public final class MainActivity extends Activity {
     private short[] sound=new short[dmgCore.audioCount()];
     private final Bitmap bitmap=Bitmap.createBitmap(core.width(),core.height(),Bitmap.Config.ARGB_8888);
     private int touchKeys, gamepadKeys, speed=1;
+    private final InputLatch inputLatch=new InputLatch();
     private String pendingGame;
     private byte[] pendingExport;
     private long nextFrame,lastSave;
@@ -104,7 +105,7 @@ public final class MainActivity extends Activity {
         ScrollView sv=new ScrollView(this);sv.setFillViewport(true);sv.setBackgroundColor(BG);sv.addView(body);setContentView(sv);
     }
     private void leavePlayer(){
-        playing=false;paused=true;touchKeys=gamepadKeys=0;stopLoop();saveGame();
+        playing=false;paused=true;clearInput();stopLoop();saveGame();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         applyPlayerInsets();
     }
@@ -235,7 +236,7 @@ public final class MainActivity extends Activity {
         title=heading(displayName(f),15);title.setMaxLines(1);title.setEllipsize(android.text.TextUtils.TruncateAt.END);labels.addView(title);
         status=secondary(activeSystem.label);labels.addView(status);nav.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
         Button more=button("⋮",v->showPlayerMenu(v));more.setContentDescription("Player options");nav.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(nav);
-        screen=new ConsoleFace(this,ConsoleSkin.of(activeSystem),bitmap,mask->touchKeys=mask);
+        screen=new ConsoleFace(this,ConsoleSkin.of(activeSystem),bitmap,mask->{touchKeys=mask;updateInput();});
         screen.setStyle(activeSystem==DMG?displayStyle:0);screen.setRunning(!paused);
         root.addView(screen,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout actions=row();
@@ -294,8 +295,8 @@ public final class MainActivity extends Activity {
     private Button key(String s,int bit){
         Button b=button(s,v->{});
         b.setOnTouchListener((v,e)->{switch(e.getActionMasked()){
-            case MotionEvent.ACTION_DOWN: touchKeys|=bit;v.setPressed(true);return true;
-            case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL:touchKeys&=~bit;v.setPressed(false);if(e.getActionMasked()==MotionEvent.ACTION_UP)v.performClick();return true;
+            case MotionEvent.ACTION_DOWN: touchKeys|=bit;updateInput();v.setPressed(true);return true;
+            case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL:touchKeys&=~bit;updateInput();v.setPressed(false);if(e.getActionMasked()==MotionEvent.ACTION_UP)v.performClick();return true;
             default:return true;
         }});return b;
     }
@@ -366,7 +367,7 @@ public final class MainActivity extends Activity {
             byte[] saved=sf.isFile()?readAtomic(sf,(256*1024)):new byte[0];
             int result=core.open(bytes,saved);
             if(result!=0){core.close();throw new IOException("Unsupported or damaged ROM ("+result+")");}
-            loaded=true;paused=false;touchKeys=gamepadKeys=0;lastRam=core.save();
+            loaded=true;paused=false;clearInput();lastRam=core.save();
             bitmap.eraseColor(0xffe6efba);
             getPreferences(0).edit().putString("last",gameId).putString("last_system",activeSystem.id).apply();showPlayer(f);
         }catch(Exception e){if(!loaded)showSystem(activeSystem);toast("Cannot start game: "+e.getMessage());}
@@ -438,7 +439,7 @@ public final class MainActivity extends Activity {
             if(!MessageDigest.isEqual(Arrays.copyOf(packed,32),stateDigest(data)))throw new IOException("State checksum mismatch");
             backupRam();
             if(!core.restore(data,frame))throw new IOException("Incompatible state");
-            touchKeys=gamepadKeys=0;
+            clearInput();
             bitmap.setPixels(frame,0,core.width(),0,0,core.width(),core.height());screen.invalidate();
             lastRam=null;
             if(saveGame())toast("State loaded. Tap Resume.");
@@ -497,7 +498,7 @@ public final class MainActivity extends Activity {
             lastRam=old;screen.invalidate();syncLoop();
             throw new IOException("Could not restart game");
         }
-        loaded=true;paused=true;lastRam=core.save();touchKeys=gamepadKeys=0;
+        loaded=true;paused=true;lastRam=core.save();clearInput();
         bitmap.eraseColor(0xffe6efba);screen.invalidate();pauseButton.setText("Resume");syncLoop();
         toast("Cartridge save restored. Tap Resume.");
     }
@@ -523,7 +524,7 @@ public final class MainActivity extends Activity {
     private void releaseAudio(){if(audio!=null){try{audio.pause();audio.flush();}catch(RuntimeException ignored){}audio.release();audio=null;}}
     private void stopLoop(){Choreographer.getInstance().removeFrameCallback(tick);releaseAudio();nextFrame=0;}
     private void syncLoop(){
-        stopLoop();
+        stopLoop();clearInput();
         if(screen!=null){screen.reset();screen.setRunning(playing&&loaded&&foreground&&!paused);}
         if(playing&&loaded&&foreground&&!paused){initAudio();lastSave=System.nanoTime();Choreographer.getInstance().postFrameCallback(tick);}
     }
@@ -534,7 +535,7 @@ public final class MainActivity extends Activity {
         int n=0;
         while(now>=nextFrame&&n<speed+2){
             n++;
-            if(!core.frame(touchKeys|gamepadKeys,frame,sound)){
+            if(!core.frame(inputLatch.nextFrame(),frame,sound)){
                 stopLoop();core.close();loaded=false;status.setText("Emulation stopped: core error");screen.invalidate();return;
             }
             if(audio!=null){try{if(audio.write(sound,0,core.audioProduced(),AudioTrack.WRITE_NON_BLOCKING)<0)releaseAudio();}catch(RuntimeException e){releaseAudio();}}
@@ -545,9 +546,11 @@ public final class MainActivity extends Activity {
         Choreographer.getInstance().postFrameCallback(tick);
     }
     @Override protected void onResume(){super.onResume();foreground=true;syncLoop();}
-    @Override protected void onPause(){foreground=false;touchKeys=gamepadKeys=0;stopLoop();saveGame();super.onPause();}
+    @Override protected void onPause(){foreground=false;clearInput();stopLoop();saveGame();super.onPause();}
     @Override protected void onDestroy(){stopLoop();core.close();super.onDestroy();}
-    @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(!has){touchKeys=gamepadKeys=0;if(screen!=null)screen.reset();}else if(playing)applyPlayerInsets();}
+    @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(!has){clearInput();if(screen!=null)screen.reset();}else if(playing)applyPlayerInsets();}
+    private void clearInput(){touchKeys=gamepadKeys=0;inputLatch.reset();}
+    private void updateInput(){if(playing&&loaded&&foreground&&!paused&&hasWindowFocus())inputLatch.update(touchKeys|gamepadKeys);else inputLatch.reset();}
     private int map(int k){switch(k){
         case KeyEvent.KEYCODE_BUTTON_A:case KeyEvent.KEYCODE_Z:return 1;
         case KeyEvent.KEYCODE_BUTTON_B:case KeyEvent.KEYCODE_X:return 2;
@@ -558,6 +561,12 @@ public final class MainActivity extends Activity {
         case KeyEvent.KEYCODE_DPAD_UP:return 64;
         case KeyEvent.KEYCODE_DPAD_DOWN:return 128;
         default:return 0;}}
-    @Override public boolean onKeyDown(int k,KeyEvent e){int bit=map(k);if(playing&&loaded&&bit!=0){gamepadKeys|=bit;return true;}return super.onKeyDown(k,e);}
-    @Override public boolean onKeyUp(int k,KeyEvent e){int bit=map(k);if(playing&&bit!=0){gamepadKeys&=~bit;return true;}return super.onKeyUp(k,e);}
+    @Override public boolean dispatchKeyEvent(KeyEvent e){
+        int bit=map(e.getKeyCode());
+        if(playing&&loaded&&!paused&&hasWindowFocus()&&bit!=0){
+            if(e.getAction()==KeyEvent.ACTION_DOWN){gamepadKeys|=bit;updateInput();return true;}
+            if(e.getAction()==KeyEvent.ACTION_UP){gamepadKeys&=~bit;updateInput();return true;}
+        }
+        return super.dispatchKeyEvent(e);
+    }
 }

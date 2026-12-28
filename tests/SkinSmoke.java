@@ -13,12 +13,14 @@ public final class SkinSmoke {
                p.input(d[0]+d[2]*.5f,d[1]+d[3]*.5f)!=0)throw new AssertionError(s+" dpad");
         }
         for(float[] dimensions:new float[][]{{320,440},{360,640},{412,800},{480,700},{600,700},{320,320}}){
-            ConsoleSkin p=ConsoleSkin.mobileGameBoy(dimensions[0],dimensions[1]);
+            for(ConsoleSystem system:new ConsoleSystem[]{ConsoleSystem.GAME_BOY,ConsoleSystem.GAME_BOY_COLOR}){
+            ConsoleSkin p=ConsoleSkin.mobileHandheld(system,dimensions[0],dimensions[1]);
             if(Math.abs(p.screen[3]/p.screen[2]-.9f)>.001f||p.screen[2]<280)throw new AssertionError("mobile LCD");
             if(p.dpad[1]<p.screen[1]+p.screen[3]||p.dpad[1]+p.dpad[3]>p.h-49)throw new AssertionError("mobile dpad");
             for(ConsoleSkin.Control k:p.controls){
                 if(k.x<0||k.y<0||k.x+k.w>p.w||k.y+k.h>p.h||p.input(k.x+k.w/2,k.y+k.h/2)!=k.bit)throw new AssertionError("mobile "+k.label);
             }
+        }
         }
         System.out.println("Skin geometry and control mapping passed");
     }

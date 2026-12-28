@@ -35,6 +35,8 @@ int cgb_open(const uint8_t *rom,size_t size,const uint8_t *save,size_t save_size
     GB_set_turbo_mode(game,true,true);
     GB_set_turbo_cap(game,0);
     GB_set_rtc_mode(game,GB_RTC_MODE_SYNC_TO_HOST);
+    // Virtual controls do not have physical contact bounce.
+    GB_set_emulate_joypad_bouncing(game,false);
     if(save_size){
         if(!save||save_size!=(size_t)GB_save_battery_size(game)){cgb_close();return -3;}
         GB_load_battery_from_buffer(game,save,save_size);
@@ -45,8 +47,12 @@ int cgb_open(const uint8_t *rom,size_t size,const uint8_t *save,size_t save_size
 int cgb_frame(int keys){
     if(!game)return 0;
     audio_count=0;
-    // Open Emu bits: A B SELECT START RIGHT LEFT UP DOWN. SameBoy reverses the nibbles.
-    GB_set_key_mask(game,(GB_key_mask_t)(((keys&15)<<4)|((keys>>4)&15)));
+    GB_key_mask_t mask=(GB_key_mask_t)(
+        ((keys&1)?GB_KEY_A_MASK:0)|((keys&2)?GB_KEY_B_MASK:0)|
+        ((keys&4)?GB_KEY_SELECT_MASK:0)|((keys&8)?GB_KEY_START_MASK:0)|
+        ((keys&16)?GB_KEY_RIGHT_MASK:0)|((keys&32)?GB_KEY_LEFT_MASK:0)|
+        ((keys&64)?GB_KEY_UP_MASK:0)|((keys&128)?GB_KEY_DOWN_MASK:0));
+    GB_set_key_mask(game,mask);
     GB_run_frame(game);return 1;
 }
 const uint32_t *cgb_video(void){return video;}
@@ -69,5 +75,10 @@ int cgb_restore(const uint8_t *buffer,size_t size){
     if(!game||!buffer||size<=8+sizeof(video)||size>STATE_MAX||memcmp(buffer,"OECGB01",8))return 0;
     if(GB_load_state_from_buffer(game,buffer+8+sizeof(video),size-8-sizeof(video)))return 0;
     memcpy(video,buffer+8,sizeof(video));audio_count=0;
+    GB_set_emulate_joypad_bouncing(game,false);
     GB_set_key_mask(game,0);return 1;
 }
+
+#ifdef OPENEMU_TEST
+uint8_t cgb_test_read(uint16_t address){return GB_safe_read_memory(game,address);}
+#endif

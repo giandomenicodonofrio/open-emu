@@ -1,4 +1,4 @@
-# Open Emu • v0.5.1
+# Open Emu • v0.5.2
 
 Native Android Game Boy and Game Boy Color emulator. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 

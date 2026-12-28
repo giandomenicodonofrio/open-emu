@@ -27,7 +27,7 @@ jobs:
           set -eu
           sb=app/src/main/cpp/vendor/sameboy/Core
           sources=$(find "$sb" -maxdepth 1 -name '*.c' | grep -Ev '/(rewind|debugger|sm83_disassembler|symbol_hash|cheats|cheat_search)[.]c$')
-          clang -std=gnu11 -O2 -DGB_INTERNAL -DGB_DISABLE_DEBUGGER -DGB_DISABLE_REWIND -DGB_DISABLE_CHEATS -DGB_DISABLE_CHEAT_SEARCH '-DGB_VERSION="1.0.5"' $sources app/src/main/cpp/sameboy_adapter.c tests/cgb_smoke.c -lm -o /tmp/openemu-cgb
+          clang -std=gnu11 -O2 -DOPENEMU_TEST -DGB_INTERNAL -DGB_DISABLE_DEBUGGER -DGB_DISABLE_REWIND -DGB_DISABLE_CHEATS -DGB_DISABLE_CHEAT_SEARCH '-DGB_VERSION="1.0.5"' $sources app/src/main/cpp/sameboy_adapter.c tests/cgb_smoke.c -lm -o /tmp/openemu-cgb
           timeout 90 /tmp/openemu-cgb
       - name: ROM routing test
         run: |
@@ -37,6 +37,10 @@ jobs:
         run: |
           javac -d /tmp/openemu-import app/src/main/java/io/openemu/mobile/ConsoleSystem.java app/src/main/java/io/openemu/mobile/RomHeader.java app/src/main/java/io/openemu/mobile/RomImport.java tests/ImportSmoke.java
           java -cp /tmp/openemu-import io.openemu.mobile.ImportSmoke
+      - name: Input latch test
+        run: |
+          javac -d /tmp/openemu-input app/src/main/java/io/openemu/mobile/InputLatch.java tests/InputSmoke.java
+          java -cp /tmp/openemu-input io.openemu.mobile.InputSmoke
       - name: Catalog smoke test
         run: |
           javac -d /tmp/openemu-catalog app/src/main/java/io/openemu/mobile/ConsoleSystem.java tests/CatalogSmoke.java
