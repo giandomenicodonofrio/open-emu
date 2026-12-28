@@ -15,6 +15,14 @@ Native Android Game Boy and Game Boy Color emulator. It uses Peanut-GB and MiniG
 - Battery/cartridge RAM snapshots on pause, exit and periodically while running. Use the game's own save menu first. The Saves menu flushes cartridge RAM, manages three instant save slots and imports/exports raw .sav files.
 - Pauses when backgrounded; launches into the system catalog with a last-played shortcut.
 
+## v0.5 Game Boy Color
+- SameBoy 1.0.5, pinned to ea667ad79aa28409f034b1fd6da7304e1844750d (Expat/MIT). The open-source CGB bootstrap is built from source; no proprietary BIOS required.
+- ROM headers route CGB-compatible and CGB-only games to the GBC library, including supported MBC3 RTC carts.
+- Existing DMG imports retain their original location and core. GBC battery saves, previous backups and state slots have separate directories. SameBoy battery files can contain RTC metadata; import requires matching save length.
+- CGB uses native color, its dedicated console skin and variable audio sample counts.
+- Pokémon Gold, Silver and Crystal are compatibility targets; on-device testing is pending.
+- SameBoy license: app/src/main/assets/SAMEBOY_LICENSE.txt.
+
 ## v0.4.1 mobile-first player
 - Game Boy LCD grows from 202/320 to up to 292/320 normalized width; native 160:144 ratio is preserved.
 - Shell geometry adapts to actual available width and height, with larger A/B and Start/Select hit targets.
@@ -49,11 +57,11 @@ Native Android Game Boy and Game Boy Color emulator. It uses Peanut-GB and MiniG
 
 ## Build locally
 JDK 17, Gradle 8.9, Android SDK 35, NDK 28.2.13676358 and CMake 3.22.1.
-Run gradle :app:assembleDebug from the root (no Gradle wrapper is included yet).
+Install RGBDS 1.0.x, Bash, curl, Python and make. Run `bash scripts/prepare-sameboy.sh` before `gradle :app:assembleDebug` (no Gradle wrapper yet).
 APK: app/build/outputs/apk/debug/app-debug.apk.
 
 ## Scope / limitations
-Game Boy and Game Boy Color implementation; GBA, ZIP archives, link cable and analog controllers are not supported. Dual-mode cartridges run in monochrome when compatible. Pokémon Red was reported working on v0.1; other games and v0.2 require device testing. Audio is best-effort at the moment. No commercial games are distributed. Debug APK signing is for development; builds across runners may use different keys, requiring uninstall (which deletes local saves). No cloud sync. Export your cartridge RAM before reinstalling.
+Game Boy and Game Boy Color implementation; GBA, ZIP archives, link cable and analog controllers are not supported. Existing dual-mode cartridges previously imported in the DMG library remain there; new imports are detected by header. Pokémon Red was reported working on v0.1; other games and v0.2 require device testing. Audio is best-effort at the moment. No commercial games are distributed. Debug APK signing is for development; builds across runners may use different keys, requiring uninstall (which deletes local saves). No cloud sync. Export your cartridge RAM before reinstalling.
 
 ## Source notices
 See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstream: https://github.com/deltabeard/Peanut-GB/tree/d0bcca771c83a2638c93a9ae61f3d51f226dc905.
