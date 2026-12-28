@@ -14,3 +14,15 @@ if [ ! -f "$dest/.openemu-revision" ] || [ "$(cat "$dest/.openemu-revision")" !=
   mv "$tmp/source" "$dest"
 fi
 test -f "$dest/src/emulator.c"
+
+# ARMv7 has vector extensions but no scalar __int128. The unused union
+# member must not prevent compiling the portable vector implementation.
+python3 - "$dest/src/vec.h" <<'PY'
+import pathlib, sys
+p=pathlib.Path(sys.argv[1]); s=p.read_text()
+old="  unsigned __int128 u128;"
+new="#if defined(__SIZEOF_INT128__)\n"+old+"\n#endif"
+if new not in s:
+    assert s.count(old)==1, "Unexpected Binjnes source revision"
+    p.write_text(s.replace(old,new))
+PY
