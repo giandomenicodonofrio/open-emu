@@ -1,4 +1,4 @@
-# Open Emu • v0.5.0
+# Open Emu • v0.5.1
 
 Native Android Game Boy and Game Boy Color emulator. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -7,13 +7,19 @@ Native Android Game Boy and Game Boy Color emulator. It uses Peanut-GB and MiniG
 1. Open Actions → Android APK in this repository.
 2. Select a successful main run and download the open-emu-android artifact.
 3. Extract app-debug.apk, transfer it to Android 6.0+ and allow installation from the chosen file manager if prompted.
-4. Import a legally obtained, uncompressed Game Boy ROM using the system file picker. No game ROM or proprietary BIOS is included.
+4. Import a legally obtained, Game Boy or Game Boy Color ROM (.gb, .gbc or single-game .zip) using the system file picker. No game ROM or proprietary BIOS is included.
 
 ## Features
 - Offline ROM import and persistent local library, deduplicated by SHA-256.
 - DMG rendering, touch controls, D-pad/button key events, sound and mute.
 - Battery/cartridge RAM snapshots on pause, exit and periodically while running. Use the game's own save menu first. The Saves menu flushes cartridge RAM, manages three instant save slots and imports/exports raw .sav files.
 - Pauses when backgrounded; launches into the system catalog with a last-played shortcut.
+
+## v0.5.1 ZIP imports
+- Import raw .gb/.gbc files or ZIP archives containing one valid ROM. The ROM header determines the system; the internal filename supplies the library title.
+- SHA-256 deduplication uses the uncompressed ROM. Archives are read in memory, never extracted to arbitrary filesystem paths.
+- Limits: 8 MiB per ROM, 16 MiB compressed archive and total expanded bytes, 128 entries. Multiple valid games require separate imports.
+- Other archive formats (RAR, 7z) are not supported.
 
 ## v0.5 Game Boy Color
 - SameBoy 1.0.5, pinned to ea667ad79aa28409f034b1fd6da7304e1844750d (Expat/MIT). The open-source CGB bootstrap is built from source; no proprietary BIOS required.
@@ -61,7 +67,7 @@ Install RGBDS 1.0.x, Bash, curl, Python and make. Run `bash scripts/prepare-same
 APK: app/build/outputs/apk/debug/app-debug.apk.
 
 ## Scope / limitations
-Game Boy and Game Boy Color implementation; GBA, ZIP archives, link cable and analog controllers are not supported. Existing dual-mode cartridges previously imported in the DMG library remain there; new imports are detected by header. Pokémon Red was reported working on v0.1; other games and v0.2 require device testing. Audio is best-effort at the moment. No commercial games are distributed. Debug APK signing is for development; builds across runners may use different keys, requiring uninstall (which deletes local saves). No cloud sync. Export your cartridge RAM before reinstalling.
+Game Boy and Game Boy Color implementation; GBA, link cable and analog controllers are not supported. Existing dual-mode cartridges previously imported in the DMG library remain there; new imports are detected by header. Pokémon Red was reported working on v0.1; other games and v0.2 require device testing. Audio is best-effort at the moment. No commercial games are distributed. Debug APK signing is for development; builds across runners may use different keys, requiring uninstall (which deletes local saves). No cloud sync. Export your cartridge RAM before reinstalling.
 
 ## Source notices
 See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstream: https://github.com/deltabeard/Peanut-GB/tree/d0bcca771c83a2638c93a9ae61f3d51f226dc905.

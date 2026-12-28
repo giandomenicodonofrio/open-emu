@@ -215,7 +215,7 @@ public final class MainActivity extends Activity {
             add(gameList,tile,10);
         }
         countLabel.setText(shown+" of "+fs.length+" games"+(favoritesOnly?"  •  Favorites":""));
-        if(shown==0){LinearLayout empty=card();add(empty,heading(fs.length==0?"Your library is empty":"No matching games",18),6);add(empty,secondary(fs.length==0?"Import a compatible .gb or .gbc file to get started.":"Try a different search or filter."),0);add(gameList,empty,8);}
+        if(shown==0){LinearLayout empty=card();add(empty,heading(fs.length==0?"Your library is empty":"No matching games",18),6);add(empty,secondary(fs.length==0?"Import a compatible .gb, .gbc or .zip file to get started.":"Try a different search or filter."),0);add(gameList,empty,8);}
     }
     private void renameGame(File f){
         EditText input=new EditText(this);input.setSingleLine(true);input.setText(displayName(f));
@@ -316,14 +316,15 @@ public final class MainActivity extends Activity {
                 try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
                     if(c!=null&&c.moveToFirst()&&!c.isNull(0))name=c.getString(0);
                 }
-                byte[] bytes;
-                try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Cannot open file");bytes=readBounded(in,LIMIT);}
-                ConsoleSystem target=RomHeader.detect(bytes);
+                RomImport.Result imported;
+                try(InputStream in=getContentResolver().openInputStream(uri)){imported=RomImport.read(in,name);}
+                byte[] bytes=imported.bytes;
+                ConsoleSystem target=imported.system;
                 String id=hash(bytes);
                 File directory=romDir(target);directory.mkdirs();
                 File f=new File(directory,id+"."+target.extension);
                 atomicWrite(f,bytes);
-                String label=name;
+                String label=imported.name;
                 runOnUiThread(()->{if(isDestroyed())return;importing=false;if(!getPreferences(0).contains("name_"+id))getPreferences(0).edit().putString("name_"+id,label).apply();showSystem(target);toast("Game added to library");});
             }catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;importing=false;toast("Import failed: "+e.getMessage());});}
         },"rom-import").start();
