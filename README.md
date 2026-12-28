@@ -71,3 +71,10 @@ Game Boy and Game Boy Color implementation; link cable and analog controllers ar
 
 ## Source notices
 See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstream: https://github.com/deltabeard/Peanut-GB/tree/d0bcca771c83a2638c93a9ae61f3d51f226dc905.
+
+## v0.7 Game library
+- Game detail page with local custom cover, ROM size, console, savedata and state-slot status, play duration and session count.
+- Sort games by title, recent play or duration. Home shows aggregate activity and recent games.
+- Choose an image using Android's document picker. Input limited to 12 MiB, decoded with sampling and stored as a small JPEG. No network service or account required.
+- Remove a ROM without deleting its metadata or saves. Reimport the same ROM to regain access.
+- Timing measures approximate foreground running time, not emulated time; speed changes do not multiply duration. Statistics begin with this version, no historical reconstruction.

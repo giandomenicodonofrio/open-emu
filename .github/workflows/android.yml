@@ -48,6 +48,10 @@ jobs:
         run: |
           javac -d /tmp/openemu-input app/src/main/java/io/openemu/mobile/InputLatch.java tests/InputSmoke.java
           java -cp /tmp/openemu-input io.openemu.mobile.InputSmoke
+      - name: Library statistics test
+        run: |
+          javac -d /tmp/openemu-library app/src/main/java/io/openemu/mobile/LibraryStats.java tests/LibrarySmoke.java
+          java -cp /tmp/openemu-library io.openemu.mobile.LibrarySmoke
       - name: Catalog smoke test
         run: |
           javac -d /tmp/openemu-catalog app/src/main/java/io/openemu/mobile/ConsoleSystem.java tests/CatalogSmoke.java

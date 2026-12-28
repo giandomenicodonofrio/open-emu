@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
     private static native void coreClose();
     private static native byte[] coreSnapshot();
     private static native boolean coreRestore(byte[] data,int[] frame);
-    private static final int PICK=20, EXPORT=21, IMPORT_SAVE=22, LIMIT=32*1024*1024, STATE_LIMIT=2*1024*1024+32;
+    private static final int PICK=20, EXPORT=21, IMPORT_SAVE=22, PICK_COVER=23, LIMIT=32*1024*1024, STATE_LIMIT=2*1024*1024+32;
     private static final long PERIOD=16742706L;
     private static final int BG=0xff101419, PANEL=0xff1d242d, FG=0xfff0f3f5, SUB=0xffa4afbd, ACCENT=0xffb5e7a0;
     private static final ConsoleSystem DMG=ConsoleSystem.GAME_BOY;
@@ -71,6 +71,13 @@ public final class MainActivity extends Activity {
     private LinearLayout gameList;
     private String query="";
     private TextView countLabel;
+    private File detailsGame, pendingCover;
+    private int sortMode;
+    private long playMillis, previousTick;
+    private boolean newSession;
+    private final android.util.LruCache<String,Bitmap> coverCache=new android.util.LruCache<String,Bitmap>(4*1024*1024){
+        @Override protected int sizeOf(String key,Bitmap value){return value.getByteCount();}
+    };
     private final Choreographer.FrameCallback tick=this::tick;
 
     @Override public void onCreate(Bundle b) {
@@ -80,6 +87,7 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         library=new File(getFilesDir(),"roms"); library.mkdirs();
+        if(b!=null){String pending=b.getString("cover_target");if(pending!=null){for(ConsoleSystem system:ConsoleSystem.values()){if(!system.enabled)continue;for(File game:games(system))if(gameKey(game).equals(pending))pendingCover=game;}}}
         saves=new File(getFilesDir(),"saves"); saves.mkdirs();
         states=new File(getFilesDir(),"states"); states.mkdirs();
         displayStyle=getPreferences(0).getInt("display_style_gb",0);
@@ -104,6 +112,10 @@ public final class MainActivity extends Activity {
     private void scrollPage(LinearLayout body){
         ScrollView sv=new ScrollView(this);sv.setFillViewport(true);sv.setBackgroundColor(BG);sv.addView(body);setContentView(sv);
     }
+    @Override protected void onSaveInstanceState(Bundle out){
+        if(pendingCover!=null)out.putString("cover_target",gameKey(pendingCover));
+        super.onSaveInstanceState(out);
+    }
     private void leavePlayer(){
         playing=false;paused=true;clearInput();stopLoop();saveGame();
         if(getRequestedOrientation()!=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
@@ -111,19 +123,37 @@ public final class MainActivity extends Activity {
         applyPlayerInsets();
     }
     private void showHome(){
-        leavePlayer();home=true;selected=DMG;query="";favoritesOnly=false;
+        leavePlayer();detailsGame=null;home=true;selected=DMG;query="";favoritesOnly=false;
         LinearLayout root=page();
         add(root,secondary("RETRO GAMING  /  YOUR COLLECTION"),4);
         add(root,heading("Open Emu",32),4);
-        add(root,secondary("One library. Multiple systems."),18);
+        int count=0;long duration=0;
+        for(ConsoleSystem system:ConsoleSystem.values())if(system.enabled)for(File f:games(system)){count++;duration+=played(f);}
+        add(root,secondary(count+" games  •  "+LibraryStats.duration(duration)+" played"),14);
         File recent=recentGame();
         if(recent!=null){
             add(root,section("Continue playing"),0);
             LinearLayout hero=card();
             add(hero,secondary(systemOf(recent).label.toUpperCase(Locale.ROOT)),4);
-            add(hero,heading(displayName(recent),22),6);
+            LinearLayout featured=row();featured.setGravity(Gravity.CENTER_VERTICAL);
+            featured.addView(coverView(recent),new LinearLayout.LayoutParams(dp(76),dp(92)));
+            LinearLayout words=vertical();words.setPadding(dp(12),0,0,0);
+            words.addView(heading(displayName(recent),22));words.addView(secondary(LibraryStats.duration(played(recent))+" played"));
+            featured.addView(words,new LinearLayout.LayoutParams(0,-2,1));add(hero,featured,6);
             add(hero,secondary(loaded&&systemOf(recent)==activeSystem&&id(recent).equals(gameId)?"Session paused • resume where you left off":"Resume from in-game save or load a save state"),8);
             Button play=button("▶  Play",v->openGame(recent));play.setTextColor(BG);play.setBackgroundTintList(ColorStateList.valueOf(ACCENT));add(hero,play,0);add(root,hero,12);
+        }
+        ArrayList<File> recentGames=new ArrayList<>();
+        for(ConsoleSystem system:ConsoleSystem.values())if(system.enabled)for(File f:games(system))if(lastPlayed(f)>0&&!f.equals(recent))recentGames.add(f);
+        recentGames.sort((a,b)->Long.compare(lastPlayed(b),lastPlayed(a)));
+        if(!recentGames.isEmpty()){
+            add(root,section("Recently played"),0);
+            for(int i=0;i<Math.min(3,recentGames.size());i++){
+                File game=recentGames.get(i);
+                LinearLayout tile=card();add(tile,heading(displayName(game),16),4);
+                add(tile,secondary(systemOf(game).label+"  •  "+LibraryStats.duration(played(game))),0);
+                tile.setOnClickListener(v->showDetails(game));add(root,tile,8);
+            }
         }
         add(root,section("Systems"),0);
         for(ConsoleSystem system:ConsoleSystem.values()){
@@ -164,9 +194,121 @@ public final class MainActivity extends Activity {
     private String displayName(File f){
         String raw=name(f);return raw.replaceFirst("(?i)\\.(gb|gbc|gba|nds|nes|sfc|smc)$","");
     }
-    private boolean favorite(File f){return getPreferences(0).getBoolean("favorite_"+selected.id+"_"+id(f),false);}
+    private String gameKey(File f){return systemOf(f).id+"_"+id(f);}
+    private boolean favorite(File f){return getPreferences(0).getBoolean("favorite_"+gameKey(f),false);}
+    private long played(File f){return getPreferences(0).getLong("played_"+gameKey(f),0);}
+    private long lastPlayed(File f){return getPreferences(0).getLong("recent_"+gameKey(f),0);}
+    private int sessions(File f){return getPreferences(0).getInt("sessions_"+gameKey(f),0);}
+    private String activeKey(){return activeSystem.id+"_"+gameId;}
+    private void recordPlay(){
+        if(gameId==null||playMillis<=0)return;
+        String key=activeKey();
+        SharedPreferences p=getPreferences(0);
+        SharedPreferences.Editor e=p.edit().putLong("played_"+key,p.getLong("played_"+key,0)+playMillis)
+            .putLong("recent_"+key,System.currentTimeMillis()).putString("last",gameId).putString("last_system",activeSystem.id);
+        if(newSession){e.putInt("sessions_"+key,p.getInt("sessions_"+key,0)+1);newSession=false;}
+        e.apply();playMillis=0;
+    }
+    private File coverFile(File f){return new File(scoped(new File(getFilesDir(),"covers"),systemOf(f)),id(f)+".jpg");}
+    private View coverView(File f){
+        String key=gameKey(f);File file=coverFile(f);
+        Bitmap cover=coverCache.get(key);
+        if(cover==null&&file.isFile()){
+            cover=BitmapFactory.decodeFile(file.getAbsolutePath());
+            if(cover!=null)coverCache.put(key,cover);
+        }
+        if(cover!=null){
+            ImageView image=new ImageView(this);image.setImageBitmap(cover);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setBackground(shape(BG,10));image.setClipToOutline(true);image.setContentDescription("Cover for "+displayName(f));return image;
+        }
+        TextView icon=heading(systemOf(f).shortLabel,18);icon.setGravity(Gravity.CENTER);icon.setTextColor(systemOf(f).accent);icon.setBackground(shape(BG,10));return icon;
+    }
+    private void chooseCover(File f){
+        pendingCover=f;Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.setType("image/*");intent.addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(intent,PICK_COVER);
+    }
+    private void coverResult(int result,Intent data){
+        File f=pendingCover;pendingCover=null;
+        if(f==null||result!=RESULT_OK||data==null||data.getData()==null)return;
+        Uri uri=data.getData();
+        new Thread(()->{
+            try{
+                byte[] source;
+                try(InputStream in=getContentResolver().openInputStream(uri)){
+                    if(in==null)throw new IOException("Cannot read image");
+                    source=readBounded(in,12*1024*1024);
+                }
+                BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;
+                BitmapFactory.decodeByteArray(source,0,source.length,opts);
+                if(opts.outWidth<=0||opts.outHeight<=0||opts.outWidth>16000||opts.outHeight>16000)throw new IOException("Invalid image dimensions");
+                opts.inJustDecodeBounds=false;opts.inSampleSize=1;
+                while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>768)opts.inSampleSize*=2;
+                Bitmap decoded=BitmapFactory.decodeByteArray(source,0,source.length,opts);
+                if(decoded==null)throw new IOException("Unsupported image");
+                Bitmap small=null;
+                try{
+                    int w=decoded.getWidth(),h=decoded.getHeight();float scale=Math.min(1f,480f/Math.max(w,h));
+                    small=Bitmap.createScaledBitmap(decoded,Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)),true);
+                    ByteArrayOutputStream out=new ByteArrayOutputStream();
+                    if(!small.compress(Bitmap.CompressFormat.JPEG,88,out))throw new IOException("Image encoding failed");
+                    if(!f.isFile())throw new IOException("Game no longer in library");
+                    atomicWrite(coverFile(f),out.toByteArray());
+                }finally{if(small!=null&&small!=decoded)small.recycle();decoded.recycle();}
+                runOnUiThread(()->{if(isDestroyed())return;coverCache.remove(gameKey(f));
+                    if(!playing&&f.equals(detailsGame))showDetails(f);else if(!playing&&!home&&detailsGame==null)renderGames();
+                    toast("Cover updated");
+                });
+            }catch(Exception e){runOnUiThread(()->{if(!isDestroyed())toast("Cover import failed: "+e.getMessage());});}
+        },"cover-import").start();
+    }
+    private void showDetails(File f){
+        if(!f.isFile()){showSystem(systemOf(f));return;}
+        leavePlayer();home=false;selected=systemOf(f);detailsGame=f;
+        LinearLayout root=page();add(root,button("‹ Library",v->showSystem(systemOf(f))),8);
+        LinearLayout hero=card();LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);
+        r.addView(coverView(f),new LinearLayout.LayoutParams(dp(110),dp(138)));
+        LinearLayout words=vertical();words.setPadding(dp(14),0,0,0);
+        add(words,secondary(selected.label.toUpperCase(Locale.ROOT)),4);
+        add(words,heading(displayName(f),23),8);
+        add(words,secondary(LibraryStats.fileSize(f.length())),2);
+        r.addView(words,new LinearLayout.LayoutParams(0,-2,1));add(hero,r,12);
+        Button play=button(loaded&&activeSystem==systemOf(f)&&id(f).equals(gameId)?"Resume game":"Play game",v->openGame(f));
+        play.setTextColor(BG);play.setBackgroundTintList(ColorStateList.valueOf(ACCENT));add(hero,play,4);
+        add(hero,button(favorite(f)?"★ Remove favorite":"☆ Add favorite",v->{getPreferences(0).edit().putBoolean("favorite_"+gameKey(f),!favorite(f)).apply();showDetails(f);}),0);
+        add(root,hero,10);
+        add(root,section("Activity"),0);
+        LinearLayout stats=card();
+        add(stats,heading(LibraryStats.duration(played(f))+" played",21),6);
+        add(stats,secondary(sessions(f)+" sessions  •  "+(lastPlayed(f)>0?"Last played "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT).format(new Date(lastPlayed(f))):"Not played yet")),8);
+        File ram=new File(scoped(saves,systemOf(f)),id(f)+".sav");
+        int slots=0;for(int i=0;i<3;i++)if(new File(scoped(states,systemOf(f)),id(f)+"-"+i+".state").isFile())slots++;
+        add(stats,secondary((ram.isFile()?"Cartridge save stored":"No cartridge save yet")+"  •  "+slots+"/3 state slots"),0);
+        add(root,stats,10);
+        add(root,section("Manage game"),0);
+        add(root,button("Rename game",v->renameGame(f)),4);
+        add(root,button("Choose cover image",v->chooseCover(f)),4);
+        if(coverFile(f).isFile())add(root,button("Remove cover",v->{new AtomicFile(coverFile(f)).delete();coverCache.remove(gameKey(f));showDetails(f);}),4);
+        add(root,button("Remove from library",v->removeGame(f)),4);
+        add(root,secondary("Removing a ROM keeps its saves and play history. Reimport the same ROM to restore the entry."),8);
+        scrollPage(root);
+    }
+    private void removeGame(File f){
+        new AlertDialog.Builder(this).setTitle("Remove game?").setMessage("Remove only the local ROM for "+displayName(f)+"? Saves and metadata will be retained. Any live session will end.")
+            .setPositiveButton("Remove",(d,w)->{
+                if(loaded&&systemOf(f)==activeSystem&&id(f).equals(gameId)){
+                    if(!saveGame())return;
+                    stopLoop();core.close();loaded=false;clearInput();
+                }
+                if(!f.delete()){toast("Could not remove ROM");return;}
+                SharedPreferences p=getPreferences(0);
+                if(id(f).equals(p.getString("last",""))&&systemOf(f).id.equals(p.getString("last_system","gb")))p.edit().remove("last").remove("last_system").apply();
+                showSystem(systemOf(f));toast("Game removed; saves retained");
+            }).setNegativeButton("Cancel",null).show();
+    }
     private void showSystem(ConsoleSystem system){
-        leavePlayer();home=false;selected=system;query="";favoritesOnly=false;
+        leavePlayer();detailsGame=null;home=false;selected=system;query="";favoritesOnly=false;
+        sortMode=getPreferences(0).getInt("library_sort",0);
         LinearLayout root=page();
         LinearLayout nav=row();nav.setGravity(Gravity.CENTER_VERTICAL);
         nav.addView(button("‹  Systems",v->showHome()));TextView tag=secondary(system.enabled?"AVAILABLE":"COMING LATER");tag.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);nav.addView(tag,new LinearLayout.LayoutParams(0,-2,1));add(root,nav,10);
@@ -187,7 +329,15 @@ public final class MainActivity extends Activity {
         EditText search=new EditText(this);search.setSingleLine(true);search.setTextColor(FG);search.setHintTextColor(SUB);search.setTextSize(15);
         search.setHint("Search games");search.setPadding(dp(14),dp(10),dp(14),dp(10));search.setBackground(shape(PANEL,12));add(root,search,8);
         LinearLayout filters=row();Button all=button("All games",v->{favoritesOnly=false;renderGames();});Button fav=button("★  Favorites",v->{favoritesOnly=true;renderGames();});filters.addView(all,weight());filters.addView(fav,weight());add(root,filters,8);
+        Spinner sort=new Spinner(this);
+        ArrayAdapter<String> sortAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"Name A–Z","Recently played","Most played"});
+        sortAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);sort.setAdapter(sortAdapter);sort.setSelection(sortMode);
+        sort.setContentDescription("Sort games");add(root,sort,8);
         gameList=vertical();root.addView(gameList);
+        sort.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> parent,View view,int position,long id){sortMode=position;getPreferences(0).edit().putInt("library_sort",position).apply();renderGames();}
+            public void onNothingSelected(AdapterView<?> parent){}
+        });
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){query=s.toString();renderGames();}
@@ -199,21 +349,24 @@ public final class MainActivity extends Activity {
         if(gameList==null||!selected.enabled)return;
         gameList.removeAllViews();
         File[] fs=games(selected);
-        Arrays.sort(fs,(x,y)->displayName(x).compareToIgnoreCase(displayName(y)));
+        Arrays.sort(fs,(x,y)->{
+            int order=sortMode==1?Long.compare(lastPlayed(y),lastPlayed(x)):sortMode==2?Long.compare(played(y),played(x)):0;
+            return order!=0?order:displayName(x).compareToIgnoreCase(displayName(y));
+        });
         int shown=0;String q=query.trim().toLowerCase(Locale.ROOT);
         for(File f:fs){
             if(favoritesOnly&&!favorite(f)||!displayName(f).toLowerCase(Locale.ROOT).contains(q))continue;
             shown++;
             LinearLayout tile=card();LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);
-            TextView icon=heading("▣",30);icon.setGravity(Gravity.CENTER);icon.setTextColor(selected.accent);icon.setBackground(shape(BG,12));r.addView(icon,new LinearLayout.LayoutParams(dp(58),dp(66)));
+            r.addView(coverView(f),new LinearLayout.LayoutParams(dp(64),dp(80)));
             LinearLayout words=vertical();words.setPadding(dp(12),0,dp(4),0);
             TextView label=heading(displayName(f),17);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(label);
-            words.addView(secondary(selected.shortLabel+"  •  "+(new File(scoped(saves,systemOf(f)),id(f)+".sav").isFile()?"Saved game":"Local ROM")));
+            words.addView(secondary(selected.shortLabel+"  •  "+(played(f)>0?LibraryStats.duration(played(f))+" played":"Local ROM")));
             r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
             Button star=button(favorite(f)?"★":"☆",v->{getPreferences(0).edit().putBoolean("favorite_"+selected.id+"_"+id(f),!favorite(f)).apply();renderGames();});
             star.setContentDescription(favorite(f)?"Remove favorite":"Add favorite");star.setTextColor(ACCENT);r.addView(star,new LinearLayout.LayoutParams(dp(48),dp(48)));
-            tile.addView(r);tile.setOnClickListener(v->openGame(f));
-            tile.setOnLongClickListener(v->{renameGame(f);return true;});
+            tile.addView(r);tile.setOnClickListener(v->showDetails(f));
+            tile.setOnLongClickListener(v->{openGame(f);return true;});
             add(gameList,tile,10);
         }
         countLabel.setText(shown+" of "+fs.length+" games"+(favoritesOnly?"  •  Favorites":""));
@@ -223,17 +376,17 @@ public final class MainActivity extends Activity {
         EditText input=new EditText(this);input.setSingleLine(true);input.setText(displayName(f));
         new AlertDialog.Builder(this).setTitle("Rename game").setView(input).setPositiveButton("Save",(d,w)->{
             String value=input.getText().toString().trim();if(value.isEmpty())return;
-            getPreferences(0).edit().putString("name_"+id(f),value).apply();renderGames();
+            getPreferences(0).edit().putString("name_"+id(f),value).apply();if(f.equals(detailsGame))showDetails(f);else renderGames();
         }).setNegativeButton("Cancel",null).show();
     }
     private void showPlayer(File f){
-        playing=true;home=false;selected=activeSystem;
+        playing=true;home=false;selected=activeSystem;detailsGame=null;
         if(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE)setRequestedOrientation(getPreferences(0).getBoolean("gba_landscape",true)?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout root=page();root.setPadding(dp(4),dp(2),dp(4),dp(3));
         applyPlayerInsets();
         LinearLayout nav=row();nav.setGravity(Gravity.CENTER_VERTICAL);
-        Button back=button("‹",v->showSystem(activeSystem));back.setContentDescription("Back to library");nav.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        Button back=button("‹",v->showDetails(f));back.setContentDescription("Back to library");nav.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
         LinearLayout labels=vertical();labels.setPadding(dp(10),0,0,0);
         title=heading(displayName(f),15);title.setMaxLines(1);title.setEllipsize(android.text.TextUtils.TruncateAt.END);labels.addView(title);
         status=secondary(activeSystem.label);labels.addView(status);nav.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
@@ -288,7 +441,8 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
     @Override public void onBackPressed(){
-        if(playing){showSystem(activeSystem);return;}
+        if(playing){File f=new File(romDir(activeSystem),gameId+"."+activeSystem.extension);showDetails(f);return;}
+        if(detailsGame!=null){showSystem(systemOf(detailsGame));return;}
         if(!home){showHome();return;}
         if(loaded&&!saveGame())return;
         super.onBackPressed();
@@ -315,6 +469,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==PICK_COVER){coverResult(result,data);return;}
         if(request==EXPORT||request==IMPORT_SAVE){handleSaveResult(request,result,data);return;}
         if(request!=PICK||result!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();importing=true;toast("Importing game…");
@@ -375,7 +530,7 @@ public final class MainActivity extends Activity {
             byte[] saved=sf.isFile()?readAtomic(sf,(256*1024)):new byte[0];
             int result=core.open(bytes,saved);
             if(result!=0){core.close();throw new IOException("Unsupported or damaged ROM ("+result+")");}
-            loaded=true;paused=false;clearInput();lastRam=core.save();
+            loaded=true;paused=false;clearInput();lastRam=core.save();newSession=true;
             bitmap.eraseColor(0xffe6efba);
             getPreferences(0).edit().putString("last",gameId).putString("last_system",activeSystem.id).apply();showPlayer(f);
         }catch(Exception e){if(!loaded)showSystem(activeSystem);toast("Cannot start game: "+e.getMessage());}
@@ -530,7 +685,7 @@ public final class MainActivity extends Activity {
         }catch(RuntimeException e){releaseAudio();}
     }
     private void releaseAudio(){if(audio!=null){try{audio.pause();audio.flush();}catch(RuntimeException ignored){}audio.release();audio=null;}}
-    private void stopLoop(){Choreographer.getInstance().removeFrameCallback(tick);releaseAudio();nextFrame=0;}
+    private void stopLoop(){Choreographer.getInstance().removeFrameCallback(tick);releaseAudio();nextFrame=0;previousTick=0;recordPlay();}
     private void syncLoop(){
         stopLoop();clearInput();
         if(screen!=null){screen.reset();screen.setRunning(playing&&loaded&&foreground&&!paused);}
@@ -538,6 +693,8 @@ public final class MainActivity extends Activity {
     }
     private void tick(long now){
         if(!playing||!loaded||!foreground||paused)return;
+        if(previousTick!=0)playMillis+=LibraryStats.elapsedMillis(previousTick,now);
+        previousTick=now;
         long period=core.framePeriod()/speed;
         if(nextFrame==0||now-nextFrame>period*5)nextFrame=now;
         int n=0;
@@ -550,7 +707,7 @@ public final class MainActivity extends Activity {
             nextFrame+=period;
         }
         if(n>0){bitmap.setPixels(frame,0,core.width(),0,0,core.width(),core.height());screen.invalidate();}
-        if(now-lastSave>5_000_000_000L){saveGame();lastSave=now;}
+        if(now-lastSave>5_000_000_000L){saveGame();recordPlay();lastSave=now;}
         Choreographer.getInstance().postFrameCallback(tick);
     }
     @Override protected void onResume(){super.onResume();foreground=true;syncLoop();}
