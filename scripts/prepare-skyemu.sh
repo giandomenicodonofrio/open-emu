@@ -14,3 +14,8 @@ if [ ! -f "$dest/.openemu-revision" ] || [ "$(cat "$dest/.openemu-revision")" !=
   mv "$tmp/source" "$dest"
 fi
 test -f "$dest/src/libretro.c"
+
+# Only native sources are compiled. Remove unrelated Gradle wrapper binaries
+# shipped with the standalone SkyEmu/SDL Android examples. Never execute them.
+# Keep Gradle's wrapper validation enabled for our own project.
+find "$dest" -type f -name 'gradle-wrapper.jar' -print -delete
