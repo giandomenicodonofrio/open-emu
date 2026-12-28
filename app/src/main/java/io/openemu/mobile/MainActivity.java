@@ -58,7 +58,8 @@ public final class MainActivity extends Activity {
     private AudioTrack audio;
     private TextView status,title;
     private Button pauseButton,muteButton,speedButton;
-    private Screen screen;
+    private ConsoleFace screen;
+    private int displayStyle;
     private File library, saves, states;
     private ConsoleSystem selected=DMG;
     private boolean playing,home=true,favoritesOnly;
@@ -76,6 +77,7 @@ public final class MainActivity extends Activity {
         library=new File(getFilesDir(),"roms"); library.mkdirs();
         saves=new File(getFilesDir(),"saves"); saves.mkdirs();
         states=new File(getFilesDir(),"states"); states.mkdirs();
+        displayStyle=getPreferences(0).getInt("display_style_gb",0);
         showHome();
     }
 
@@ -160,7 +162,12 @@ public final class MainActivity extends Activity {
         if(!system.enabled){
             LinearLayout empty=card();add(empty,heading("Not playable yet",20),8);
             add(empty,secondary("Support for "+system.label+" requires a dedicated emulator core. Import and play will be enabled once it is implemented."),0);
-            add(root,empty,10);scrollPage(root);return;
+            add(root,empty,10);
+            ConsoleSkin skin=ConsoleSkin.of(system);ConsoleFace preview=new ConsoleFace(this,skin,null,null);
+            int previewHeight=Math.min(480,Math.round((getResources().getConfiguration().screenWidthDp-48)*skin.h/skin.w));
+            root.addView(preview,new LinearLayout.LayoutParams(-1,dp(Math.max(150,previewHeight))));
+            add(root,secondary("Visual preview • controls inactive"),8);
+            scrollPage(root);return;
         }
         Button importButton=button("+  Import game",v->pick());
         importButton.setTextColor(BG);importButton.setBackgroundTintList(ColorStateList.valueOf(ACCENT));add(root,importButton,8);
@@ -215,30 +222,31 @@ public final class MainActivity extends Activity {
         LinearLayout labels=vertical();labels.setPadding(dp(10),0,0,0);
         title=heading(displayName(f),17);title.setMaxLines(1);title.setEllipsize(android.text.TextUtils.TruncateAt.END);labels.addView(title);
         status=secondary("Game Boy");labels.addView(status);nav.addView(labels,new LinearLayout.LayoutParams(0,-2,1));root.addView(nav);
-        screen=new Screen();root.addView(screen,new LinearLayout.LayoutParams(-1,0,1));
+        screen=new ConsoleFace(this,ConsoleSkin.of(DMG),bitmap,mask->touchKeys=mask);
+        screen.setStyle(displayStyle);screen.setRunning(!paused);
+        root.addView(screen,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout actions=row();
         pauseButton=button(paused?"Resume":"Pause",v->{if(loaded){paused=!paused;pauseButton.setText(paused?"Resume":"Pause");if(paused)saveGame();syncLoop();}});
         actions.addView(pauseButton,weight());
         actions.addView(button("Saves",v->showSaves()),weight());
         speedButton=button(speed+"×",v->{speed=speed==1?2:speed==2?3:1;speedButton.setText(speed+"×");syncLoop();});actions.addView(speedButton,weight());
-        muteButton=button(muted?"Unmute":"Mute",v->{muted=!muted;muteButton.setText(muted?"Unmute":"Mute");syncLoop();});actions.addView(muteButton,weight());root.addView(actions);
-        LinearLayout controls=row();controls.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout dpad=vertical();
-        int unit=Math.max(38,Math.min(52,(getResources().getConfiguration().screenWidthDp-32)/6));
-        LinearLayout top=row(),mid=row(),bottom=row();top.setGravity(Gravity.CENTER);bottom.setGravity(Gravity.CENTER);
-        top.addView(key("▲",64),new LinearLayout.LayoutParams(dp(unit),dp(44)));
-        mid.addView(key("◀",32),new LinearLayout.LayoutParams(dp(unit),dp(44)));
-        mid.addView(new Space(this),new LinearLayout.LayoutParams(dp(unit),dp(44)));
-        mid.addView(key("▶",16),new LinearLayout.LayoutParams(dp(unit),dp(44)));
-        bottom.addView(key("▼",128),new LinearLayout.LayoutParams(dp(unit),dp(44)));
-        dpad.addView(top);dpad.addView(mid);dpad.addView(bottom);controls.addView(dpad);
-        controls.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));
-        LinearLayout ab=row();ab.setGravity(Gravity.CENTER_VERTICAL);
-        Button kb=key("B",2),ka=key("A",1);kb.setBackgroundTintList(ColorStateList.valueOf(0xff3d5450));ka.setBackgroundTintList(ColorStateList.valueOf(0xff3d5450));
-        ab.addView(kb,new LinearLayout.LayoutParams(dp(unit+4),dp(64)));ab.addView(ka,new LinearLayout.LayoutParams(dp(unit+4),dp(64)));controls.addView(ab);root.addView(controls);
-        LinearLayout system=row();system.setGravity(Gravity.CENTER);
-        system.addView(key("SELECT",4),weight());system.addView(key("START",8),weight());root.addView(system);
+        actions.addView(button("Display",v->showDisplayOptions()),weight());
+        root.addView(actions);
+        LinearLayout options=row();
+        muteButton=button(muted?"Unmute":"Mute",v->{muted=!muted;muteButton.setText(muted?"Unmute":"Mute");syncLoop();});options.addView(muteButton,weight());
+        options.addView(button("Controls",v->new AlertDialog.Builder(this).setTitle("Controls").setMessage("Drag your finger on the D-pad to move or change direction. Use another finger for A or B. START and SELECT are below. Physical controllers and keyboards are also supported.").setPositiveButton("OK",null).show()),weight());
+        root.addView(options);
         setContentView(root);syncLoop();
+    }
+    private void showDisplayOptions(){
+        boolean wasRunning=!paused;
+        paused=true;pauseButton.setText("Resume");syncLoop();
+        String[] items={"Classic green","Grayscale","Amber"};
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Game Boy display")
+            .setSingleChoiceItems(items,displayStyle,(d,i)->{displayStyle=i;screen.setStyle(i);getPreferences(0).edit().putInt("display_style_gb",i).apply();d.dismiss();})
+            .setNegativeButton("Cancel",null).create();
+        dialog.setOnDismissListener(d->{if(wasRunning&&playing&&loaded){paused=false;pauseButton.setText("Pause");syncLoop();}});
+        dialog.show();
     }
     @Override public void onBackPressed(){
         if(playing){showSystem(DMG);return;}
@@ -490,6 +498,7 @@ public final class MainActivity extends Activity {
     private void stopLoop(){Choreographer.getInstance().removeFrameCallback(tick);releaseAudio();nextFrame=0;}
     private void syncLoop(){
         stopLoop();
+        if(screen!=null){screen.reset();screen.setRunning(playing&&loaded&&foreground&&!paused);}
         if(playing&&loaded&&foreground&&!paused){initAudio();lastSave=System.nanoTime();Choreographer.getInstance().postFrameCallback(tick);}
     }
     private void tick(long now){
@@ -512,7 +521,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();foreground=true;syncLoop();}
     @Override protected void onPause(){foreground=false;touchKeys=gamepadKeys=0;stopLoop();saveGame();super.onPause();}
     @Override protected void onDestroy(){stopLoop();core.close();super.onDestroy();}
-    @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(!has)touchKeys=gamepadKeys=0;}
+    @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(!has){touchKeys=gamepadKeys=0;if(screen!=null)screen.reset();}}
     private int map(int k){switch(k){
         case KeyEvent.KEYCODE_BUTTON_A:case KeyEvent.KEYCODE_Z:return 1;
         case KeyEvent.KEYCODE_BUTTON_B:case KeyEvent.KEYCODE_X:return 2;
@@ -525,14 +534,4 @@ public final class MainActivity extends Activity {
         default:return 0;}}
     @Override public boolean onKeyDown(int k,KeyEvent e){int bit=map(k);if(playing&&loaded&&bit!=0){gamepadKeys|=bit;return true;}return super.onKeyDown(k,e);}
     @Override public boolean onKeyUp(int k,KeyEvent e){int bit=map(k);if(playing&&bit!=0){gamepadKeys&=~bit;return true;}return super.onKeyUp(k,e);}
-    private final class Screen extends View{
-        final Paint p=new Paint();
-        Screen(){super(MainActivity.this);p.setFilterBitmap(false);}
-        @Override protected void onDraw(Canvas c){
-            c.drawColor(BG);float scale=Math.min(getWidth()/(float)core.width(),getHeight()/(float)core.height());
-            float w=core.width()*scale,h=core.height()*scale,x=(getWidth()-w)/2,y=(getHeight()-h)/2;
-            if(loaded)c.drawBitmap(bitmap,null,new RectF(x,y,x+w,y+h),p);
-            else{p.setColor(0xff193b32);c.drawRect(x,y,x+w,y+h,p);p.setColor(0xffe6efba);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(14));c.drawText("NO CARTRIDGE",getWidth()/2f,getHeight()/2f,p);}
-        }
-    }
 }

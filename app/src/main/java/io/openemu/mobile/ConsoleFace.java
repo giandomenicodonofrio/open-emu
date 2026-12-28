@@ -1,0 +1,103 @@
+package io.openemu.mobile;
+
+import android.content.Context;
+import android.graphics.*;
+import android.view.MotionEvent;
+import android.view.View;
+
+/** A scalable console surface. Preview faces never deliver input to a core. */
+final class ConsoleFace extends View {
+    interface Input { void changed(int mask); }
+    private final ConsoleSkin skin;
+    private final Bitmap frame;
+    private final Input input;
+    private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pixel=new Paint();
+    private float scale=1,ox,oy;
+    private int keys,style;
+    private boolean running;
+    ConsoleFace(Context context,ConsoleSkin skin,Bitmap frame,Input input){
+        super(context);this.skin=skin;this.frame=frame;this.input=input;
+        setLayerType(View.LAYER_TYPE_SOFTWARE,null);
+        pixel.setFilterBitmap(false);pixel.setAntiAlias(false);
+        setContentDescription(skin.name+(input==null?" console preview":" console controls; use external controller for accessible input"));
+        setClickable(input!=null);
+    }
+    void setRunning(boolean running){this.running=running;invalidate();}
+    void setStyle(int style){this.style=style;invalidate();}
+    void reset(){keys=0;if(input!=null)input.changed(0);invalidate();}
+    private void rr(Canvas c,float x,float y,float w,float h,float rad,int color){
+        p.setColor(color);p.setStyle(Paint.Style.FILL);c.drawRoundRect(new RectF(x,y,x+w,y+h),rad,rad,p);
+    }
+    private void circle(Canvas c,float x,float y,float r,int color){p.setColor(color);c.drawCircle(x,y,r,p);}
+    private void label(Canvas c,String s,float x,float y,float size,int color,boolean bold){
+        p.setColor(color);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(bold?Typeface.create("sans-serif-medium",Typeface.NORMAL):Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(size);c.drawText(s,x,y,p);
+    }
+    private void display(Canvas c,float[] r,boolean live){
+        rr(c,r[0]-12,r[1]-13,r[2]+24,r[3]+30,12,skin.bezel);
+        rr(c,r[0],r[1],r[2],r[3],2,skin.display);
+        if(live&&frame!=null){
+            float ratio=Math.min(r[2]/frame.getWidth(),r[3]/frame.getHeight());
+            float w=frame.getWidth()*ratio,h=frame.getHeight()*ratio,x=r[0]+(r[2]-w)/2,y=r[1]+(r[3]-h)/2;
+            if(style==1){pixel.setColorFilter(new ColorMatrixColorFilter(new float[]{.299f,.587f,.114f,0,0,.299f,.587f,.114f,0,0,.299f,.587f,.114f,0,0,0,0,0,1,0}));}
+            else if(style==2){pixel.setColorFilter(new ColorMatrixColorFilter(new float[]{.45f,.65f,.15f,0,8,.25f,.55f,.08f,0,0,.04f,.12f,.14f,0,0,0,0,0,1,0}));}
+            else pixel.setColorFilter(null);
+            c.drawBitmap(frame,null,new RectF(x,y,x+w,y+h),pixel);
+        }else{
+            label(c,"OPEN EMU",r[0]+r[2]/2,r[1]+r[3]/2-3,Math.min(18,r[2]/8),0xff3c4c43,true);
+            label(c,"CORE PREVIEW",r[0]+r[2]/2,r[1]+r[3]/2+15,9,0xff3c4c43,false);
+        }
+    }
+    @Override protected void onDraw(Canvas c){
+        super.onDraw(c);
+        scale=Math.min(getWidth()/skin.w,getHeight()/skin.h);
+        if(scale<=0)return;ox=(getWidth()-skin.w*scale)/2;oy=(getHeight()-skin.h*scale)/2;
+        c.save();c.translate(ox,oy);c.scale(scale,scale);
+        rr(c,0,0,skin.w,skin.h,28,skin.edge);
+        rr(c,3,2,skin.w-6,skin.h-9,25,skin.shell);
+        display(c,skin.screen,input!=null);
+        if(skin.second!=null)display(c,skin.second,false);
+        if(skin.h>450&&skin.second==null){
+            circle(c,28,76,4,running?0xffeb6352:0xff77737b);
+            label(c,"POWER",28,91,7,skin.ink,false);
+            label(c,"OPEN EMU  /  "+skin.name,skin.w/2,skin.screen[1]+skin.screen[3]+35,11,skin.ink,true);
+        }
+        float[] d=skin.dpad;float x=d[0],y=d[1],w=d[2],h=d[3];
+        rr(c,x+w/3,y,w/3,h,5,0xff30323b);rr(c,x,y+h/3,w,h/3,5,0xff30323b);
+        int pressed=0xff69766c;
+        if((keys&64)!=0)rr(c,x+w/3,y,w/3,h/3,4,pressed);
+        if((keys&128)!=0)rr(c,x+w/3,y+h*2/3,w/3,h/3,4,pressed);
+        if((keys&32)!=0)rr(c,x,y+h/3,w/3,h/3,4,pressed);
+        if((keys&16)!=0)rr(c,x+w*2/3,y+h/3,w/3,h/3,4,pressed);
+        circle(c,x+w/2,y+h/2,w/10,0xff24262e);
+        for(ConsoleSkin.Control k:skin.controls){
+            boolean down=(keys&k.bit)!=0;float offset=down?2:0;
+            rr(c,k.x,k.y+3,k.w,k.h,k.round?Math.min(k.w,k.h)/2:5,skin.edge);
+            rr(c,k.x,k.y+offset,k.w,k.h,k.round?Math.min(k.w,k.h)/2:5,down?pressed:k.color);
+            boolean small=k.h<28;
+            label(c,k.label,k.x+k.w/2,small?k.y+k.h+11:k.y+k.h/2+5,small?8:15,small?skin.ink:0xfff8f6f2,true);
+        }
+        if(skin.h>450&&skin.second==null){
+            for(int i=0;i<5;i++)rr(c,skin.w-60+i*8,skin.h-44,3,24,2,skin.edge);
+        }
+        c.restore();
+    }
+    @Override public boolean onTouchEvent(MotionEvent e){
+        if(input==null||scale<=0)return false;
+        int action=e.getActionMasked(),skip=action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP?e.getActionIndex():-1;
+        int mask=0;
+        if(action!=MotionEvent.ACTION_CANCEL){
+            for(int i=0;i<e.getPointerCount();i++){
+                if(i==skip)continue;
+                mask|=skin.input((e.getX(i)-ox)/scale,(e.getY(i)-oy)/scale);
+            }
+        }
+        // Opposite directions at the same time are neutral.
+        if((mask&48)==48)mask&=~48;if((mask&192)==192)mask&=~192;
+        if(mask!=keys){keys=mask;input.changed(mask);invalidate();}
+        if(action==MotionEvent.ACTION_UP)performClick();
+        return true;
+    }
+    @Override public boolean performClick(){super.performClick();return true;}
+    @Override protected void onDetachedFromWindow(){reset();super.onDetachedFromWindow();}
+}

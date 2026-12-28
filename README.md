@@ -1,4 +1,4 @@
-# Open Emu • v0.3.0
+# Open Emu • v0.4.0
 
 Native Android Game Boy (DMG) emulator. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -14,6 +14,14 @@ Native Android Game Boy (DMG) emulator. It uses Peanut-GB and MiniGB APU, vendor
 - DMG rendering, touch controls, D-pad/button key events, sound and mute.
 - Battery/cartridge RAM snapshots on pause, exit and periodically while running. Use the game's own save menu first. The Saves menu flushes cartridge RAM, manages three instant save slots and imports/exports raw .sav files.
 - Pauses when backgrounded; launches into the system catalog with a last-played shortcut.
+
+## v0.4 console skins
+
+- Game Boy has a custom scalable retro shell with LCD bezel, power indicator, integrated D-pad, A/B and Start/Select controls.
+- D-pad dragging, diagonal directions and simultaneous button presses are handled by pointer tracking. Opposing directions cancel out. Rendering keeps the native aspect ratio and nearest-neighbor sampling.
+- Display menu provides classic green, grayscale and amber color treatments; the framebuffer and save formats are unchanged.
+- Game Boy Color, Advance, DS, NES and SNES have separate static skin previews with distinct shapes, palettes and control layouts. Their cores are not enabled.
+- Portrait only; physical controller input remains available. Custom touch controls need physical-device and accessibility testing.
 
 ## v0.3 library-first frontend
 

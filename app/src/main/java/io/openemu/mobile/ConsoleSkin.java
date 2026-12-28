@@ -1,0 +1,55 @@
+package io.openemu.mobile;
+
+/** Coordinates are in design units; the renderer preserves the aspect ratio. */
+final class ConsoleSkin {
+    static final class Control {
+        final String label; final int bit; final float x,y,w,h; final boolean round; final int color;
+        Control(String label,int bit,float x,float y,float w,float h,boolean round,int color){
+            this.label=label;this.bit=bit;this.x=x;this.y=y;this.w=w;this.h=h;this.round=round;this.color=color;
+        }
+    }
+    final String name; final float w,h; final int shell,edge,ink,bezel,display;
+    final float[] screen,second,dpad;
+    final Control[] controls;
+    ConsoleSkin(String name,float w,float h,int shell,int edge,int ink,int bezel,int display,float[] screen,float[] second,float[] dpad,Control... controls){
+        this.name=name;this.w=w;this.h=h;this.shell=shell;this.edge=edge;this.ink=ink;this.bezel=bezel;this.display=display;this.screen=screen;this.second=second;this.dpad=dpad;this.controls=controls;
+    }
+    static Control c(String s,int b,float x,float y,float w,float h,boolean round,int color){return new Control(s,b,x,y,w,h,round,color);}
+    static float[] r(float x,float y,float w,float h){return new float[]{x,y,w,h};}
+    private static final int DARK=0xff30323b, RED=0xffa52f59, GRAY=0xff777982, LIGHT=0xffe6e4df;
+    static ConsoleSkin of(ConsoleSystem s){
+        switch(s){
+            case GAME_BOY_COLOR:
+                return new ConsoleSkin("COLOR",320,510,0xff7963b5,0xff55458a,0xfff1eafa,0xff27232e,0xffc7d1c1,r(62,65,196,176),null,r(29,298,114,114),
+                    c("B",2,173,354,51,51,true,DARK),c("A",1,234,319,51,51,true,DARK),c("SELECT",4,96,435,58,18,true,GRAY),c("START",8,166,435,58,18,true,GRAY));
+            case GAME_BOY_ADVANCE:
+                return new ConsoleSkin("ADVANCE",420,260,0xff575a9b,0xff383c78,0xffeeeeff,0xff242530,0xffbac7b8,r(113,44,194,129),null,r(13,91,92,92),
+                    c("L",256,18,8,90,25,true,GRAY),c("R",512,312,8,90,25,true,GRAY),c("B",2,320,139,41,41,true,LIGHT),c("A",1,367,110,41,41,true,LIGHT),c("SELECT",4,143,214,58,15,true,GRAY),c("START",8,218,214,58,15,true,GRAY));
+            case NINTENDO_DS:
+                return new ConsoleSkin("DUAL SCREEN",320,540,0xffccd1d9,0xff9aa2b0,0xff424a58,0xff353942,0xffcbd4db,r(55,30,210,157.5f),r(55,220,210,157.5f),r(12,397,94,94),
+                    c("L",256,8,192,42,18,true,GRAY),c("R",512,270,192,42,18,true,GRAY),c("X",1024,247,390,32,32,true,DARK),c("Y",2048,211,426,32,32,true,DARK),c("A",1,283,426,32,32,true,DARK),c("B",2,247,462,32,32,true,DARK),c("SELECT",4,118,496,45,14,true,GRAY),c("START",8,174,496,45,14,true,GRAY));
+            case NES:
+                return new ConsoleSkin("8-BIT",360,410,0xffd0cfc7,0xff96958c,0xff383a3f,0xff34343b,0xffacb9aa,r(35,25,290,217.5f),null,r(17,269,106,106),
+                    c("B",2,236,300,49,49,true,0xffba4545),c("A",1,296,300,49,49,true,0xffba4545),c("SELECT",4,130,350,48,13,true,DARK),c("START",8,183,350,48,13,true,DARK));
+            case SNES:
+                return new ConsoleSkin("16-BIT",360,430,0xffd0d1d8,0xffa3a4b0,0xff3d414c,0xff3e414d,0xffb7c8b7,r(35,25,290,217.5f),null,r(16,282,105,105),
+                    c("L",256,18,251,78,18,true,GRAY),c("R",512,264,251,78,18,true,GRAY),c("X",1024,284,273,36,36,true,0xff7562b0),c("Y",2048,243,314,36,36,true,0xff7562b0),c("A",1,325,314,30,36,true,0xff9a87ca),c("B",2,284,355,36,36,true,0xff9a87ca),c("SELECT",4,130,385,48,13,true,DARK),c("START",8,184,385,48,13,true,DARK));
+            case GAME_BOY: default:
+                return new ConsoleSkin("DOT MATRIX",320,510,0xffd4d0c7,0xff9e9b96,0xff4d4a61,0xff494a59,0xffa7be78,r(59,64,202,181.8f),null,r(25,294,120,120),
+                    c("B",2,174,355,55,55,true,RED),c("A",1,239,317,55,55,true,RED),c("SELECT",4,88,441,60,17,true,GRAY),c("START",8,163,441,60,17,true,GRAY));
+        }
+    }
+    int input(float x,float y){
+        float dx=(x-dpad[0])/dpad[2]-.5f,dy=(y-dpad[1])/dpad[3]-.5f;
+        if(Math.abs(dx)<=.5f&&Math.abs(dy)<=.5f){
+            int mask=0;float ax=Math.abs(dx),ay=Math.abs(dy);
+            if(ax>.12f&&ax>=ay*.55f)mask|=dx<0?32:16;
+            if(ay>.12f&&ay>=ax*.55f)mask|=dy<0?64:128;
+            return mask;
+        }
+        for(Control c:controls){
+            if(x>=c.x-3&&x<=c.x+c.w+3&&y>=c.y-3&&y<=c.y+c.h+3)return c.bit;
+        }
+        return 0;
+    }
+}
