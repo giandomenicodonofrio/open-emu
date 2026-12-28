@@ -26,48 +26,7 @@ jobs:
         run: |
           set -eu
           sb=app/src/main/cpp/vendor/sameboy/Core
-          sources=$(find "$sb" -maxdepth 1 -name '*.c' | grep -Ev '/(rewind|debugger|sm83_disassembler|symbol_hash|cheats|cheat_search)\.c
-        run: |
-          javac -d /tmp/openemu-catalog app/src/main/java/io/openemu/mobile/ConsoleSystem.java tests/CatalogSmoke.java
-          java -cp /tmp/openemu-catalog io.openemu.mobile.CatalogSmoke
-      - name: Skin geometry test
-        run: |
-          javac -d /tmp/openemu-skins app/src/main/java/io/openemu/mobile/ConsoleSystem.java app/src/main/java/io/openemu/mobile/ConsoleSkin.java tests/SkinSmoke.java
-          java -cp /tmp/openemu-skins io.openemu.mobile.SkinSmoke
-      - name: Native smoke test
-        run: |
-          cc -std=c99 -O2 -DMINIGB_APU_AUDIO_FORMAT_S16SYS -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" tests/native_smoke.c app/src/main/cpp/vendor/minigb_apu.c -o /tmp/openemu-smoke
-          /tmp/openemu-smoke
-      - name: Install Android SDK
-        run: |
-          SDKMANAGER="$(command -v sdkmanager || true)"
-          if [ -z "$SDKMANAGER" ]; then SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path "*/bin/sdkmanager" | sort -V | tail -1)"; fi
-          test -x "$SDKMANAGER"
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - name: Build debug APK
-        env:
-          KEYSTORE_B64: ${{ secrets.OPENEMU_KEYSTORE_B64 }}
-          OPENEMU_STORE_PASSWORD: ${{ secrets.OPENEMU_STORE_PASSWORD }}
-          OPENEMU_KEY_ALIAS: ${{ secrets.OPENEMU_KEY_ALIAS }}
-          OPENEMU_KEY_PASSWORD: ${{ secrets.OPENEMU_KEY_PASSWORD }}
-        run: |
-          set -eu
-          if [ -n "$KEYSTORE_B64" ]; then
-            umask 077
-            export OPENEMU_KEYSTORE_PATH="$RUNNER_TEMP/openemu-signing.jks"
-            trap 'rm -f "$OPENEMU_KEYSTORE_PATH"' EXIT
-            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$OPENEMU_KEYSTORE_PATH"
-          fi
-          gradle --no-daemon :app:assembleDebug :app:lintDebug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: open-emu-android
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-)
+          sources=$(find "$sb" -maxdepth 1 -name '*.c' | grep -Ev '/(rewind|debugger|sm83_disassembler|symbol_hash|cheats|cheat_search)[.]c$')
           clang -std=gnu11 -O2 -DGB_INTERNAL -DGB_DISABLE_DEBUGGER -DGB_DISABLE_REWIND -DGB_DISABLE_CHEATS -DGB_DISABLE_CHEAT_SEARCH '-DGB_VERSION="1.0.5"' $sources app/src/main/cpp/sameboy_adapter.c tests/cgb_smoke.c -lm -o /tmp/openemu-cgb
           timeout 90 /tmp/openemu-cgb
       - name: ROM routing test
