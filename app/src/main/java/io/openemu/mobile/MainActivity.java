@@ -145,7 +145,7 @@ public final class MainActivity extends Activity {
         }
         ArrayList<File> recentGames=new ArrayList<>();
         for(ConsoleSystem system:ConsoleSystem.values())if(system.enabled)for(File f:games(system))if(lastPlayed(f)>0&&!f.equals(recent))recentGames.add(f);
-        recentGames.sort((a,b)->Long.compare(lastPlayed(b),lastPlayed(a)));
+        Collections.sort(recentGames,(a,b)->Long.compare(lastPlayed(b),lastPlayed(a)));
         if(!recentGames.isEmpty()){
             add(root,section("Recently played"),0);
             for(int i=0;i<Math.min(3,recentGames.size());i++){
