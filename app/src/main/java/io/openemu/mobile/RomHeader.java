@@ -45,7 +45,18 @@ final class RomHeader {
         int expected=(b[0x15e]&255)|((b[0x15f]&255)<<8);
         return ndsCrc(b)==expected&&armRegion(b,0x20,length,false)&&armRegion(b,0x30,length,true);
     }
+    static boolean nesHeader(byte[] b,long length){
+        if(b.length<16||b[0]!='N'||b[1]!='E'||b[2]!='S'||b[3]!=26)return false;
+        int mapper=((b[6]&255)>>>4)|(b[7]&0xf0);
+        if((b[4]&255)==0||(b[6]&4)!=0||(b[7]&15)!=0||(b[8]&255)>8)return false;
+        if(mapper!=0&&mapper!=1&&mapper!=2&&mapper!=3&&mapper!=4&&mapper!=7)return false;
+        return length==16L+(b[4]&255)*16384L+(b[5]&255)*8192L;
+    }
     static ConsoleSystem detectHeader(byte[] bytes,long length)throws IOException{
+        if(bytes.length>=4&&bytes[0]=='N'&&bytes[1]=='E'&&bytes[2]=='S'&&bytes[3]==26){
+            if(!nesHeader(bytes,length))throw new IOException("Unsupported NES cartridge or invalid iNES size");
+            return ConsoleSystem.NES;
+        }
         if(ndsHeader(bytes,length))return ConsoleSystem.NINTENDO_DS;
         if(gbaHeader(bytes,length))return ConsoleSystem.GAME_BOY_ADVANCE;
         common(bytes,length);

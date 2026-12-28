@@ -114,6 +114,27 @@ final class ConsoleSkin {
             c("A",1,282,by,32,32,true,DARK),c("B",2,246,by+34,32,32,true,DARK),
             c("SELECT",4,105,h-27,50,18,true,GRAY),c("START",8,165,h-27,50,18,true,GRAY));
     }
+    static ConsoleSkin mobileNes(float width,float height){
+        ConsoleSkin b=of(ConsoleSystem.NES);
+        if(width<=0||height<=0)return b;
+        int red=0xffba4545;
+        if(width>height){
+            float h=Math.max(210,Math.min(340,560*height/width));
+            float sh=h-20,sw=sh*256/240;
+            return new ConsoleSkin(b.name,560,h,b.shell,b.edge,b.ink,b.bezel,b.display,
+                r((560-sw)/2,10,sw,sh),null,r(14,(h-100)/2,100,100),
+                c("B",2,442,h/2+6,44,44,true,red),c("A",1,500,h/2-32,44,44,true,red),
+                c("SELECT",4,15,h-34,96,23,true,DARK),c("START",8,449,h-34,96,23,true,DARK));
+        }
+        float h=Math.max(460,Math.min(700,320*height/width));
+        float sw=Math.min(292,(h-182)*256/240),sh=sw*240/256;
+        float top=14+sh+18,bottom=h-52,band=bottom-top;
+        float ds=Math.min(126,Math.max(92,band)),cy=top+band/2;
+        return new ConsoleSkin(b.name,320,h,b.shell,b.edge,b.ink,b.bezel,b.display,
+            r((320-sw)/2,14,sw,sh),null,r(14,cy-ds/2,ds,ds),
+            c("B",2,164,cy-30,60,60,true,red),c("A",1,242,cy-30,60,60,true,red),
+            c("SELECT",4,74,h-43,76,24,true,DARK),c("START",8,166,h-43,76,24,true,DARK));
+    }
     boolean onTouchScreen(float x,float y){
         return second!=null&&x>=second[0]&&x<second[0]+second[2]&&y>=second[1]&&y<second[1]+second[3];
     }

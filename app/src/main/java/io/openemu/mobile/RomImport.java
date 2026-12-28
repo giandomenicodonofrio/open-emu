@@ -42,7 +42,7 @@ final class RomImport {
                 String name=path.substring(path.lastIndexOf('/')+1);
                 String lower=name.toLowerCase(Locale.ROOT);
                 boolean candidate=!entry.isDirectory()&&!path.startsWith("__MACOSX/")&&!name.startsWith(".")&&
-                    (lower.endsWith(".gb")||lower.endsWith(".gbc")||lower.endsWith(".gba"));
+                    (lower.endsWith(".gb")||lower.endsWith(".gbc")||lower.endsWith(".gba")||lower.endsWith(".nes"));
                 ByteArrayOutputStream out=candidate?new ByteArrayOutputStream():null;
                 int n;
                 while((n=zip.read(buffer))!=-1){

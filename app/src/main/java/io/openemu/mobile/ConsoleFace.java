@@ -26,15 +26,15 @@ final class ConsoleFace extends View {
     private boolean running;
     ConsoleFace(Context context,ConsoleSkin skin,Bitmap frame,Input input){
         super(context);this.skin=skin;this.frame=frame;this.input=input;
-        mobileSystem="DUAL SCREEN".equals(skin.name)?ConsoleSystem.NINTENDO_DS:"ADVANCE".equals(skin.name)?ConsoleSystem.GAME_BOY_ADVANCE:"COLOR".equals(skin.name)?ConsoleSystem.GAME_BOY_COLOR:ConsoleSystem.GAME_BOY;
-        mobileLayout=input!=null&&("DOT MATRIX".equals(skin.name)||"COLOR".equals(skin.name)||"ADVANCE".equals(skin.name)||"DUAL SCREEN".equals(skin.name));
+        mobileSystem="8-BIT".equals(skin.name)?ConsoleSystem.NES:"DUAL SCREEN".equals(skin.name)?ConsoleSystem.NINTENDO_DS:"ADVANCE".equals(skin.name)?ConsoleSystem.GAME_BOY_ADVANCE:"COLOR".equals(skin.name)?ConsoleSystem.GAME_BOY_COLOR:ConsoleSystem.GAME_BOY;
+        mobileLayout=input!=null&&("DOT MATRIX".equals(skin.name)||"COLOR".equals(skin.name)||"ADVANCE".equals(skin.name)||"DUAL SCREEN".equals(skin.name)||"8-BIT".equals(skin.name));
         pixel.setFilterBitmap(false);pixel.setAntiAlias(false);
         setContentDescription(skin.name+(input==null?" console preview":" console controls; use external controller for accessible input"));
         setClickable(input!=null);
     }
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
         super.onSizeChanged(w,h,oldw,oldh);
-        if(mobileLayout&&w>0&&h>0){skin=mobileSystem==ConsoleSystem.NINTENDO_DS?ConsoleSkin.mobileDs(w,h):mobileSystem==ConsoleSystem.GAME_BOY_ADVANCE?ConsoleSkin.mobileAdvance(w,h):ConsoleSkin.mobileHandheld(mobileSystem,w,h);reset();}
+        if(mobileLayout&&w>0&&h>0){skin=mobileSystem==ConsoleSystem.NES?ConsoleSkin.mobileNes(w,h):mobileSystem==ConsoleSystem.NINTENDO_DS?ConsoleSkin.mobileDs(w,h):mobileSystem==ConsoleSystem.GAME_BOY_ADVANCE?ConsoleSkin.mobileAdvance(w,h):ConsoleSkin.mobileHandheld(mobileSystem,w,h);reset();}
         updateTransform(w,h);
     }
     void setRunning(boolean running){this.running=running;invalidate();}
@@ -78,7 +78,7 @@ final class ConsoleFace extends View {
         rr(c,2,1,skin.w-4,skin.h-4,mobileLayout?14:25,skin.shell);
         display(c,skin.screen,input!=null);
         if(skin.second!=null)display(c,skin.second,input!=null);
-        if(mobileLayout&&mobileSystem!=ConsoleSystem.GAME_BOY_ADVANCE&&mobileSystem!=ConsoleSystem.NINTENDO_DS){
+        if(mobileLayout&&mobileSystem!=ConsoleSystem.GAME_BOY_ADVANCE&&mobileSystem!=ConsoleSystem.NINTENDO_DS&&mobileSystem!=ConsoleSystem.NES){
             float y=skin.screen[1]+skin.screen[3]+12;
             circle(c,18,y,3,running?0xffeb6352:0xff77737b);
             label(c,"OPEN EMU  /  "+skin.name,160,y+3,8,skin.ink,true);

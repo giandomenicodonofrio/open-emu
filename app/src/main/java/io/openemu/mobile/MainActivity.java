@@ -45,7 +45,7 @@ public final class MainActivity extends Activity {
         public int sampleRate(){return 32768;}
         public long framePeriod(){return PERIOD;}
     };
-    private final CoreManager coreManager=new CoreManager(dmgCore,new SameBoyCore(),new MgbaCore(),new NdsCore());
+    private final CoreManager coreManager=new CoreManager(dmgCore,new SameBoyCore(),new MgbaCore(),new NdsCore(),new NesCore());
     private EmulationCore core=dmgCore;
     private ConsoleSystem activeSystem=DMG;
     private int[] frame=new int[160*144];
@@ -163,7 +163,7 @@ public final class MainActivity extends Activity {
             mark.setBackground(shape(BG,12));r.addView(mark,new LinearLayout.LayoutParams(dp(64),dp(60)));
             LinearLayout words=vertical();words.setPadding(dp(12),0,0,0);
             words.addView(heading(system.label,18));
-            words.addView(secondary(system.enabled?gameCount(system)+" games  •  "+(system==ConsoleSystem.NINTENDO_DS?"Experimental":"Ready"):"Core not available yet"));
+            words.addView(secondary(system.enabled?gameCount(system)+" games  •  "+((system==ConsoleSystem.NINTENDO_DS||system==ConsoleSystem.NES)?"Experimental":"Ready"):"Core not available yet"));
             r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
             TextView arrow=text(system.enabled?"›":"—",22);arrow.setTextColor(SUB);r.addView(arrow);
             tile.addView(r);
@@ -176,14 +176,14 @@ public final class MainActivity extends Activity {
         String previous=getPreferences(0).getString("last",null);
         if(previous==null||!previous.matches("[0-9a-f]{64}"))return null;
         String lastSystem=getPreferences(0).getString("last_system","gb");
-        ConsoleSystem system=lastSystem.equals("nds")?ConsoleSystem.NINTENDO_DS:lastSystem.equals("gba")?ConsoleSystem.GAME_BOY_ADVANCE:lastSystem.equals("gbc")?ConsoleSystem.GAME_BOY_COLOR:DMG;
+        ConsoleSystem system=lastSystem.equals("nes")?ConsoleSystem.NES:lastSystem.equals("nds")?ConsoleSystem.NINTENDO_DS:lastSystem.equals("gba")?ConsoleSystem.GAME_BOY_ADVANCE:lastSystem.equals("gbc")?ConsoleSystem.GAME_BOY_COLOR:DMG;
         File f=new File(romDir(system),previous+"."+system.extension);return f.isFile()?f:null;
     }
     private File romDir(ConsoleSystem system){
         // Keep v0.1/v0.2 paths intact for Game Boy. New cores get their own namespace.
         return system==DMG?library:new File(getFilesDir(),"roms/"+system.id);
     }
-    private ConsoleSystem systemOf(File f){return f.getName().endsWith(".nds")?ConsoleSystem.NINTENDO_DS:f.getName().endsWith(".gba")?ConsoleSystem.GAME_BOY_ADVANCE:f.getName().endsWith(".gbc")?ConsoleSystem.GAME_BOY_COLOR:DMG;}
+    private ConsoleSystem systemOf(File f){return f.getName().endsWith(".nes")?ConsoleSystem.NES:f.getName().endsWith(".nds")?ConsoleSystem.NINTENDO_DS:f.getName().endsWith(".gba")?ConsoleSystem.GAME_BOY_ADVANCE:f.getName().endsWith(".gbc")?ConsoleSystem.GAME_BOY_COLOR:DMG;}
     private File scoped(File base,ConsoleSystem system){File dir=system==DMG?base:new File(base,system.id);dir.mkdirs();return dir;}
     private File saveFile(String suffix){return new File(scoped(saves,activeSystem),gameId+suffix);}
     private File[] games(ConsoleSystem system){
@@ -370,7 +370,7 @@ public final class MainActivity extends Activity {
             add(gameList,tile,10);
         }
         countLabel.setText(shown+" of "+fs.length+" games"+(favoritesOnly?"  •  Favorites":""));
-        if(shown==0){LinearLayout empty=card();add(empty,heading(fs.length==0?"Your library is empty":"No matching games",18),6);add(empty,secondary(fs.length==0?"Import a compatible .gb, .gbc, .gba, .nds or .zip file to get started.":"Try a different search or filter."),0);add(gameList,empty,8);}
+        if(shown==0){LinearLayout empty=card();add(empty,heading(fs.length==0?"Your library is empty":"No matching games",18),6);add(empty,secondary(fs.length==0?"Import a compatible .gb, .gbc, .gba, .nds, .nes or .zip file to get started.":"Try a different search or filter."),0);add(gameList,empty,8);}
     }
     private void renameGame(File f){
         EditText input=new EditText(this);input.setSingleLine(true);input.setText(displayName(f));
@@ -381,7 +381,7 @@ public final class MainActivity extends Activity {
     }
     private void showPlayer(File f){
         playing=true;home=false;selected=activeSystem;detailsGame=null;
-        if(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE||activeSystem==ConsoleSystem.NINTENDO_DS)applyGameOrientation();
+        if(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE||activeSystem==ConsoleSystem.NINTENDO_DS||activeSystem==ConsoleSystem.NES)applyGameOrientation();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout root=page();root.setPadding(dp(4),dp(2),dp(4),dp(3));
         applyPlayerInsets();
@@ -418,7 +418,7 @@ public final class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(flags);
     }
     private String orientationKey(){return activeSystem.id+"_landscape";}
-    private boolean landscapePreferred(){return getPreferences(0).getBoolean(orientationKey(),activeSystem==ConsoleSystem.GAME_BOY_ADVANCE);}
+    private boolean landscapePreferred(){return getPreferences(0).getBoolean(orientationKey(),activeSystem==ConsoleSystem.GAME_BOY_ADVANCE||activeSystem==ConsoleSystem.NES);}
     private void applyGameOrientation(){
         setRequestedOrientation(landscapePreferred()?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     }
@@ -428,7 +428,7 @@ public final class MainActivity extends Activity {
         menu.getMenu().add(0,2,1,muted?"Unmute":"Mute");
         menu.getMenu().add(0,3,2,immersive?"Show system bars":"Fullscreen");
         menu.getMenu().add(0,4,3,"Controls help");
-        if(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE||activeSystem==ConsoleSystem.NINTENDO_DS)menu.getMenu().add(0,5,4,landscapePreferred()?"Switch to portrait":"Switch to landscape");
+        if(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE||activeSystem==ConsoleSystem.NINTENDO_DS||activeSystem==ConsoleSystem.NES)menu.getMenu().add(0,5,4,landscapePreferred()?"Switch to portrait":"Switch to landscape");
         menu.setOnMenuItemClickListener(item->{
             switch(item.getItemId()){
                 case 1:showDisplayOptions();break;

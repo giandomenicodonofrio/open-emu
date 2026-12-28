@@ -26,6 +26,17 @@ jobs:
         run: bash scripts/prepare-mgba.sh
       - name: Prepare SkyEmu
         run: bash scripts/prepare-skyemu.sh
+      - name: Prepare Binjnes
+        run: bash scripts/prepare-binjnes.sh
+      - name: NES native smoke test
+        run: |
+          cmake -S app/src/main/cpp -B /tmp/openemu-nes -DOPENEMU_NES_SMOKE=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/openemu-nes --target nes_smoke -j2
+          timeout 90 /tmp/openemu-nes/nes_smoke
+      - name: NES import test
+        run: |
+          javac -d /tmp/openemu-nes-import app/src/main/java/io/openemu/mobile/ConsoleSystem.java app/src/main/java/io/openemu/mobile/RomHeader.java app/src/main/java/io/openemu/mobile/StagedRom.java tests/NesImportSmoke.java
+          java -cp /tmp/openemu-nes-import io.openemu.mobile.NesImportSmoke
       - name: DS native smoke test
         run: |
           cmake -S app/src/main/cpp -B /tmp/openemu-nds -DOPENEMU_NDS_SMOKE=ON -DCMAKE_BUILD_TYPE=Release

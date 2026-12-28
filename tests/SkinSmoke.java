@@ -38,6 +38,13 @@ public final class SkinSmoke {
                 if(k.x<0||k.y<0||k.x+k.w>p.w||k.y+k.h>p.h||p.input(k.x+k.w/2,k.y+k.h/2)!=k.bit)throw new AssertionError("DS "+k.label);
             }
         }
+        for(float[] dimensions:new float[][]{{320,440},{360,640},{412,800},{640,320},{800,360},{920,280}}){
+            ConsoleSkin p=ConsoleSkin.mobileNes(dimensions[0],dimensions[1]);
+            if(Math.abs(p.screen[3]/p.screen[2]-240f/256)>.001f)throw new AssertionError("NES LCD ratio");
+            for(ConsoleSkin.Control k:p.controls){
+                if(k.x<0||k.y<0||k.x+k.w>p.w||k.y+k.h>p.h||p.input(k.x+k.w/2,k.y+k.h/2)!=k.bit)throw new AssertionError("NES "+k.label);
+            }
+        }
         System.out.println("Skin geometry and control mapping passed");
     }
 }

@@ -90,3 +90,9 @@ See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstrea
 - DS portrait and side-by-side landscape layouts, switchable from player options; orientation is remembered independently of GBA.
 - Lower-screen touch mapping uses shared geometry in either orientation, prevents button overlap, and clears pending stylus presses on cancellation/focus loss.
 - Geometry tests cover portrait and landscape, LCD boundaries, stylus coordinates and all button centers. DS states, microphone and multiplayer remain unavailable.
+
+## v0.9.0 NES (experimental)
+- Binjnes core, MIT, pinned to e2f5871a28ff189daa82b70be9324a42e2aaf9fd. Run bash scripts/prepare-binjnes.sh before building.
+- iNES 1.0 cartridges (mappers 0,1,2,3,4,7; no trainer, no NES 2.0), raw or single-game ZIP. Separate NES library, battery RAM and save states.
+- Native 256x240 output, mono audio duplicated into stereo PCM, eight-button controller, adaptive landscape/portrait layouts. Timing follows the core region detection.
+- Synthetic NROM test covers actual controller port, battery RAM, frame/audio and snapshot round-trip. Real-game compatibility and Android performance require validation. SNES is deferred to a separate update.
