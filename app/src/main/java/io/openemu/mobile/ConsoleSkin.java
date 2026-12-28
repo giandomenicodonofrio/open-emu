@@ -135,6 +135,30 @@ final class ConsoleSkin {
             c("B",2,164,cy-30,60,60,true,red),c("A",1,242,cy-30,60,60,true,red),
             c("SELECT",4,74,h-43,76,24,true,DARK),c("START",8,166,h-43,76,24,true,DARK));
     }
+    static ConsoleSkin mobileSnes(float width,float height){
+        ConsoleSkin b=of(ConsoleSystem.SNES);
+        if(width<=0||height<=0)return b;
+        int purple=0xff7562b0,lilac=0xff9a87ca;
+        if(width>height){
+            float h=Math.max(210,Math.min(340,600*height/width));
+            float sw=Math.min(300,(h-20)*512/480),sh=sw*480/512,cy=h/2;
+            return new ConsoleSkin(b.name,600,h,b.shell,b.edge,b.ink,b.bezel,b.display,
+                r((600-sw)/2,(h-sh)/2,sw,sh),null,r(14,cy-50,100,100),
+                c("L",256,12,7,100,24,true,GRAY),c("R",512,488,7,100,24,true,GRAY),
+                c("X",1024,520,cy-58,38,38,true,purple),c("Y",2048,478,cy-16,38,38,true,purple),
+                c("A",1,562,cy-16,36,38,true,lilac),c("B",2,520,cy+26,38,38,true,lilac),
+                c("SELECT",4,12,h-31,100,23,true,DARK),c("START",8,488,h-31,100,23,true,DARK));
+        }
+        float h=Math.max(500,Math.min(700,320*height/width));
+        float sw=Math.min(292,(h-222)*512/480),sh=sw*480/512;
+        float top=14+sh+44,bottom=h-48,cy=(top+bottom)/2,ds=Math.min(112,bottom-top);
+        return new ConsoleSkin(b.name,320,h,b.shell,b.edge,b.ink,b.bezel,b.display,
+            r((320-sw)/2,14,sw,sh),null,r(14,cy-ds/2,ds,ds),
+            c("L",256,14,14+sh+9,100,24,true,GRAY),c("R",512,206,14+sh+9,100,24,true,GRAY),
+            c("X",1024,232,cy-56,36,36,true,purple),c("Y",2048,192,cy-16,36,36,true,purple),
+            c("A",1,272,cy-16,36,36,true,lilac),c("B",2,232,cy+24,36,36,true,lilac),
+            c("SELECT",4,74,h-40,76,23,true,DARK),c("START",8,166,h-40,76,23,true,DARK));
+    }
     boolean onTouchScreen(float x,float y){
         return second!=null&&x>=second[0]&&x<second[0]+second[2]&&y>=second[1]&&y<second[1]+second[3];
     }

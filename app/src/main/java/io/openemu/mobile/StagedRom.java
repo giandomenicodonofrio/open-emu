@@ -41,7 +41,7 @@ final class StagedRom implements Closeable {
                 if(++count>128)throw new IOException("ZIP contains too many entries");
                 String path=entry.getName().replace('\\','/');
                 String name=path.substring(path.lastIndexOf('/')+1),lower=name.toLowerCase(Locale.ROOT);
-                boolean candidate=!entry.isDirectory()&&!name.startsWith(".")&&!path.startsWith("__MACOSX/")&&(lower.endsWith(".gb")||lower.endsWith(".gbc")||lower.endsWith(".gba")||lower.endsWith(".nds")||lower.endsWith(".nes"));
+                boolean candidate=!entry.isDirectory()&&!name.startsWith(".")&&!path.startsWith("__MACOSX/")&&(lower.endsWith(".gb")||lower.endsWith(".gbc")||lower.endsWith(".gba")||lower.endsWith(".nds")||lower.endsWith(".nes")||lower.endsWith(".sfc")||lower.endsWith(".smc"));
                 if(!candidate){expanded+=copy(zip,null,ARCHIVE_LIMIT-expanded);zip.closeEntry();continue;}
                 File file=File.createTempFile("rom-",".tmp",directory);boolean keep=false;
                 try{

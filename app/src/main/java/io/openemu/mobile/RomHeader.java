@@ -22,11 +22,45 @@ final class RomHeader {
         int check=0;for(int i=0xa0;i<=0xbc;i++)check-=bytes[i]&255;
         return ((check-0x19)&255)==(bytes[0xbd]&255);
     }
-    static ConsoleSystem detect(byte[] bytes)throws IOException{return detectHeader(bytes,bytes.length);}
+    private static boolean snesLength(long n){
+        return n>=32768&&n<=8L*1024*1024+512&&(n%32768==0||n%32768==512);
+    }
+    private static boolean snesHeader(byte[] b,int at,int type){
+        if(at<0||at+64>b.length)return false;
+        int mode=b[at+21]&255,cart=b[at+22]&255;
+        boolean mapping=type==1?(mode==0x20||mode==0x30):type==2?(mode==0x21||mode==0x31):(mode==0x25||mode==0x35);
+        int complement=(b[at+28]&255)|((b[at+29]&255)<<8),check=(b[at+30]&255)|((b[at+31]&255)<<8);
+        return mapping&&cart<=2&&(b[at+23]&255)<=13&&(b[at+24]&255)<=7&&(b[at+25]&255)<=0x14&&complement+check==0xffff&&(b[at+61]&255)>=0x80;
+    }
+    private static final int[] SNES_OFFSETS={0x7fc0,0xffc0,0x40ffc0};
+    static ConsoleSystem detect(byte[] bytes)throws IOException{
+        try{return detectHeader(bytes,bytes.length);}catch(IOException invalid){
+            if(snesLength(bytes.length)){
+                int skip=bytes.length%32768==512?512:0;
+                for(int t=3;t>=1;t--)if(snesHeader(bytes,skip+SNES_OFFSETS[t-1],t))return ConsoleSystem.SNES;
+            }
+            throw invalid;
+        }
+    }
     static ConsoleSystem detectFile(java.io.File file)throws IOException{
         byte[] header=new byte[(int)Math.min(512,file.length())];
         try(java.io.DataInputStream in=new java.io.DataInputStream(new java.io.FileInputStream(file))){in.readFully(header);}
-        return detectHeader(header,file.length());
+        try{return detectHeader(header,file.length());}catch(IOException invalid){
+            long length=file.length();
+            if(snesLength(length)){
+                int skip=length%32768==512?512:0;
+                try(java.io.RandomAccessFile in=new java.io.RandomAccessFile(file,"r")){
+                    byte[] b=new byte[64];
+                    for(int t=3;t>=1;t--){
+                        long at=skip+SNES_OFFSETS[t-1];
+                        if(at+64>length)continue;
+                        in.seek(at);in.readFully(b);
+                        if(snesHeader(b,0,t))return ConsoleSystem.SNES;
+                    }
+                }
+            }
+            throw invalid;
+        }
     }
     private static long le32(byte[] b,int at){
         return (b[at]&255L)|((b[at+1]&255L)<<8)|((b[at+2]&255L)<<16)|((b[at+3]&255L)<<24);

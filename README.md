@@ -96,3 +96,9 @@ See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstrea
 - iNES 1.0 cartridges (mappers 0,1,2,3,4,7; no trainer, no NES 2.0), raw or single-game ZIP. Separate NES library, battery RAM and save states.
 - Native 256x240 output, mono audio duplicated into stereo PCM, eight-button controller, adaptive landscape/portrait layouts. Timing follows the core region detection.
 - Synthetic NROM test covers actual controller port, battery RAM, frame/audio and snapshot round-trip. Real-game compatibility and Android performance require validation. SNES is deferred to a separate update.
+
+## v0.9.1 Super Nintendo (experimental)
+- LakeSnes MIT core pinned to 9db90b86e46a377609305e298dd92d71cd1d4c8a, with its license in APK assets. Run bash scripts/prepare-lakesnes.sh before building. Upstream is archived and not cycle accurate; compatibility and performance remain experimental.
+- Standard LoROM/HiROM/ExHiROM cartridges only, 32 KiB–8 MiB, valid checksum complement/reset vector, .sfc/.smc or single-game ZIP, including 512-byte copier header. No enhancement chips, Super FX, SA-1 or DSP games. Separate SNES saves and states.
+- 512x480 rendered buffer retains high-resolution and interlace samples; stereo 48 kHz audio, all twelve buttons, portrait and landscape.
+- Fix Binjnes ARMv7 build by guarding unused __int128 member on targets without it; retain all three Android ABIs.

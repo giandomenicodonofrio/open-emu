@@ -9,7 +9,7 @@ public final class CatalogSmoke {
             if(s.enabled)enabled++;
             if(!s.isStoredRom(hash+"."+s.extension)||s.isStoredRom("../"+hash+"."+s.extension))throw new AssertionError("filename filter");
         }
-        if(enabled!=5||!ConsoleSystem.GAME_BOY.enabled||ConsoleSystem.GAME_BOY.isStoredRom(hash+".gba"))throw new AssertionError("catalog mismatch");
+        if(enabled!=6||!ConsoleSystem.GAME_BOY.enabled||ConsoleSystem.GAME_BOY.isStoredRom(hash+".gba"))throw new AssertionError("catalog mismatch");
         System.out.println("Catalog smoke test passed");
     }
 }
