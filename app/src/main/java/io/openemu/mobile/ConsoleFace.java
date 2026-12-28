@@ -3,6 +3,7 @@ package io.openemu.mobile;
 import android.content.Context;
 import android.graphics.*;
 import android.view.MotionEvent;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 
 /** A scalable console surface. Preview faces never deliver input to a core. */
@@ -13,6 +14,8 @@ final class ConsoleFace extends View {
     private int stylusId=-1;
     void setStylus(Stylus stylus){this.stylus=stylus;}
     private ConsoleSkin skin;
+    private final ConsoleSkin initialSkin;
+    private PlayerProfile profile=PlayerProfile.defaults();
     private final boolean mobileLayout;
     private final ConsoleSystem mobileSystem;
     private final ColorMatrixColorFilter grayFilter=new ColorMatrixColorFilter(new float[]{.299f,.587f,.114f,0,0,.299f,.587f,.114f,0,0,.299f,.587f,.114f,0,0,0,0,0,1,0});
@@ -25,7 +28,7 @@ final class ConsoleFace extends View {
     private int keys,style;
     private boolean running;
     ConsoleFace(Context context,ConsoleSkin skin,Bitmap frame,Input input){
-        super(context);this.skin=skin;this.frame=frame;this.input=input;
+        super(context);this.skin=skin;this.initialSkin=skin;this.frame=frame;this.input=input;
         mobileSystem="16-BIT".equals(skin.name)?ConsoleSystem.SNES:"8-BIT".equals(skin.name)?ConsoleSystem.NES:"DUAL SCREEN".equals(skin.name)?ConsoleSystem.NINTENDO_DS:"ADVANCE".equals(skin.name)?ConsoleSystem.GAME_BOY_ADVANCE:"COLOR".equals(skin.name)?ConsoleSystem.GAME_BOY_COLOR:ConsoleSystem.GAME_BOY;
         mobileLayout=input!=null&&("DOT MATRIX".equals(skin.name)||"COLOR".equals(skin.name)||"ADVANCE".equals(skin.name)||"DUAL SCREEN".equals(skin.name)||"8-BIT".equals(skin.name)||"16-BIT".equals(skin.name));
         pixel.setFilterBitmap(false);pixel.setAntiAlias(false);
@@ -34,11 +37,18 @@ final class ConsoleFace extends View {
     }
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
         super.onSizeChanged(w,h,oldw,oldh);
-        if(mobileLayout&&w>0&&h>0){skin=mobileSystem==ConsoleSystem.SNES?ConsoleSkin.mobileSnes(w,h):mobileSystem==ConsoleSystem.NES?ConsoleSkin.mobileNes(w,h):mobileSystem==ConsoleSystem.NINTENDO_DS?ConsoleSkin.mobileDs(w,h):mobileSystem==ConsoleSystem.GAME_BOY_ADVANCE?ConsoleSkin.mobileAdvance(w,h):ConsoleSkin.mobileHandheld(mobileSystem,w,h);reset();}
-        updateTransform(w,h);
+        rebuildSkin(w,h);
     }
     void setRunning(boolean running){this.running=running;invalidate();}
-    void setStyle(int style){this.style=style;invalidate();}
+    void setProfile(PlayerProfile next){
+        profile=next;style=next.filter;pixel.setFilterBitmap(style==PlayerProfile.SMOOTH);
+        rebuildSkin(getWidth(),getHeight());
+    }
+    private void rebuildSkin(int w,int h){
+        skin=(mobileLayout&&w>0&&h>0?ConsoleSkin.mobile(mobileSystem,w,h):initialSkin).customized(profile);
+        updateTransform(w,h);reset();invalidate();
+    }
+    private int controlColor(int color){return profile.blend(color,skin.shell);}
     void reset(){keys=0;stylusId=-1;if(input!=null)input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
     private void rr(Canvas c,float x,float y,float w,float h,float rad,int color){
         p.setColor(color);p.setStyle(Paint.Style.FILL);c.drawRoundRect(new RectF(x,y,x+w,y+h),rad,rad,p);
@@ -60,6 +70,14 @@ final class ConsoleFace extends View {
             else if(style==2)pixel.setColorFilter(amberFilter);
             else pixel.setColorFilter(null);
             c.drawBitmap(frame,new Rect(0,top,frame.getWidth(),top+sourceHeight),new RectF(x,y,x+w,y+h),pixel);
+            if(style==PlayerProfile.SCANLINES){
+                // Overlay faint horizontal lines only when there is enough physical resolution.
+                float step=h/sourceHeight;
+                if(step*scale>=2){
+                    p.setColor(0x28000000);p.setStyle(Paint.Style.FILL);
+                    for(int i=0;i<sourceHeight;i++)c.drawRect(x,y+(i+.72f)*step,x+w,y+(i+1)*step,p);
+                }
+            }
         }else{
             label(c,"OPEN EMU",r[0]+r[2]/2,r[1]+r[3]/2-3,Math.min(18,r[2]/8),0xff3c4c43,true);
             label(c,"CORE PREVIEW",r[0]+r[2]/2,r[1]+r[3]/2+15,9,0xff3c4c43,false);
@@ -88,17 +106,17 @@ final class ConsoleFace extends View {
             label(c,"OPEN EMU  /  "+skin.name,skin.w/2,skin.screen[1]+skin.screen[3]+35,11,skin.ink,true);
         }
         float[] d=skin.dpad;float x=d[0],y=d[1],w=d[2],h=d[3];
-        rr(c,x+w/3,y,w/3,h,5,0xff30323b);rr(c,x,y+h/3,w,h/3,5,0xff30323b);
-        int pressed=0xff69766c;
+        rr(c,x+w/3,y,w/3,h,5,controlColor(0xff30323b));rr(c,x,y+h/3,w,h/3,5,controlColor(0xff30323b));
+        int pressed=controlColor(0xff69766c);
         if((keys&64)!=0)rr(c,x+w/3,y,w/3,h/3,4,pressed);
         if((keys&128)!=0)rr(c,x+w/3,y+h*2/3,w/3,h/3,4,pressed);
         if((keys&32)!=0)rr(c,x,y+h/3,w/3,h/3,4,pressed);
         if((keys&16)!=0)rr(c,x+w*2/3,y+h/3,w/3,h/3,4,pressed);
-        circle(c,x+w/2,y+h/2,w/10,0xff24262e);
+        circle(c,x+w/2,y+h/2,w/10,controlColor(0xff24262e));
         for(ConsoleSkin.Control k:skin.controls){
             boolean down=(keys&k.bit)!=0;float offset=down?2:0;
-            rr(c,k.x,k.y+3,k.w,k.h,k.round?Math.min(k.w,k.h)/2:5,skin.edge);
-            rr(c,k.x,k.y+offset,k.w,k.h,k.round?Math.min(k.w,k.h)/2:5,down?pressed:k.color);
+            rr(c,k.x,k.y+3,k.w,k.h,k.round?Math.min(k.w,k.h)/2:5,controlColor(skin.edge));
+            rr(c,k.x,k.y+offset,k.w,k.h,k.round?Math.min(k.w,k.h)/2:5,down?pressed:controlColor(k.color));
             boolean small=k.h<28;
             if(mobileLayout&&small)label(c,k.label,k.x+k.w/2,k.y+k.h/2+3,9,0xfff8f6f2,true);
             else label(c,k.label,k.x+k.w/2,small?k.y+k.h+11:k.y+k.h/2+5,small?8:18,small?skin.ink:0xfff8f6f2,true);
@@ -134,7 +152,7 @@ final class ConsoleFace extends View {
         }
         // Opposite directions at the same time are neutral.
         if((mask&48)==48)mask&=~48;if((mask&192)==192)mask&=~192;
-        if(mask!=keys){keys=mask;input.changed(mask);invalidate();}
+        if(mask!=keys){if(running&&profile.haptics&&(mask&~keys)!=0)performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);keys=mask;input.changed(mask);invalidate();}
         if(action==MotionEvent.ACTION_UP)performClick();
         return true;
     }

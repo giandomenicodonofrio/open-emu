@@ -102,3 +102,10 @@ See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstrea
 - Standard LoROM/HiROM/ExHiROM cartridges only, 32 KiB–8 MiB, valid checksum complement/reset vector, .sfc/.smc or single-game ZIP, including 512-byte copier header. No enhancement chips, Super FX, SA-1 or DSP games. Separate SNES saves and states.
 - 512x480 rendered buffer retains high-resolution and interlace samples; stereo 48 kHz audio, all twelve buttons, portrait and landscape.
 - Fix Binjnes ARMv7 build by guarding unused __int128 member on targets without it; retain all three Android ABIs.
+
+## v0.10 Player customization
+- Player menu > Customize player: independent persistent settings for each console, original/Graphite/Ocean/Pearl skins, pixel/gray/amber/smooth/scanline filters, 80–125% control sizing, 45–100% control opacity, mirrored left-handed controls and optional Android haptic feedback.
+- Enlargements are constrained by display and adjacent controls. DS touchscreen coordinates stay unchanged. Opacity blends control colors with the shell, not the game display. Scanlines are shown only when the screen has sufficient physical resolution.
+- Swap A/B and (DS/SNES) X/Y for physical controllers; touch labels retain their native meaning. Arbitrary button dragging and per-key remapping are deferred.
+- Settings pause the game while open, apply or reset explicitly, and preserve the previous running/paused state. Existing GB palette choice is migrated as the initial filter. No changes to native cores or save formats.
+- Host regression tests exercise all six consoles across portrait/landscape dimensions, scaling and handedness, controller mapping, DS stylus and color blending.

@@ -63,7 +63,7 @@ public final class MainActivity extends Activity {
     private TextView status,title;
     private Button pauseButton,muteButton,speedButton;
     private ConsoleFace screen;
-    private int displayStyle;
+    private PlayerProfile profile=PlayerProfile.defaults();
     private boolean immersive=true;
     private File library, saves, states;
     private ConsoleSystem selected=DMG;
@@ -90,7 +90,6 @@ public final class MainActivity extends Activity {
         if(b!=null){String pending=b.getString("cover_target");if(pending!=null){for(ConsoleSystem system:ConsoleSystem.values()){if(!system.enabled)continue;for(File game:games(system))if(gameKey(game).equals(pending))pendingCover=game;}}}
         saves=new File(getFilesDir(),"saves"); saves.mkdirs();
         states=new File(getFilesDir(),"states"); states.mkdirs();
-        displayStyle=getPreferences(0).getInt("display_style_gb",0);
         immersive=getPreferences(0).getBoolean("player_immersive",true);
         showHome();
     }
@@ -402,7 +401,7 @@ public final class MainActivity extends Activity {
                 public void cancelled(){dsCore.resetTouch();}
             });
         }
-        screen.setStyle(activeSystem==DMG?displayStyle:0);screen.setRunning(!paused);
+        profile=loadProfile(activeSystem);screen.setProfile(profile);screen.setRunning(!paused);
         root.addView(screen,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout actions=row();
         pauseButton=button(paused?"Resume":"Pause",v->{if(loaded){paused=!paused;pauseButton.setText(paused?"Resume":"Pause");if(paused)saveGame();syncLoop();}});
@@ -424,14 +423,14 @@ public final class MainActivity extends Activity {
     }
     private void showPlayerMenu(View anchor){
         PopupMenu menu=new PopupMenu(this,anchor);
-        if(activeSystem==DMG)menu.getMenu().add(0,1,0,"Display palette");
+        menu.getMenu().add(0,1,0,"Customize player");
         menu.getMenu().add(0,2,1,muted?"Unmute":"Mute");
         menu.getMenu().add(0,3,2,immersive?"Show system bars":"Fullscreen");
         menu.getMenu().add(0,4,3,"Controls help");
         if(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE||activeSystem==ConsoleSystem.NINTENDO_DS||activeSystem==ConsoleSystem.NES||activeSystem==ConsoleSystem.SNES)menu.getMenu().add(0,5,4,landscapePreferred()?"Switch to portrait":"Switch to landscape");
         menu.setOnMenuItemClickListener(item->{
             switch(item.getItemId()){
-                case 1:showDisplayOptions();break;
+                case 1:showPlayerSettings();break;
                 case 2:muted=!muted;syncLoop();break;
                 case 3:immersive=!immersive;getPreferences(0).edit().putBoolean("player_immersive",immersive).apply();applyPlayerInsets();break;
                 case 5:
@@ -444,14 +443,63 @@ public final class MainActivity extends Activity {
             return true;
         });menu.show();
     }
-    private void showDisplayOptions(){
-        boolean wasRunning=!paused;
+    private String profileKey(ConsoleSystem system){return "profile_"+system.id+"_";}
+    private PlayerProfile loadProfile(ConsoleSystem system){
+        SharedPreferences p=getPreferences(0);String k=profileKey(system);
+        int old=system==DMG?p.getInt("display_style_gb",0):0;
+        return new PlayerProfile(p.getInt(k+"theme",0),p.getInt(k+"size",100),p.getInt(k+"opacity",100),p.getInt(k+"filter",old),
+            p.getBoolean(k+"left",false),p.getBoolean(k+"haptics",false),p.getBoolean(k+"ab",false),p.getBoolean(k+"xy",false));
+    }
+    private void applyProfile(PlayerProfile next){
+        String k=profileKey(activeSystem);
+        getPreferences(0).edit().putInt(k+"theme",next.theme).putInt(k+"size",next.size).putInt(k+"opacity",next.opacity).putInt(k+"filter",next.filter)
+            .putBoolean(k+"left",next.leftHanded).putBoolean(k+"haptics",next.haptics).putBoolean(k+"ab",next.swapAB).putBoolean(k+"xy",next.swapXY).apply();
+        profile=next;clearInput();if(screen!=null)screen.setProfile(next);
+    }
+    private Spinner profileChoice(LinearLayout root,String label,String[] items,int selected){
+        root.addView(secondary(label));
+        Spinner spinner=new Spinner(this);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,items);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinner.setAdapter(adapter);spinner.setSelection(selected);spinner.setContentDescription(label);
+        root.addView(spinner,new LinearLayout.LayoutParams(-1,dp(48)));return spinner;
+    }
+    private SeekBar profileSlider(LinearLayout root,String label,int min,int max,int value){
+        TextView title=secondary(label+" · "+value+"%");
+        root.addView(title);
+        SeekBar bar=new SeekBar(this);bar.setMax(max-min);bar.setProgress(value-min);bar.setContentDescription(label);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int progress,boolean user){title.setText(label+" · "+(min+progress)+"%");}
+            public void onStartTrackingTouch(SeekBar s){}
+            public void onStopTrackingTouch(SeekBar s){}
+        });
+        root.addView(bar,new LinearLayout.LayoutParams(-1,dp(48)));return bar;
+    }
+    private CheckBox profileCheck(LinearLayout root,String label,boolean checked){
+        CheckBox box=new CheckBox(this);box.setText(label);box.setTextColor(FG);box.setChecked(checked);box.setMinHeight(dp(48));root.addView(box);return box;
+    }
+    private void showPlayerSettings(){
+        final boolean wasRunning=!paused;final ConsoleSystem system=activeSystem;
         paused=true;pauseButton.setText("Resume");syncLoop();
-        String[] items={"Classic green","Grayscale","Amber"};
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Game Boy display")
-            .setSingleChoiceItems(items,displayStyle,(d,i)->{displayStyle=i;screen.setStyle(i);getPreferences(0).edit().putInt("display_style_gb",i).apply();d.dismiss();})
+        LinearLayout form=vertical();form.setPadding(dp(20),dp(8),dp(20),dp(12));form.setBackgroundColor(BG);
+        add(form,secondary("Settings apply only to "+system.label+". Button enlargement is limited by the available space."),12);
+        Spinner theme=profileChoice(form,"Console skin",new String[]{"Original console","Graphite","Ocean","Pearl"},profile.theme);
+        Spinner filter=profileChoice(form,"Video filter",new String[]{"Original pixels","Grayscale","Amber","Smooth","Scanlines"},profile.filter);
+        SeekBar size=profileSlider(form,"Control size",80,125,profile.size);
+        SeekBar opacity=profileSlider(form,"Control opacity",45,100,profile.opacity);
+        CheckBox left=profileCheck(form,"Left-handed layout",profile.leftHanded);
+        CheckBox vibration=profileCheck(form,"Haptic feedback",profile.haptics);
+        CheckBox ab=profileCheck(form,"Swap A/B on physical controller",profile.swapAB);
+        CheckBox xy=profileCheck(form,"Swap X/Y on physical controller",profile.swapXY);
+        xy.setVisibility(system==ConsoleSystem.NINTENDO_DS||system==ConsoleSystem.SNES?View.VISIBLE:View.GONE);
+        ScrollView scroll=new ScrollView(this);scroll.addView(form);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Customize "+system.shortLabel).setView(scroll)
+            .setPositiveButton("Apply",(d,w)->{
+                if(playing&&loaded&&activeSystem==system)applyProfile(new PlayerProfile(theme.getSelectedItemPosition(),80+size.getProgress(),45+opacity.getProgress(),filter.getSelectedItemPosition(),left.isChecked(),vibration.isChecked(),ab.isChecked(),xy.isChecked()));
+            })
+            .setNeutralButton("Reset defaults",(d,w)->{if(playing&&loaded&&activeSystem==system)applyProfile(PlayerProfile.defaults());})
             .setNegativeButton("Cancel",null).create();
-        dialog.setOnDismissListener(d->{if(wasRunning&&playing&&loaded){paused=false;pauseButton.setText("Pause");syncLoop();}});
+        dialog.setOnDismissListener(d->{if(wasRunning&&playing&&loaded&&activeSystem==system){paused=false;pauseButton.setText("Pause");syncLoop();}});
         dialog.show();
     }
     @Override public void onBackPressed(){
@@ -759,7 +807,7 @@ public final class MainActivity extends Activity {
         case KeyEvent.KEYCODE_BUTTON_Y:case KeyEvent.KEYCODE_S:return 2048;
         default:return 0;}}
     @Override public boolean dispatchKeyEvent(KeyEvent e){
-        int bit=map(e.getKeyCode());
+        int bit=profile.mapController(map(e.getKeyCode()));
         if(playing&&loaded&&!paused&&hasWindowFocus()&&bit!=0){
             if(e.getAction()==KeyEvent.ACTION_DOWN){gamepadKeys|=bit;updateInput();return true;}
             if(e.getAction()==KeyEvent.ACTION_UP){gamepadKeys&=~bit;updateInput();return true;}

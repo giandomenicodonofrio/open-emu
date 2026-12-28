@@ -159,6 +159,55 @@ final class ConsoleSkin {
             c("A",1,272,cy-16,36,36,true,lilac),c("B",2,232,cy+24,36,36,true,lilac),
             c("SELECT",4,74,h-40,76,23,true,DARK),c("START",8,166,h-40,76,23,true,DARK));
     }
+    static ConsoleSkin mobile(ConsoleSystem system,float w,float h){
+        switch(system){
+            case GAME_BOY_ADVANCE:return mobileAdvance(w,h);
+            case NINTENDO_DS:return mobileDs(w,h);
+            case NES:return mobileNes(w,h);
+            case SNES:return mobileSnes(w,h);
+            default:return mobileHandheld(system,w,h);
+        }
+    }
+    private static boolean intersects(float[] a,float[] b){
+        return b!=null&&a[0]<b[0]+b[2]&&a[0]+a[2]>b[0]&&a[1]<b[1]+b[3]&&a[1]+a[3]>b[1];
+    }
+    private static float[] mirror(float[] a,float width,boolean mirror){
+        return r(mirror?width-a[0]-a[2]:a[0],a[1],a[2],a[3]);
+    }
+    private static float[] resized(float[] a,float factor){
+        float w=a[2]*factor,h=a[3]*factor;
+        return r(a[0]+(a[2]-w)/2,a[1]+(a[3]-h)/2,w,h);
+    }
+    private boolean fits(float[] a,float[][] boxes,int index){
+        if(a[0]<2||a[1]<2||a[0]+a[2]>w-2||a[1]+a[3]>h-2||intersects(a,screen)||intersects(a,second))return false;
+        for(int i=0;i<boxes.length;i++)if(i!=index&&intersects(a,boxes[i]))return false;
+        return true;
+    }
+    ConsoleSkin customized(PlayerProfile profile){
+        int body=shell,border=edge,writing=ink,frame=bezel,buttonColor=0;
+        switch(profile.theme){
+            case PlayerProfile.GRAPHITE:body=0xff252b35;border=0xff121820;writing=0xffdce2ed;frame=0xff10151c;buttonColor=0xff485566;break;
+            case PlayerProfile.OCEAN:body=0xff305777;border=0xff20394f;writing=0xffe6f4ff;frame=0xff152638;buttonColor=0xff315f89;break;
+            case PlayerProfile.PEARL:body=0xffe9e9ee;border=0xffa8afbb;writing=0xff333c4c;frame=0xff454b58;buttonColor=0xff656e84;break;
+        }
+        float[][] boxes=new float[controls.length+1][];
+        boxes[0]=mirror(dpad,w,profile.leftHanded);
+        for(int i=0;i<controls.length;i++){Control c=controls[i];boxes[i+1]=mirror(r(c.x,c.y,c.w,c.h),w,profile.leftHanded);}
+        float factor=profile.size/100f;
+        for(int i=0;i<boxes.length;i++){
+            float[] base=boxes[i],candidate=resized(base,factor);
+            if(factor<=1||fits(candidate,boxes,i))boxes[i]=candidate;
+            else{
+                // Enlarge only as far as the available safe area allows.
+                float lo=1,hi=factor;
+                for(int step=0;step<12;step++){float mid=(lo+hi)/2;if(fits(resized(base,mid),boxes,i))lo=mid;else hi=mid;}
+                boxes[i]=resized(base,lo);
+            }
+        }
+        Control[] out=new Control[controls.length];
+        for(int i=0;i<controls.length;i++){Control c=controls[i];float[] b=boxes[i+1];out[i]=new Control(c.label,c.bit,b[0],b[1],b[2],b[3],c.round,buttonColor==0?c.color:buttonColor);}
+        return new ConsoleSkin(name,w,h,body,border,writing,frame,display,screen,second,boxes[0],out);
+    }
     boolean onTouchScreen(float x,float y){
         return second!=null&&x>=second[0]&&x<second[0]+second[2]&&y>=second[1]&&y<second[1]+second[3];
     }
@@ -174,10 +223,16 @@ final class ConsoleSkin {
             if(ay>.12f&&ay>=ax*.78f)mask|=dy<0?64:128;
             return mask;
         }
+        // Visible button bounds win over a neighbor's expanded hit target.
+        for(Control c:controls)if(x>=c.x&&x<=c.x+c.w&&y>=c.y&&y<=c.y+c.h)return c.bit;
+        float best=Float.MAX_VALUE;int nearest=0;
         for(Control c:controls){
             float padX=Math.max(3,(42-c.w)/2),padY=Math.max(3,(42-c.h)/2);
-            if(x>=c.x-padX&&x<=c.x+c.w+padX&&y>=c.y-padY&&y<=c.y+c.h+padY)return c.bit;
+            if(x>=c.x-padX&&x<=c.x+c.w+padX&&y>=c.y-padY&&y<=c.y+c.h+padY){
+                float dx2=x-c.x-c.w/2,dy2=y-c.y-c.h/2,d=dx2*dx2+dy2*dy2;
+                if(d<best){best=d;nearest=c.bit;}
+            }
         }
-        return 0;
+        return nearest;
     }
 }
