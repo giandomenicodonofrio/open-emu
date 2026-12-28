@@ -152,7 +152,7 @@ public final class MainActivity extends Activity {
     private void showLibrary(){
         File[] fs=library.listFiles((d,n)->n.matches("[0-9a-f]{64}\\.gb"));
         if(fs==null||fs.length==0){toast("Library empty. Import a Game Boy ROM.");return;}
-        Arrays.sort(fs,Comparator.comparing(this::name,String.CASE_INSENSITIVE_ORDER));
+        Arrays.sort(fs,(a,b)->name(a).compareToIgnoreCase(name(b)));
         String[] names=new String[fs.length];for(int i=0;i<fs.length;i++)names[i]=name(fs[i]);
         new AlertDialog.Builder(this).setTitle("Your games").setItems(names,(d,i)->openGame(fs[i])).setNegativeButton("Cancel",null).show();
     }
