@@ -4,6 +4,10 @@ import android.app.*;
 import android.content.*;
 import android.database.Cursor;
 import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.content.res.ColorStateList;
+import android.text.TextWatcher;
+import android.text.Editable;
 import android.media.*;
 import android.net.Uri;
 import android.os.Bundle;
@@ -26,10 +30,24 @@ public final class MainActivity extends Activity {
     private static native boolean coreRestore(byte[] data,int[] frame);
     private static final int PICK=20, EXPORT=21, IMPORT_SAVE=22, LIMIT=8*1024*1024, STATE_LIMIT=512*1024;
     private static final long PERIOD=16742706L;
-    private static final int BG=0xff121a21, PANEL=0xff26343c, FG=0xffe6efea;
-    private final int[] frame=new int[160*144];
-    private final short[] sound=new short[coreAudioCount()];
-    private final Bitmap bitmap=Bitmap.createBitmap(160,144,Bitmap.Config.ARGB_8888);
+    private static final int BG=0xff101419, PANEL=0xff1d242d, FG=0xfff0f3f5, SUB=0xffa4afbd, ACCENT=0xffb5e7a0;
+    private static final ConsoleSystem DMG=ConsoleSystem.GAME_BOY;
+    private final EmulationCore core=new EmulationCore(){
+        public int open(byte[] rom,byte[] save){return coreOpen(rom,save);}
+        public boolean frame(int keys,int[] video,short[] audio){return coreFrame(keys,video,audio);}
+        public byte[] save(){return coreSave();}
+        public byte[] snapshot(){return coreSnapshot();}
+        public boolean restore(byte[] data,int[] video){return coreRestore(data,video);}
+        public void close(){coreClose();}
+        public int width(){return 160;}
+        public int height(){return 144;}
+        public int audioCount(){return coreAudioCount();}
+        public int sampleRate(){return 32768;}
+        public long framePeriod(){return PERIOD;}
+    };
+    private final int[] frame=new int[core.width()*core.height()];
+    private final short[] sound=new short[core.audioCount()];
+    private final Bitmap bitmap=Bitmap.createBitmap(core.width(),core.height(),Bitmap.Config.ARGB_8888);
     private int touchKeys, gamepadKeys, speed=1;
     private String pendingGame;
     private byte[] pendingExport;
@@ -42,6 +60,11 @@ public final class MainActivity extends Activity {
     private Button pauseButton,muteButton,speedButton;
     private Screen screen;
     private File library, saves, states;
+    private ConsoleSystem selected=DMG;
+    private boolean playing,home=true,favoritesOnly;
+    private LinearLayout gameList;
+    private String query="";
+    private TextView countLabel;
     private final Choreographer.FrameCallback tick=this::tick;
 
     @Override public void onCreate(Bundle b) {
@@ -53,49 +76,182 @@ public final class MainActivity extends Activity {
         library=new File(getFilesDir(),"roms"); library.mkdirs();
         saves=new File(getFilesDir(),"saves"); saves.mkdirs();
         states=new File(getFilesDir(),"states"); states.mkdirs();
-        LinearLayout root=new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(16),dp(10),dp(16),dp(8)); root.setBackgroundColor(BG);
-        title=text("OPEN EMU",24); title.setTypeface(null,Typeface.BOLD); root.addView(title);
-        status=text("Game Boy • Import a ROM to begin",14); root.addView(status);
-        LinearLayout menu=row();
-        menu.addView(button("Import",v->pick()),weight());
-        menu.addView(button("Library",v->showLibrary()),weight());
-        pauseButton=button("Pause",v->{if(loaded){paused=!paused;pauseButton.setText(paused?"Resume":"Pause");if(paused)saveGame();syncLoop();}});
-        menu.addView(pauseButton,weight()); root.addView(menu);
-        screen=new Screen(); root.addView(screen,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout controls=row(); controls.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout dpad=new LinearLayout(this); dpad.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout top=row(),mid=row(),bottom=row(); top.setGravity(Gravity.CENTER);bottom.setGravity(Gravity.CENTER);
-        top.addView(key("▲",64),new LinearLayout.LayoutParams(dp(54),dp(48)));
-        mid.addView(key("◀",32),new LinearLayout.LayoutParams(dp(54),dp(48)));
-        mid.addView(new Space(this),new LinearLayout.LayoutParams(dp(54),dp(48)));
-        mid.addView(key("▶",16),new LinearLayout.LayoutParams(dp(54),dp(48)));
-        bottom.addView(key("▼",128),new LinearLayout.LayoutParams(dp(54),dp(48)));
-        dpad.addView(top);dpad.addView(mid);dpad.addView(bottom);
-        controls.addView(dpad); controls.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));
-        LinearLayout ab=row();ab.addView(key("B",2),new LinearLayout.LayoutParams(dp(62),dp(64)));ab.addView(key("A",1),new LinearLayout.LayoutParams(dp(62),dp(64)));controls.addView(ab);
-        root.addView(controls);
+        showHome();
+    }
+
+    private LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    private GradientDrawable shape(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
+    private LinearLayout page(){
+        LinearLayout l=vertical();l.setBackgroundColor(BG);l.setPadding(dp(18),dp(12),dp(18),dp(10));return l;
+    }
+    private LinearLayout card(){
+        LinearLayout l=vertical();l.setBackground(shape(PANEL,18));l.setPadding(dp(14),dp(12),dp(14),dp(12));return l;
+    }
+    private void add(LinearLayout parent,View child,int margin){
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(margin);parent.addView(child,lp);
+    }
+    private TextView heading(String label,int size){TextView t=text(label,size);t.setTypeface(null,Typeface.BOLD);return t;}
+    private TextView secondary(String label){TextView t=text(label,13);t.setTextColor(SUB);return t;}
+    private TextView section(String label){TextView t=heading(label,16);t.setPadding(0,dp(9),0,dp(8));return t;}
+    private void scrollPage(LinearLayout body){
+        ScrollView sv=new ScrollView(this);sv.setFillViewport(true);sv.setBackgroundColor(BG);sv.addView(body);setContentView(sv);
+    }
+    private void leavePlayer(){
+        playing=false;paused=true;touchKeys=gamepadKeys=0;stopLoop();saveGame();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+    private void showHome(){
+        leavePlayer();home=true;selected=DMG;query="";favoritesOnly=false;
+        LinearLayout root=page();
+        add(root,secondary("RETRO GAMING  /  YOUR COLLECTION"),4);
+        add(root,heading("Open Emu",32),4);
+        add(root,secondary("One library. Multiple systems."),18);
+        File recent=recentGame();
+        if(recent!=null){
+            add(root,section("Continue playing"),0);
+            LinearLayout hero=card();
+            add(hero,secondary(DMG.label.toUpperCase(Locale.ROOT)),4);
+            add(hero,heading(displayName(recent),22),6);
+            add(hero,secondary(loaded&&id(recent).equals(gameId)?"Session paused • resume where you left off":"Resume from in-game save or load a save state"),8);
+            Button play=button("▶  Play",v->openGame(recent));play.setTextColor(BG);play.setBackgroundTintList(ColorStateList.valueOf(ACCENT));add(hero,play,0);add(root,hero,12);
+        }
+        add(root,section("Systems"),0);
+        for(ConsoleSystem system:ConsoleSystem.values()){
+            LinearLayout tile=card();
+            LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);
+            TextView mark=heading(system.shortLabel,18);mark.setGravity(Gravity.CENTER);mark.setTextColor(system.accent);
+            mark.setBackground(shape(BG,12));r.addView(mark,new LinearLayout.LayoutParams(dp(64),dp(60)));
+            LinearLayout words=vertical();words.setPadding(dp(12),0,0,0);
+            words.addView(heading(system.label,18));
+            words.addView(secondary(system.enabled?gameCount(system)+" games  •  Ready":"Core not available yet"));
+            r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+            TextView arrow=text(system.enabled?"›":"—",22);arrow.setTextColor(SUB);r.addView(arrow);
+            tile.addView(r);
+            tile.setOnClickListener(v->showSystem(system));add(root,tile,10);
+        }
+        add(root,secondary("Game files stay on your device. No ROMs are included."),8);
+        scrollPage(root);
+    }
+    private File recentGame(){
+        String previous=getPreferences(0).getString("last",null);
+        if(previous==null||!previous.matches("[0-9a-f]{64}"))return null;
+        File f=new File(romDir(DMG),previous+".gb");return f.isFile()?f:null;
+    }
+    private File romDir(ConsoleSystem system){
+        // Keep v0.1/v0.2 paths intact for Game Boy. New cores get their own namespace.
+        return system==DMG?library:new File(getFilesDir(),"roms/"+system.id);
+    }
+    private File[] games(ConsoleSystem system){
+        File[] fs=romDir(system).listFiles((d,n)->system.isStoredRom(n));
+        return fs==null?new File[0]:fs;
+    }
+    private int gameCount(ConsoleSystem system){return games(system).length;}
+    private String displayName(File f){
+        String raw=name(f);return raw.replaceFirst("(?i)\\.(gb|gbc|gba|nds|nes|sfc|smc)$","");
+    }
+    private boolean favorite(File f){return getPreferences(0).getBoolean("favorite_"+selected.id+"_"+id(f),false);}
+    private void showSystem(ConsoleSystem system){
+        leavePlayer();home=false;selected=system;query="";favoritesOnly=false;
+        LinearLayout root=page();
+        LinearLayout nav=row();nav.setGravity(Gravity.CENTER_VERTICAL);
+        nav.addView(button("‹  Systems",v->showHome()));TextView tag=secondary(system.enabled?"AVAILABLE":"COMING LATER");tag.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);nav.addView(tag,new LinearLayout.LayoutParams(0,-2,1));add(root,nav,10);
+        add(root,heading(system.label,30),4);
+        countLabel=secondary(system.enabled?gameCount(system)+" games in your library":"This emulator core is not installed.");add(root,countLabel,12);
+        if(!system.enabled){
+            LinearLayout empty=card();add(empty,heading("Not playable yet",20),8);
+            add(empty,secondary("Support for "+system.label+" requires a dedicated emulator core. Import and play will be enabled once it is implemented."),0);
+            add(root,empty,10);scrollPage(root);return;
+        }
+        Button importButton=button("+  Import game",v->pick());
+        importButton.setTextColor(BG);importButton.setBackgroundTintList(ColorStateList.valueOf(ACCENT));add(root,importButton,8);
+        EditText search=new EditText(this);search.setSingleLine(true);search.setTextColor(FG);search.setHintTextColor(SUB);search.setTextSize(15);
+        search.setHint("Search games");search.setPadding(dp(14),dp(10),dp(14),dp(10));search.setBackground(shape(PANEL,12));add(root,search,8);
+        LinearLayout filters=row();Button all=button("All games",v->{favoritesOnly=false;renderGames();});Button fav=button("★  Favorites",v->{favoritesOnly=true;renderGames();});filters.addView(all,weight());filters.addView(fav,weight());add(root,filters,8);
+        gameList=vertical();root.addView(gameList);
+        search.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){query=s.toString();renderGames();}
+            public void afterTextChanged(Editable e){}
+        });
+        renderGames();scrollPage(root);
+    }
+    private void renderGames(){
+        if(gameList==null||!selected.enabled)return;
+        gameList.removeAllViews();
+        File[] fs=games(selected);
+        Arrays.sort(fs,(x,y)->displayName(x).compareToIgnoreCase(displayName(y)));
+        int shown=0;String q=query.trim().toLowerCase(Locale.ROOT);
+        for(File f:fs){
+            if(favoritesOnly&&!favorite(f)||!displayName(f).toLowerCase(Locale.ROOT).contains(q))continue;
+            shown++;
+            LinearLayout tile=card();LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);
+            TextView icon=heading("▣",30);icon.setGravity(Gravity.CENTER);icon.setTextColor(selected.accent);icon.setBackground(shape(BG,12));r.addView(icon,new LinearLayout.LayoutParams(dp(58),dp(66)));
+            LinearLayout words=vertical();words.setPadding(dp(12),0,dp(4),0);
+            TextView label=heading(displayName(f),17);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(label);
+            words.addView(secondary(selected.shortLabel+"  •  "+(new File(saves,id(f)+".sav").isFile()?"Saved game":"Local ROM")));
+            r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+            Button star=button(favorite(f)?"★":"☆",v->{getPreferences(0).edit().putBoolean("favorite_"+selected.id+"_"+id(f),!favorite(f)).apply();renderGames();});
+            star.setContentDescription(favorite(f)?"Remove favorite":"Add favorite");star.setTextColor(ACCENT);r.addView(star,new LinearLayout.LayoutParams(dp(48),dp(48)));
+            tile.addView(r);tile.setOnClickListener(v->openGame(f));
+            tile.setOnLongClickListener(v->{renameGame(f);return true;});
+            add(gameList,tile,10);
+        }
+        countLabel.setText(shown+" of "+fs.length+" games"+(favoritesOnly?"  •  Favorites":""));
+        if(shown==0){LinearLayout empty=card();add(empty,heading(fs.length==0?"Your library is empty":"No matching games",18),6);add(empty,secondary(fs.length==0?"Import a compatible .gb file to get started.":"Try a different search or filter."),0);add(gameList,empty,8);}
+    }
+    private void renameGame(File f){
+        EditText input=new EditText(this);input.setSingleLine(true);input.setText(displayName(f));
+        new AlertDialog.Builder(this).setTitle("Rename game").setView(input).setPositiveButton("Save",(d,w)->{
+            String value=input.getText().toString().trim();if(value.isEmpty())return;
+            getPreferences(0).edit().putString("name_"+id(f),value).apply();renderGames();
+        }).setNegativeButton("Cancel",null).show();
+    }
+    private void showPlayer(File f){
+        playing=true;home=false;selected=DMG;
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        LinearLayout root=page();root.setPadding(dp(12),dp(5),dp(12),dp(6));
+        LinearLayout nav=row();nav.setGravity(Gravity.CENTER_VERTICAL);
+        nav.addView(button("‹ Library",v->showSystem(DMG)));
+        LinearLayout labels=vertical();labels.setPadding(dp(10),0,0,0);
+        title=heading(displayName(f),17);title.setMaxLines(1);title.setEllipsize(android.text.TextUtils.TruncateAt.END);labels.addView(title);
+        status=secondary("Game Boy");labels.addView(status);nav.addView(labels,new LinearLayout.LayoutParams(0,-2,1));root.addView(nav);
+        screen=new Screen();root.addView(screen,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout actions=row();
+        pauseButton=button(paused?"Resume":"Pause",v->{if(loaded){paused=!paused;pauseButton.setText(paused?"Resume":"Pause");if(paused)saveGame();syncLoop();}});
+        actions.addView(pauseButton,weight());
+        actions.addView(button("Saves",v->showSaves()),weight());
+        speedButton=button(speed+"×",v->{speed=speed==1?2:speed==2?3:1;speedButton.setText(speed+"×");syncLoop();});actions.addView(speedButton,weight());
+        muteButton=button(muted?"Unmute":"Mute",v->{muted=!muted;muteButton.setText(muted?"Unmute":"Mute");syncLoop();});actions.addView(muteButton,weight());root.addView(actions);
+        LinearLayout controls=row();controls.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout dpad=vertical();
+        int unit=Math.max(38,Math.min(52,(getResources().getConfiguration().screenWidthDp-32)/6));
+        LinearLayout top=row(),mid=row(),bottom=row();top.setGravity(Gravity.CENTER);bottom.setGravity(Gravity.CENTER);
+        top.addView(key("▲",64),new LinearLayout.LayoutParams(dp(unit),dp(44)));
+        mid.addView(key("◀",32),new LinearLayout.LayoutParams(dp(unit),dp(44)));
+        mid.addView(new Space(this),new LinearLayout.LayoutParams(dp(unit),dp(44)));
+        mid.addView(key("▶",16),new LinearLayout.LayoutParams(dp(unit),dp(44)));
+        bottom.addView(key("▼",128),new LinearLayout.LayoutParams(dp(unit),dp(44)));
+        dpad.addView(top);dpad.addView(mid);dpad.addView(bottom);controls.addView(dpad);
+        controls.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));
+        LinearLayout ab=row();ab.setGravity(Gravity.CENTER_VERTICAL);
+        Button kb=key("B",2),ka=key("A",1);kb.setBackgroundTintList(ColorStateList.valueOf(0xff3d5450));ka.setBackgroundTintList(ColorStateList.valueOf(0xff3d5450));
+        ab.addView(kb,new LinearLayout.LayoutParams(dp(unit+4),dp(64)));ab.addView(ka,new LinearLayout.LayoutParams(dp(unit+4),dp(64)));controls.addView(ab);root.addView(controls);
         LinearLayout system=row();system.setGravity(Gravity.CENTER);
         system.addView(key("SELECT",4),weight());system.addView(key("START",8),weight());root.addView(system);
-        LinearLayout actions=row();
-        actions.addView(button("Saves",v->showSaves()),weight());
-        speedButton=button("1×",v->{speed=speed==1?2:speed==2?3:1;speedButton.setText(speed+"×");syncLoop();});
-        actions.addView(speedButton,weight());
-        muteButton=button("Mute",v->{muted=!muted;muteButton.setText(muted?"Unmute":"Mute");syncLoop();});actions.addView(muteButton,weight());
-        actions.addView(button("Close",v->closeGame()),weight());root.addView(actions);
-        setContentView(root);
-        String previous=getPreferences(0).getString("last",null);
-        if(previous!=null && previous.matches("[0-9a-f]{64}")) {
-            File f=new File(library,previous+".gb");
-            if(f.isFile()) openGame(f);
-        }
+        setContentView(root);syncLoop();
+    }
+    @Override public void onBackPressed(){
+        if(playing){showSystem(DMG);return;}
+        if(!home){showHome();return;}
+        if(loaded&&!saveGame())return;
+        super.onBackPressed();
     }
 
     private int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private LinearLayout row(){LinearLayout r=new LinearLayout(this);r.setOrientation(LinearLayout.HORIZONTAL);return r;}
     private LinearLayout.LayoutParams weight(){return new LinearLayout.LayoutParams(0,-2,1);}
     private TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(FG);return t;}
-    private Button button(String s,View.OnClickListener l){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(FG);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(PANEL));b.setOnClickListener(l);return b;}
+    private Button button(String s,View.OnClickListener l){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(FG);b.setBackgroundTintList(ColorStateList.valueOf(PANEL));b.setTextSize(13);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(4),0,dp(4),0);b.setOnClickListener(l);return b;}
     private Button key(String s,int bit){
         Button b=button(s,v->{});
         b.setOnTouchListener((v,e)->{switch(e.getActionMasked()){
@@ -106,7 +262,7 @@ public final class MainActivity extends Activity {
     }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     private void pick(){
-        if(importing)return;
+        if(importing||!selected.enabled)return;
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);
         startActivityForResult(i,PICK);
     }
@@ -114,7 +270,7 @@ public final class MainActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(request==EXPORT||request==IMPORT_SAVE){handleSaveResult(request,result,data);return;}
         if(request!=PICK||result!=RESULT_OK||data==null||data.getData()==null)return;
-        Uri uri=data.getData();importing=true;status.setText("Importing ROM…");
+        Uri uri=data.getData();importing=true;final ConsoleSystem target=DMG;toast("Importing game…");
         new Thread(()->{
             try {
                 String name="Game Boy ROM";
@@ -125,11 +281,11 @@ public final class MainActivity extends Activity {
                 try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("Cannot open file");bytes=readBounded(in,LIMIT);}
                 validate(bytes);
                 String id=hash(bytes);
-                File f=new File(library,id+".gb");
+                File f=new File(romDir(target),id+".gb");
                 atomicWrite(f,bytes);
                 String label=name;
-                runOnUiThread(()->{if(isDestroyed())return;importing=false;getPreferences(0).edit().putString("name_"+id,label).apply();openGame(f);});
-            }catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;importing=false;status.setText(loaded?"Game loaded":"Import a ROM to begin");toast("Import failed: "+e.getMessage());});}
+                runOnUiThread(()->{if(isDestroyed())return;importing=false;if(!getPreferences(0).contains("name_"+id))getPreferences(0).edit().putString("name_"+id,label).apply();showSystem(target);toast("Game added to library");});
+            }catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;importing=false;toast("Import failed: "+e.getMessage());});}
         },"rom-import").start();
     }
     private static byte[] readBounded(InputStream in,int max)throws IOException{
@@ -157,32 +313,33 @@ public final class MainActivity extends Activity {
     }
     private String id(File f){return f.getName().substring(0,64);}
     private String name(File f){return getPreferences(0).getString("name_"+id(f),id(f).substring(0,12));}
-    private void showLibrary(){
-        File[] fs=library.listFiles((d,n)->n.matches("[0-9a-f]{64}\\.gb"));
-        if(fs==null||fs.length==0){toast("Library empty. Import a Game Boy ROM.");return;}
-        Arrays.sort(fs,(a,b)->name(a).compareToIgnoreCase(name(b)));
-        String[] names=new String[fs.length];for(int i=0;i<fs.length;i++)names[i]=name(fs[i]);
-        new AlertDialog.Builder(this).setTitle("Your games").setItems(names,(d,i)->openGame(fs[i])).setNegativeButton("Cancel",null).show();
-    }
     private void openGame(File f){
+        if(loaded&&id(f).equals(gameId)){paused=false;showPlayer(f);return;}
+        if(loaded){
+            new AlertDialog.Builder(this).setTitle("Switch game?")
+                .setMessage("Save inside your current game or use a save state first. Switching ends the current session.")
+                .setPositiveButton("Switch",(d,w)->startGame(f)).setNegativeButton("Cancel",null).show();return;
+        }
+        startGame(f);
+    }
+    private void startGame(File f){
         try {
             byte[] bytes=read(f,LIMIT);validate(bytes);
             if(!hash(bytes).equals(id(f)))throw new IOException("ROM integrity check failed");
             if(loaded&&!saveGame())return;
-            stopLoop();coreClose();loaded=false;gameId=id(f);
+            stopLoop();core.close();loaded=false;gameId=id(f);
             File sf=new File(saves,gameId+".sav");
             byte[] saved=sf.isFile()?readAtomic(sf,131072):new byte[0];
-            int result=coreOpen(bytes,saved);
-            if(result!=0){coreClose();throw new IOException("Unsupported or damaged ROM ("+result+")");}
-            loaded=true;paused=false;touchKeys=gamepadKeys=0;lastRam=coreSave();
-            bitmap.eraseColor(0xffe6efba);screen.invalidate();
-            pauseButton.setText("Pause");title.setText(name(f));status.setText("Game Boy • Running");
-            getPreferences(0).edit().putString("last",gameId).apply();syncLoop();
-        }catch(Exception e){if(!loaded){title.setText("OPEN EMU");status.setText("No game loaded");}toast("Cannot start game: "+e.getMessage());}
+            int result=core.open(bytes,saved);
+            if(result!=0){core.close();throw new IOException("Unsupported or damaged ROM ("+result+")");}
+            loaded=true;paused=false;touchKeys=gamepadKeys=0;lastRam=core.save();
+            bitmap.eraseColor(0xffe6efba);
+            getPreferences(0).edit().putString("last",gameId).apply();showPlayer(f);
+        }catch(Exception e){if(!loaded)showSystem(DMG);toast("Cannot start game: "+e.getMessage());}
     }
     private boolean saveGame(){
         if(!loaded||gameId==null)return true;
-        byte[] ram=coreSave();if(ram==null||ram.length==0||Arrays.equals(lastRam,ram))return true;
+        byte[] ram=core.save();if(ram==null||ram.length==0||Arrays.equals(lastRam,ram))return true;
         try{atomicWrite(new File(saves,gameId+".sav"),ram);lastRam=ram;return true;}
         catch(IOException e){toast("Save failed: "+e.getMessage());return false;}
     }
@@ -227,7 +384,7 @@ public final class MainActivity extends Activity {
     }
     private void saveState(File f){
         try{
-            byte[] data=coreSnapshot();
+            byte[] data=core.snapshot();
             if(data==null||data.length>STATE_LIMIT-32)throw new IOException("State unavailable");
             byte[] packed=new byte[data.length+32];
             System.arraycopy(stateDigest(data),0,packed,0,32);
@@ -236,7 +393,7 @@ public final class MainActivity extends Activity {
         }catch(Exception e){toast("State save failed: "+e.getMessage());}
     }
     private void backupRam()throws IOException{
-        byte[] current=coreSave();
+        byte[] current=core.save();
         if(current!=null&&current.length>0)atomicWrite(new File(saves,gameId+".previous.sav"),current);
     }
     private void loadState(File f){
@@ -246,16 +403,16 @@ public final class MainActivity extends Activity {
             byte[] data=Arrays.copyOfRange(packed,32,packed.length);
             if(!MessageDigest.isEqual(Arrays.copyOf(packed,32),stateDigest(data)))throw new IOException("State checksum mismatch");
             backupRam();
-            if(!coreRestore(data,frame))throw new IOException("Incompatible state");
+            if(!core.restore(data,frame))throw new IOException("Incompatible state");
             touchKeys=gamepadKeys=0;
-            bitmap.setPixels(frame,0,160,0,0,160,144);screen.invalidate();
+            bitmap.setPixels(frame,0,core.width(),0,0,core.width(),core.height());screen.invalidate();
             lastRam=null;
             if(saveGame())toast("State loaded. Tap Resume.");
         }catch(Exception e){toast("State load failed: "+e.getMessage());}
     }
     private void exportSave(){
         if(!saveGame())return;
-        byte[] data=coreSave();
+        byte[] data=core.save();
         if(data==null||data.length==0){toast("This cartridge has no RAM");return;}
         pendingGame=gameId;pendingExport=data;
         Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/octet-stream");i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -263,7 +420,7 @@ public final class MainActivity extends Activity {
         startActivityForResult(i,EXPORT);
     }
     private void importSave(){
-        if(coreSave().length==0){toast("This cartridge has no RAM");return;}
+        if(core.save().length==0){toast("This cartridge has no RAM");return;}
         new AlertDialog.Builder(this).setTitle("Replace cartridge save?")
             .setMessage("Choose a raw .sav for this exact game. The game will restart and the current RAM will be backed up.")
             .setPositiveButton("Choose file",(d,w)->{
@@ -293,20 +450,20 @@ public final class MainActivity extends Activity {
         }catch(Exception e){toast("Save operation failed: "+e.getMessage());}
     }
     private void replaceSave(byte[] data)throws Exception{
-        byte[] old=coreSave();
+        byte[] old=core.save();
         if(data.length==0||data.length!=old.length)throw new IOException("RAM size does not match this cartridge");
         File f=new File(library,gameId+".gb");
         byte[] rom=read(f,LIMIT);validate(rom);
         backupRam();
         atomicWrite(new File(saves,gameId+".sav"),data);
         stopLoop();loaded=false;
-        if(coreOpen(rom,data)!=0){
+        if(core.open(rom,data)!=0){
             atomicWrite(new File(saves,gameId+".sav"),old);
-            loaded=coreOpen(rom,old)==0;
+            loaded=core.open(rom,old)==0;
             lastRam=old;screen.invalidate();syncLoop();
             throw new IOException("Could not restart game");
         }
-        loaded=true;paused=true;lastRam=coreSave();touchKeys=gamepadKeys=0;
+        loaded=true;paused=true;lastRam=core.save();touchKeys=gamepadKeys=0;
         bitmap.eraseColor(0xffe6efba);screen.invalidate();pauseButton.setText("Resume");syncLoop();
         toast("Cartridge save restored. Tap Resume.");
     }
@@ -318,19 +475,13 @@ public final class MainActivity extends Activity {
             .setPositiveButton("Restore",(d,w)->{try{replaceSave(readAtomic(f,131072));}catch(Exception e){toast("Restore failed: "+e.getMessage());}})
             .setNegativeButton("Cancel",null).show();
     }
-    private void closeGame(){
-        if(loaded&&!saveGame())return;
-        stopLoop();coreClose();loaded=false;paused=false;gameId=null;touchKeys=gamepadKeys=0;
-        getPreferences(0).edit().remove("last").apply();
-        title.setText("OPEN EMU");status.setText("Import a ROM to begin");pauseButton.setText("Pause");screen.invalidate();
-    }
     private void initAudio(){
         if(muted||speed!=1||audio!=null)return;
         try {
-            int min=AudioTrack.getMinBufferSize(32768,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT);
+            int min=AudioTrack.getMinBufferSize(core.sampleRate(),AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT);
             if(min<=0)return;
             audio=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                .setAudioFormat(new AudioFormat.Builder().setSampleRate(32768).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
+                .setAudioFormat(new AudioFormat.Builder().setSampleRate(core.sampleRate()).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
                 .setBufferSizeInBytes(Math.max(min,sound.length*2*6)).setTransferMode(AudioTrack.MODE_STREAM).build();
             audio.play();
         }catch(RuntimeException e){releaseAudio();}
@@ -339,28 +490,28 @@ public final class MainActivity extends Activity {
     private void stopLoop(){Choreographer.getInstance().removeFrameCallback(tick);releaseAudio();nextFrame=0;}
     private void syncLoop(){
         stopLoop();
-        if(loaded&&foreground&&!paused){initAudio();lastSave=System.nanoTime();Choreographer.getInstance().postFrameCallback(tick);}
+        if(playing&&loaded&&foreground&&!paused){initAudio();lastSave=System.nanoTime();Choreographer.getInstance().postFrameCallback(tick);}
     }
     private void tick(long now){
-        if(!loaded||!foreground||paused)return;
-        long period=PERIOD/speed;
+        if(!playing||!loaded||!foreground||paused)return;
+        long period=core.framePeriod()/speed;
         if(nextFrame==0||now-nextFrame>period*5)nextFrame=now;
         int n=0;
         while(now>=nextFrame&&n<speed+2){
             n++;
-            if(!coreFrame(touchKeys|gamepadKeys,frame,sound)){
-                stopLoop();coreClose();loaded=false;status.setText("Emulation stopped: core error");screen.invalidate();return;
+            if(!core.frame(touchKeys|gamepadKeys,frame,sound)){
+                stopLoop();core.close();loaded=false;status.setText("Emulation stopped: core error");screen.invalidate();return;
             }
             if(audio!=null){try{if(audio.write(sound,0,sound.length,AudioTrack.WRITE_NON_BLOCKING)<0)releaseAudio();}catch(RuntimeException e){releaseAudio();}}
             nextFrame+=period;
         }
-        if(n>0){bitmap.setPixels(frame,0,160,0,0,160,144);screen.invalidate();}
+        if(n>0){bitmap.setPixels(frame,0,core.width(),0,0,core.width(),core.height());screen.invalidate();}
         if(now-lastSave>5_000_000_000L){saveGame();lastSave=now;}
         Choreographer.getInstance().postFrameCallback(tick);
     }
     @Override protected void onResume(){super.onResume();foreground=true;syncLoop();}
     @Override protected void onPause(){foreground=false;touchKeys=gamepadKeys=0;stopLoop();saveGame();super.onPause();}
-    @Override protected void onDestroy(){stopLoop();coreClose();super.onDestroy();}
+    @Override protected void onDestroy(){stopLoop();core.close();super.onDestroy();}
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(!has)touchKeys=gamepadKeys=0;}
     private int map(int k){switch(k){
         case KeyEvent.KEYCODE_BUTTON_A:case KeyEvent.KEYCODE_Z:return 1;
@@ -372,14 +523,14 @@ public final class MainActivity extends Activity {
         case KeyEvent.KEYCODE_DPAD_UP:return 64;
         case KeyEvent.KEYCODE_DPAD_DOWN:return 128;
         default:return 0;}}
-    @Override public boolean onKeyDown(int k,KeyEvent e){int bit=map(k);if(loaded&&bit!=0){gamepadKeys|=bit;return true;}return super.onKeyDown(k,e);}
-    @Override public boolean onKeyUp(int k,KeyEvent e){int bit=map(k);if(bit!=0){gamepadKeys&=~bit;return true;}return super.onKeyUp(k,e);}
+    @Override public boolean onKeyDown(int k,KeyEvent e){int bit=map(k);if(playing&&loaded&&bit!=0){gamepadKeys|=bit;return true;}return super.onKeyDown(k,e);}
+    @Override public boolean onKeyUp(int k,KeyEvent e){int bit=map(k);if(playing&&bit!=0){gamepadKeys&=~bit;return true;}return super.onKeyUp(k,e);}
     private final class Screen extends View{
         final Paint p=new Paint();
         Screen(){super(MainActivity.this);p.setFilterBitmap(false);}
         @Override protected void onDraw(Canvas c){
-            c.drawColor(BG);float scale=Math.min(getWidth()/160f,getHeight()/144f);
-            float w=160*scale,h=144*scale,x=(getWidth()-w)/2,y=(getHeight()-h)/2;
+            c.drawColor(BG);float scale=Math.min(getWidth()/(float)core.width(),getHeight()/(float)core.height());
+            float w=core.width()*scale,h=core.height()*scale,x=(getWidth()-w)/2,y=(getHeight()-h)/2;
             if(loaded)c.drawBitmap(bitmap,null,new RectF(x,y,x+w,y+h),p);
             else{p.setColor(0xff193b32);c.drawRect(x,y,x+w,y+h,p);p.setColor(0xffe6efba);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(14));c.drawText("NO CARTRIDGE",getWidth()/2f,getHeight()/2f,p);}
         }

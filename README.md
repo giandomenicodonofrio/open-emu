@@ -1,4 +1,4 @@
-# Open Emu • v0.2.0
+# Open Emu • v0.3.0
 
 Native Android Game Boy (DMG) emulator. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -13,7 +13,16 @@ Native Android Game Boy (DMG) emulator. It uses Peanut-GB and MiniGB APU, vendor
 - Offline ROM import and persistent local library, deduplicated by SHA-256.
 - DMG rendering, touch controls, D-pad/button key events, sound and mute.
 - Battery/cartridge RAM snapshots on pause, exit and periodically while running. Use the game's own save menu first. The Saves menu flushes cartridge RAM, manages three instant save slots and imports/exports raw .sav files.
-- Pauses when backgrounded; reopens the last game on launch (from cartridge save, not exact game position).
+- Pauses when backgrounded; launches into the system catalog with a last-played shortcut.
+
+## v0.3 library-first frontend
+
+- Home shows systems and the last played game. Game Boy is the only enabled core; other systems are clearly labeled unavailable.
+- Each system has its own library namespace. Existing Game Boy ROMs, cartridge saves, state slots and preferences are preserved at their existing paths.
+- Import adds a game to its library without launching it. Search, favorites and alphabetical ordering are local. Long press a game to rename it.
+- Player is a separate screen; Back/Library pauses the live session. Reopening the same game resumes that session; switching games requires confirmation and ends it.
+- The EmulationCore interface abstracts the current DMG native bridge, but multi-core dispatch and system-specific controls, save formats and import validation still require implementation.
+- No cover downloads, no game ROMs bundled.
 
 ## v0.2 controls and save safety
 
