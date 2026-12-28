@@ -84,3 +84,9 @@ See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstrea
 - Two independent 256x192 viewports from a stacked framebuffer, lower-screen stylus, 12 buttons, stereo 48 kHz audio, portrait layout.
 - Disk-backed ROM/ZIP imports (128 MiB ROM, 160 MiB archive/expanded bytes, 128 entries). DS header CRC and executable bounds validated. DS ROM opening uses a native file mapping instead of a Java byte array. DSi-only ROMs are not supported.
 - Separate DS battery saves up to 8 MiB. DS save states, firmware import, microphone, multiplayer and landscape remain unavailable; other cores retain existing features. Real game compatibility and device performance require validation.
+
+## v0.8.1 Nintendo DS stabilization
+- Fix Gradle wrapper validation by removing unused wrapper JARs from the downloaded SkyEmu archive; validation remains enabled.
+- DS portrait and side-by-side landscape layouts, switchable from player options; orientation is remembered independently of GBA.
+- Lower-screen touch mapping uses shared geometry in either orientation, prevents button overlap, and clears pending stylus presses on cancellation/focus loss.
+- Geometry tests cover portrait and landscape, LCD boundaries, stylus coordinates and all button centers. DS states, microphone and multiplayer remain unavailable.

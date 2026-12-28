@@ -381,7 +381,7 @@ public final class MainActivity extends Activity {
     }
     private void showPlayer(File f){
         playing=true;home=false;selected=activeSystem;detailsGame=null;
-        if(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE)setRequestedOrientation(getPreferences(0).getBoolean("gba_landscape",true)?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        if(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE||activeSystem==ConsoleSystem.NINTENDO_DS)applyGameOrientation();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout root=page();root.setPadding(dp(4),dp(2),dp(4),dp(3));
         applyPlayerInsets();
@@ -392,7 +392,16 @@ public final class MainActivity extends Activity {
         status=secondary(activeSystem.label);labels.addView(status);nav.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
         Button more=button("⋮",v->showPlayerMenu(v));more.setContentDescription("Player options");nav.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(nav);
         screen=new ConsoleFace(this,ConsoleSkin.of(activeSystem),bitmap,mask->{touchKeys=mask;updateInput();});
-        if(activeSystem==ConsoleSystem.NINTENDO_DS)screen.setStylus((x,y,down)->core.touch(x,y,down));
+        if(activeSystem==ConsoleSystem.NINTENDO_DS){
+            final EmulationCore dsCore=core;
+            screen.setStylus(new ConsoleFace.Stylus(){
+                public void changed(int x,int y,boolean down){
+                    if(playing&&loaded&&foreground&&!paused&&hasWindowFocus()&&core==dsCore)dsCore.touch(x,y,down);
+                    else dsCore.resetTouch();
+                }
+                public void cancelled(){dsCore.resetTouch();}
+            });
+        }
         screen.setStyle(activeSystem==DMG?displayStyle:0);screen.setRunning(!paused);
         root.addView(screen,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout actions=row();
@@ -408,22 +417,26 @@ public final class MainActivity extends Activity {
         int flags=playing&&immersive?View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY:0;
         getWindow().getDecorView().setSystemUiVisibility(flags);
     }
+    private String orientationKey(){return activeSystem.id+"_landscape";}
+    private boolean landscapePreferred(){return getPreferences(0).getBoolean(orientationKey(),activeSystem==ConsoleSystem.GAME_BOY_ADVANCE);}
+    private void applyGameOrientation(){
+        setRequestedOrientation(landscapePreferred()?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+    }
     private void showPlayerMenu(View anchor){
         PopupMenu menu=new PopupMenu(this,anchor);
         if(activeSystem==DMG)menu.getMenu().add(0,1,0,"Display palette");
         menu.getMenu().add(0,2,1,muted?"Unmute":"Mute");
         menu.getMenu().add(0,3,2,immersive?"Show system bars":"Fullscreen");
         menu.getMenu().add(0,4,3,"Controls help");
-        if(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE)menu.getMenu().add(0,5,4,"Switch portrait / landscape");
+        if(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE||activeSystem==ConsoleSystem.NINTENDO_DS)menu.getMenu().add(0,5,4,landscapePreferred()?"Switch to portrait":"Switch to landscape");
         menu.setOnMenuItemClickListener(item->{
             switch(item.getItemId()){
                 case 1:showDisplayOptions();break;
                 case 2:muted=!muted;syncLoop();break;
                 case 3:immersive=!immersive;getPreferences(0).edit().putBoolean("player_immersive",immersive).apply();applyPlayerInsets();break;
                 case 5:
-                    boolean landscape=!getPreferences(0).getBoolean("gba_landscape",true);
-                    getPreferences(0).edit().putBoolean("gba_landscape",landscape).apply();
-                    setRequestedOrientation(landscape?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);break;
+                    getPreferences(0).edit().putBoolean(orientationKey(),!landscapePreferred()).apply();
+                    clearInput();if(screen!=null)screen.reset();applyGameOrientation();break;
                 case 4:
                     paused=true;pauseButton.setText("Resume");syncLoop();
                     new AlertDialog.Builder(this).setTitle("Controls").setMessage("Drag on the D-pad and use another finger for A or B. START and SELECT are below. Swipe from the edge to reveal Android system bars. External controllers are supported.").setPositiveButton("OK",null).show();break;

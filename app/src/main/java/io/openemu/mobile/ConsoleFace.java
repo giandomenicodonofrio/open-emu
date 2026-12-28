@@ -8,7 +8,7 @@ import android.view.View;
 /** A scalable console surface. Preview faces never deliver input to a core. */
 final class ConsoleFace extends View {
     interface Input { void changed(int mask); }
-    interface Stylus { void changed(int x,int y,boolean down); }
+    interface Stylus { void changed(int x,int y,boolean down); void cancelled(); }
     private Stylus stylus;
     private int stylusId=-1;
     void setStylus(Stylus stylus){this.stylus=stylus;}
@@ -35,10 +35,11 @@ final class ConsoleFace extends View {
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
         super.onSizeChanged(w,h,oldw,oldh);
         if(mobileLayout&&w>0&&h>0){skin=mobileSystem==ConsoleSystem.NINTENDO_DS?ConsoleSkin.mobileDs(w,h):mobileSystem==ConsoleSystem.GAME_BOY_ADVANCE?ConsoleSkin.mobileAdvance(w,h):ConsoleSkin.mobileHandheld(mobileSystem,w,h);reset();}
+        updateTransform(w,h);
     }
     void setRunning(boolean running){this.running=running;invalidate();}
     void setStyle(int style){this.style=style;invalidate();}
-    void reset(){keys=0;stylusId=-1;if(input!=null)input.changed(0);if(stylus!=null)stylus.changed(0,0,false);invalidate();}
+    void reset(){keys=0;stylusId=-1;if(input!=null)input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
     private void rr(Canvas c,float x,float y,float w,float h,float rad,int color){
         p.setColor(color);p.setStyle(Paint.Style.FILL);c.drawRoundRect(new RectF(x,y,x+w,y+h),rad,rad,p);
     }
@@ -64,10 +65,14 @@ final class ConsoleFace extends View {
             label(c,"CORE PREVIEW",r[0]+r[2]/2,r[1]+r[3]/2+15,9,0xff3c4c43,false);
         }
     }
+    private void updateTransform(int width,int height){
+        scale=Math.min(width/skin.w,height/skin.h);
+        ox=(width-skin.w*scale)/2;oy=(height-skin.h*scale)/2;
+    }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
-        scale=Math.min(getWidth()/skin.w,getHeight()/skin.h);
-        if(scale<=0)return;ox=(getWidth()-skin.w*scale)/2;oy=(getHeight()-skin.h*scale)/2;
+        updateTransform(getWidth(),getHeight());
+        if(scale<=0)return;
         c.save();c.translate(ox,oy);c.scale(scale,scale);
         rr(c,0,0,skin.w,skin.h,mobileLayout?16:28,skin.edge);
         rr(c,2,1,skin.w-4,skin.h-4,mobileLayout?14:25,skin.shell);
@@ -109,16 +114,16 @@ final class ConsoleFace extends View {
         int action=e.getActionMasked(),skip=action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP?e.getActionIndex():-1;
         int mask=0;
         if(stylus!=null&&skin.second!=null){
-            float[] r=skin.second;
             if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
                 int i=e.getActionIndex();float x=(e.getX(i)-ox)/scale,y=(e.getY(i)-oy)/scale;
-                if(stylusId<0&&x>=r[0]&&x<r[0]+r[2]&&y>=r[1]&&y<r[1]+r[3])stylusId=e.getPointerId(i);
+                if(stylusId<0&&skin.onTouchScreen(x,y))stylusId=e.getPointerId(i);
             }
             int i=e.findPointerIndex(stylusId);
-            if(action==MotionEvent.ACTION_CANCEL||i<0||i==skip){stylusId=-1;stylus.changed(0,0,false);}
+            if(action==MotionEvent.ACTION_CANCEL){stylusId=-1;stylus.cancelled();}
+            else if(i<0||i==skip){stylusId=-1;stylus.changed(0,0,false);}
             else{
                 float x=(e.getX(i)-ox)/scale,y=(e.getY(i)-oy)/scale;
-                stylus.changed(Math.max(0,Math.min(255,(int)((x-r[0])*256/r[2]))),Math.max(0,Math.min(191,(int)((y-r[1])*192/r[3]))),true);
+                stylus.changed(skin.touchX(x),skin.touchY(y),true);
             }
         }
         if(action!=MotionEvent.ACTION_CANCEL){

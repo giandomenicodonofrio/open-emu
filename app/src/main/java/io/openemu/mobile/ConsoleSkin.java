@@ -90,6 +90,18 @@ final class ConsoleSkin {
     static ConsoleSkin mobileDs(float width,float height){
         ConsoleSkin b=of(ConsoleSystem.NINTENDO_DS);
         if(width<=0||height<=0)return b;
+        if(width>height){
+            // Landscape: side-by-side LCDs, controls outside the touch surface.
+            float h=Math.max(210,Math.min(330,720*height/width));
+            float sw=Math.min(232,(h-20)/.75f),sh=sw*.75f;
+            float y=(h-sh)/2,cy=h/2,ds=94;
+            return new ConsoleSkin(b.name,720,h,b.shell,b.edge,b.ink,b.bezel,b.display,
+                r(236-sw/2,y,sw,sh),r(484-sw/2,y,sw,sh),r(12,cy-ds/2,ds,ds),
+                c("L",256,10,7,96,24,true,GRAY),c("R",512,614,7,96,24,true,GRAY),
+                c("X",1024,648,cy-52,32,32,true,DARK),c("Y",2048,612,cy-16,32,32,true,DARK),
+                c("A",1,684,cy-16,32,32,true,DARK),c("B",2,648,cy+20,32,32,true,DARK),
+                c("SELECT",4,10,h-31,96,23,true,GRAY),c("START",8,614,h-31,96,23,true,GRAY));
+        }
         float h=Math.max(560,Math.min(700,320*height/width));
         float sw=Math.min(292,(h-190)/1.5f),sh=sw*.75f,x=(320-sw)/2;
         float secondY=14+sh+12,controls=secondY+sh+12;
@@ -102,7 +114,14 @@ final class ConsoleSkin {
             c("A",1,282,by,32,32,true,DARK),c("B",2,246,by+34,32,32,true,DARK),
             c("SELECT",4,105,h-27,50,18,true,GRAY),c("START",8,165,h-27,50,18,true,GRAY));
     }
+    boolean onTouchScreen(float x,float y){
+        return second!=null&&x>=second[0]&&x<second[0]+second[2]&&y>=second[1]&&y<second[1]+second[3];
+    }
+    int touchX(float x){return Math.max(0,Math.min(255,(int)((x-second[0])*256/second[2])));}
+    int touchY(float y){return Math.max(0,Math.min(191,(int)((y-second[1])*192/second[3])));}
     int input(float x,float y){
+        // No physical button can consume a touch on the lower LCD.
+        if(onTouchScreen(x,y))return 0;
         float dx=(x-dpad[0])/dpad[2]-.5f,dy=(y-dpad[1])/dpad[3]-.5f;
         if(Math.abs(dx)<=.5f&&Math.abs(dy)<=.5f){
             int mask=0;float ax=Math.abs(dx),ay=Math.abs(dy);
