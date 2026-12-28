@@ -12,3 +12,5 @@ local.properties
 *.jks
 *.keystore
 *.state
+
+app/src/main/cpp/vendor/sameboy/

@@ -1,6 +1,6 @@
-# Open Emu • v0.4.1
+# Open Emu • v0.5.0
 
-Native Android Game Boy (DMG) emulator. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
+Native Android Game Boy and Game Boy Color emulator. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
 ## Install
 
@@ -28,16 +28,16 @@ Native Android Game Boy (DMG) emulator. It uses Peanut-GB and MiniGB APU, vendor
 - Game Boy has a custom scalable retro shell with LCD bezel, power indicator, integrated D-pad, A/B and Start/Select controls.
 - D-pad dragging, diagonal directions and simultaneous button presses are handled by pointer tracking. Opposing directions cancel out. Rendering keeps the native aspect ratio and nearest-neighbor sampling.
 - Display menu provides classic green, grayscale and amber color treatments; the framebuffer and save formats are unchanged.
-- Game Boy Color, Advance, DS, NES and SNES have separate static skin previews with distinct shapes, palettes and control layouts. Their cores are not enabled.
+- Game Boy Color, Advance, DS, NES and SNES have separate static skin previews with distinct shapes, palettes and control layouts. GBC now has an enabled core; other previews remain unavailable.
 - Portrait only; physical controller input remains available. Custom touch controls need physical-device and accessibility testing.
 
 ## v0.3 library-first frontend
 
-- Home shows systems and the last played game. Game Boy is the only enabled core; other systems are clearly labeled unavailable.
+- Home shows systems and the last played game. Game Boy and Game Boy Color are enabled; other systems are labeled unavailable.
 - Each system has its own library namespace. Existing Game Boy ROMs, cartridge saves, state slots and preferences are preserved at their existing paths.
 - Import adds a game to its library without launching it. Search, favorites and alphabetical ordering are local. Long press a game to rename it.
 - Player is a separate screen; Back/Library pauses the live session. Reopening the same game resumes that session; switching games requires confirmation and ends it.
-- The EmulationCore interface abstracts the current DMG native bridge, but multi-core dispatch and system-specific controls, save formats and import validation still require implementation.
+- CoreManager selects the DMG or CGB adapter.
 - No cover downloads, no game ROMs bundled.
 
 ## v0.2 controls and save safety
@@ -53,7 +53,7 @@ Run gradle :app:assembleDebug from the root (no Gradle wrapper is included yet).
 APK: app/build/outputs/apk/debug/app-debug.apk.
 
 ## Scope / limitations
-Initial DMG-only implementation. Color-only games, GBA, ZIP archives, RTC cartridges, link cable and analog controllers are not supported. Dual-mode cartridges run in monochrome when compatible. Pokémon Red was reported working on v0.1; other games and v0.2 require device testing. Audio is best-effort at the moment. No commercial games are distributed. Debug APK signing is for development; builds across runners may use different keys, requiring uninstall (which deletes local saves). No cloud sync. Export your cartridge RAM before reinstalling.
+Game Boy and Game Boy Color implementation; GBA, ZIP archives, link cable and analog controllers are not supported. Dual-mode cartridges run in monochrome when compatible. Pokémon Red was reported working on v0.1; other games and v0.2 require device testing. Audio is best-effort at the moment. No commercial games are distributed. Debug APK signing is for development; builds across runners may use different keys, requiring uninstall (which deletes local saves). No cloud sync. Export your cartridge RAM before reinstalling.
 
 ## Source notices
 See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstream: https://github.com/deltabeard/Peanut-GB/tree/d0bcca771c83a2638c93a9ae61f3d51f226dc905.

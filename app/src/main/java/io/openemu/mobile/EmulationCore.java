@@ -11,6 +11,7 @@ interface EmulationCore {
     int width();
     int height();
     int audioCount();
+    default int audioProduced(){return audioCount();}
     int sampleRate();
     long framePeriod();
 }
