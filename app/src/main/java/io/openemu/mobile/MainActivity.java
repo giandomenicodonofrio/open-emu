@@ -60,6 +60,7 @@ public final class MainActivity extends Activity {
     private Button pauseButton,muteButton,speedButton;
     private ConsoleFace screen;
     private int displayStyle;
+    private boolean immersive=true;
     private File library, saves, states;
     private ConsoleSystem selected=DMG;
     private boolean playing,home=true,favoritesOnly;
@@ -78,6 +79,7 @@ public final class MainActivity extends Activity {
         saves=new File(getFilesDir(),"saves"); saves.mkdirs();
         states=new File(getFilesDir(),"states"); states.mkdirs();
         displayStyle=getPreferences(0).getInt("display_style_gb",0);
+        immersive=getPreferences(0).getBoolean("player_immersive",true);
         showHome();
     }
 
@@ -101,6 +103,7 @@ public final class MainActivity extends Activity {
     private void leavePlayer(){
         playing=false;paused=true;touchKeys=gamepadKeys=0;stopLoop();saveGame();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        applyPlayerInsets();
     }
     private void showHome(){
         leavePlayer();home=true;selected=DMG;query="";favoritesOnly=false;
@@ -216,12 +219,14 @@ public final class MainActivity extends Activity {
     private void showPlayer(File f){
         playing=true;home=false;selected=DMG;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        LinearLayout root=page();root.setPadding(dp(12),dp(5),dp(12),dp(6));
+        LinearLayout root=page();root.setPadding(dp(4),dp(2),dp(4),dp(3));
+        applyPlayerInsets();
         LinearLayout nav=row();nav.setGravity(Gravity.CENTER_VERTICAL);
-        nav.addView(button("‹ Library",v->showSystem(DMG)));
+        Button back=button("‹",v->showSystem(DMG));back.setContentDescription("Back to library");nav.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
         LinearLayout labels=vertical();labels.setPadding(dp(10),0,0,0);
-        title=heading(displayName(f),17);title.setMaxLines(1);title.setEllipsize(android.text.TextUtils.TruncateAt.END);labels.addView(title);
-        status=secondary("Game Boy");labels.addView(status);nav.addView(labels,new LinearLayout.LayoutParams(0,-2,1));root.addView(nav);
+        title=heading(displayName(f),15);title.setMaxLines(1);title.setEllipsize(android.text.TextUtils.TruncateAt.END);labels.addView(title);
+        status=secondary("Game Boy");labels.addView(status);nav.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+        Button more=button("⋮",v->showPlayerMenu(v));more.setContentDescription("Player options");nav.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(nav);
         screen=new ConsoleFace(this,ConsoleSkin.of(DMG),bitmap,mask->touchKeys=mask);
         screen.setStyle(displayStyle);screen.setRunning(!paused);
         root.addView(screen,new LinearLayout.LayoutParams(-1,0,1));
@@ -230,13 +235,31 @@ public final class MainActivity extends Activity {
         actions.addView(pauseButton,weight());
         actions.addView(button("Saves",v->showSaves()),weight());
         speedButton=button(speed+"×",v->{speed=speed==1?2:speed==2?3:1;speedButton.setText(speed+"×");syncLoop();});actions.addView(speedButton,weight());
-        actions.addView(button("Display",v->showDisplayOptions()),weight());
         root.addView(actions);
-        LinearLayout options=row();
-        muteButton=button(muted?"Unmute":"Mute",v->{muted=!muted;muteButton.setText(muted?"Unmute":"Mute");syncLoop();});options.addView(muteButton,weight());
-        options.addView(button("Controls",v->new AlertDialog.Builder(this).setTitle("Controls").setMessage("Drag your finger on the D-pad to move or change direction. Use another finger for A or B. START and SELECT are below. Physical controllers and keyboards are also supported.").setPositiveButton("OK",null).show()),weight());
-        root.addView(options);
         setContentView(root);syncLoop();
+    }
+    // Legacy immersive flags intentionally used for API 23+ compatibility.
+    private void applyPlayerInsets(){
+        int flags=playing&&immersive?View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY:0;
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+    }
+    private void showPlayerMenu(View anchor){
+        PopupMenu menu=new PopupMenu(this,anchor);
+        menu.getMenu().add(0,1,0,"Display palette");
+        menu.getMenu().add(0,2,1,muted?"Unmute":"Mute");
+        menu.getMenu().add(0,3,2,immersive?"Show system bars":"Fullscreen");
+        menu.getMenu().add(0,4,3,"Controls help");
+        menu.setOnMenuItemClickListener(item->{
+            switch(item.getItemId()){
+                case 1:showDisplayOptions();break;
+                case 2:muted=!muted;syncLoop();break;
+                case 3:immersive=!immersive;getPreferences(0).edit().putBoolean("player_immersive",immersive).apply();applyPlayerInsets();break;
+                case 4:
+                    paused=true;pauseButton.setText("Resume");syncLoop();
+                    new AlertDialog.Builder(this).setTitle("Controls").setMessage("Drag on the D-pad and use another finger for A or B. START and SELECT are below. Swipe from the edge to reveal Android system bars. External controllers are supported.").setPositiveButton("OK",null).show();break;
+            }
+            return true;
+        });menu.show();
     }
     private void showDisplayOptions(){
         boolean wasRunning=!paused;
@@ -521,7 +544,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();foreground=true;syncLoop();}
     @Override protected void onPause(){foreground=false;touchKeys=gamepadKeys=0;stopLoop();saveGame();super.onPause();}
     @Override protected void onDestroy(){stopLoop();core.close();super.onDestroy();}
-    @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(!has){touchKeys=gamepadKeys=0;if(screen!=null)screen.reset();}}
+    @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(!has){touchKeys=gamepadKeys=0;if(screen!=null)screen.reset();}else if(playing)applyPlayerInsets();}
     private int map(int k){switch(k){
         case KeyEvent.KEYCODE_BUTTON_A:case KeyEvent.KEYCODE_Z:return 1;
         case KeyEvent.KEYCODE_BUTTON_B:case KeyEvent.KEYCODE_X:return 2;

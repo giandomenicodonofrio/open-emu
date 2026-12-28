@@ -39,6 +39,27 @@ final class ConsoleSkin {
                     c("B",2,174,355,55,55,true,RED),c("A",1,239,317,55,55,true,RED),c("SELECT",4,88,441,60,17,true,GRAY),c("START",8,163,441,60,17,true,GRAY));
         }
     }
+    // Mobile layout: retain native LCD ratio but adapt shell height to available space.
+    // Width is in normalized units, not device pixels; touch and drawing share geometry.
+    static ConsoleSkin mobileGameBoy(float availableWidth,float availableHeight){
+        if(availableWidth<=0||availableHeight<=0)return of(ConsoleSystem.GAME_BOY);
+        float h=Math.max(440,Math.min(700,320*availableHeight/availableWidth));
+        float sw=Math.min(292,(h-180)/.9f),sh=sw*.9f;
+        float screenBottom=14+sh;
+        float controlTop=screenBottom+20,controlBottom=h-52;
+        float band=controlBottom-controlTop;
+        float dsize=Math.min(132,Math.max(92,band));
+        float dy=controlTop+(band-dsize)/2;
+        float button=Math.min(70,Math.max(58,band*.62f));
+        float center=controlTop+band/2;
+        float stagger=Math.min(18,Math.max(0,(band-button)/2));
+        return new ConsoleSkin("DOT MATRIX",320,h,0xffd4d0c7,0xff9e9b96,0xff4d4a61,0xff494a59,0xffa7be78,
+            r((320-sw)/2,14,sw,sh),null,r(14,dy,dsize,dsize),
+            c("B",2,163,center-button/2+stagger,button,button,true,RED),
+            c("A",1,239,center-button/2-stagger,button,button,true,RED),
+            c("SELECT",4,74,h-43,76,24,true,GRAY),
+            c("START",8,166,h-43,76,24,true,GRAY));
+    }
     int input(float x,float y){
         float dx=(x-dpad[0])/dpad[2]-.5f,dy=(y-dpad[1])/dpad[3]-.5f;
         if(Math.abs(dx)<=.5f&&Math.abs(dy)<=.5f){
@@ -48,7 +69,8 @@ final class ConsoleSkin {
             return mask;
         }
         for(Control c:controls){
-            if(x>=c.x-3&&x<=c.x+c.w+3&&y>=c.y-3&&y<=c.y+c.h+3)return c.bit;
+            float padX=Math.max(3,(42-c.w)/2),padY=Math.max(3,(42-c.h)/2);
+            if(x>=c.x-padX&&x<=c.x+c.w+padX&&y>=c.y-padY&&y<=c.y+c.h+padY)return c.bit;
         }
         return 0;
     }

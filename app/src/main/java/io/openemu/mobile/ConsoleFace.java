@@ -8,7 +8,10 @@ import android.view.View;
 /** A scalable console surface. Preview faces never deliver input to a core. */
 final class ConsoleFace extends View {
     interface Input { void changed(int mask); }
-    private final ConsoleSkin skin;
+    private ConsoleSkin skin;
+    private final boolean mobileLayout;
+    private final ColorMatrixColorFilter grayFilter=new ColorMatrixColorFilter(new float[]{.299f,.587f,.114f,0,0,.299f,.587f,.114f,0,0,.299f,.587f,.114f,0,0,0,0,0,1,0});
+    private final ColorMatrixColorFilter amberFilter=new ColorMatrixColorFilter(new float[]{.45f,.65f,.15f,0,8,.25f,.55f,.08f,0,0,.04f,.12f,.14f,0,0,0,0,0,1,0});
     private final Bitmap frame;
     private final Input input;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -18,10 +21,14 @@ final class ConsoleFace extends View {
     private boolean running;
     ConsoleFace(Context context,ConsoleSkin skin,Bitmap frame,Input input){
         super(context);this.skin=skin;this.frame=frame;this.input=input;
-        setLayerType(View.LAYER_TYPE_SOFTWARE,null);
+        mobileLayout=input!=null&&"DOT MATRIX".equals(skin.name);
         pixel.setFilterBitmap(false);pixel.setAntiAlias(false);
         setContentDescription(skin.name+(input==null?" console preview":" console controls; use external controller for accessible input"));
         setClickable(input!=null);
+    }
+    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
+        super.onSizeChanged(w,h,oldw,oldh);
+        if(mobileLayout&&w>0&&h>0){skin=ConsoleSkin.mobileGameBoy(w,h);reset();}
     }
     void setRunning(boolean running){this.running=running;invalidate();}
     void setStyle(int style){this.style=style;invalidate();}
@@ -34,13 +41,14 @@ final class ConsoleFace extends View {
         p.setColor(color);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(bold?Typeface.create("sans-serif-medium",Typeface.NORMAL):Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(size);c.drawText(s,x,y,p);
     }
     private void display(Canvas c,float[] r,boolean live){
-        rr(c,r[0]-12,r[1]-13,r[2]+24,r[3]+30,12,skin.bezel);
+        if(mobileLayout)rr(c,r[0]-6,r[1]-6,r[2]+12,r[3]+12,8,skin.bezel);
+        else rr(c,r[0]-12,r[1]-13,r[2]+24,r[3]+30,12,skin.bezel);
         rr(c,r[0],r[1],r[2],r[3],2,skin.display);
         if(live&&frame!=null){
             float ratio=Math.min(r[2]/frame.getWidth(),r[3]/frame.getHeight());
             float w=frame.getWidth()*ratio,h=frame.getHeight()*ratio,x=r[0]+(r[2]-w)/2,y=r[1]+(r[3]-h)/2;
-            if(style==1){pixel.setColorFilter(new ColorMatrixColorFilter(new float[]{.299f,.587f,.114f,0,0,.299f,.587f,.114f,0,0,.299f,.587f,.114f,0,0,0,0,0,1,0}));}
-            else if(style==2){pixel.setColorFilter(new ColorMatrixColorFilter(new float[]{.45f,.65f,.15f,0,8,.25f,.55f,.08f,0,0,.04f,.12f,.14f,0,0,0,0,0,1,0}));}
+            if(style==1)pixel.setColorFilter(grayFilter);
+            else if(style==2)pixel.setColorFilter(amberFilter);
             else pixel.setColorFilter(null);
             c.drawBitmap(frame,null,new RectF(x,y,x+w,y+h),pixel);
         }else{
@@ -53,11 +61,15 @@ final class ConsoleFace extends View {
         scale=Math.min(getWidth()/skin.w,getHeight()/skin.h);
         if(scale<=0)return;ox=(getWidth()-skin.w*scale)/2;oy=(getHeight()-skin.h*scale)/2;
         c.save();c.translate(ox,oy);c.scale(scale,scale);
-        rr(c,0,0,skin.w,skin.h,28,skin.edge);
-        rr(c,3,2,skin.w-6,skin.h-9,25,skin.shell);
+        rr(c,0,0,skin.w,skin.h,mobileLayout?16:28,skin.edge);
+        rr(c,2,1,skin.w-4,skin.h-4,mobileLayout?14:25,skin.shell);
         display(c,skin.screen,input!=null);
         if(skin.second!=null)display(c,skin.second,false);
-        if(skin.h>450&&skin.second==null){
+        if(mobileLayout){
+            float y=skin.screen[1]+skin.screen[3]+12;
+            circle(c,18,y,3,running?0xffeb6352:0xff77737b);
+            label(c,"OPEN EMU  /  DOT MATRIX",160,y+3,8,skin.ink,true);
+        }else if(skin.h>450&&skin.second==null){
             circle(c,28,76,4,running?0xffeb6352:0xff77737b);
             label(c,"POWER",28,91,7,skin.ink,false);
             label(c,"OPEN EMU  /  "+skin.name,skin.w/2,skin.screen[1]+skin.screen[3]+35,11,skin.ink,true);
@@ -75,9 +87,10 @@ final class ConsoleFace extends View {
             rr(c,k.x,k.y+3,k.w,k.h,k.round?Math.min(k.w,k.h)/2:5,skin.edge);
             rr(c,k.x,k.y+offset,k.w,k.h,k.round?Math.min(k.w,k.h)/2:5,down?pressed:k.color);
             boolean small=k.h<28;
-            label(c,k.label,k.x+k.w/2,small?k.y+k.h+11:k.y+k.h/2+5,small?8:15,small?skin.ink:0xfff8f6f2,true);
+            if(mobileLayout&&small)label(c,k.label,k.x+k.w/2,k.y+k.h/2+3,9,0xfff8f6f2,true);
+            else label(c,k.label,k.x+k.w/2,small?k.y+k.h+11:k.y+k.h/2+5,small?8:18,small?skin.ink:0xfff8f6f2,true);
         }
-        if(skin.h>450&&skin.second==null){
+        if(!mobileLayout&&skin.h>450&&skin.second==null){
             for(int i=0;i<5;i++)rr(c,skin.w-60+i*8,skin.h-44,3,24,2,skin.edge);
         }
         c.restore();
