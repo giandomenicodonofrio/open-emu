@@ -1,0 +1,33 @@
+name: Android APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Native smoke test
+        run: |
+          cc -std=c99 -O2 -DMINIGB_APU_AUDIO_FORMAT_S16SYS -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" tests/native_smoke.c app/src/main/cpp/vendor/minigb_apu.c -o /tmp/openemu-smoke
+          /tmp/openemu-smoke
+      - name: Build debug APK
+        run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-emu-android
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

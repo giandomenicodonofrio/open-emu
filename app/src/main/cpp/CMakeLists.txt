@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(openemu C)
+add_library(openemu SHARED bridge.c vendor/minigb_apu.c)
+target_compile_features(openemu PRIVATE c_std_99)
+target_compile_definitions(openemu PRIVATE MINIGB_APU_AUDIO_FORMAT_S16SYS)
+target_compile_options(openemu PRIVATE -O2)
