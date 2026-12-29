@@ -228,7 +228,7 @@ public final class MainActivity extends Activity {
         LinearLayout portable=card();
         TextView pspMark=heading("PSP",22);pspMark.setTextColor(ACCENT);add(portable,pspMark,6);
         add(portable,heading("PlayStation Portable",17),4);
-        add(portable,secondary(pspCount+" linked games · External PPSSPP"),4);
+        add(portable,secondary(pspCount+" linked games · "+(BuildConfig.EMBEDDED_PSP?"Internal PSP (experimental)":"Internal core not included")),4);
         portable.setOnClickListener(v->{libraryFilter=null;pspOnly=true;favoritesOnly=false;query="";libraryScrollY=0;sortMode=getPreferences(0).getInt("library_sort",1);showLibrary();});
         add(root,portable,8);
         add(root,section("Settings"),0);
@@ -486,7 +486,7 @@ public final class MainActivity extends Activity {
         r.addView(icon,new LinearLayout.LayoutParams(dp(60),dp(76)));
         LinearLayout words=vertical();words.setPadding(dp(12),0,dp(4),0);
         TextView label=heading(game.title(),16);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(label);
-        words.addView(secondary("PSP · External PPSSPP"));r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        words.addView(secondary(BuildConfig.EMBEDDED_PSP?"PSP · Internal core (experimental)":"PSP · Native build required"));r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
         Button star=button(game.favorite?"★":"☆",v->{psp.favorite(game);renderGames();});star.setTextColor(ACCENT);star.setContentDescription(game.favorite?"Remove favorite":"Add favorite");
         r.addView(star,new LinearLayout.LayoutParams(dp(44),dp(48)));
         Button info=button("⋯",v->pspOptions(game));info.setContentDescription("Options for "+game.title());r.addView(info,new LinearLayout.LayoutParams(dp(44),dp(48)));
@@ -494,41 +494,27 @@ public final class MainActivity extends Activity {
         return tile;
     }
     private void pspOptions(PspLinks.Game game){
-        new AlertDialog.Builder(this).setTitle(game.title()).setItems(new String[]{"Play in PPSSPP","Choose PPSSPP edition","Remove library link"},(d,i)->{
+        new AlertDialog.Builder(this).setTitle(game.title()).setItems(new String[]{"Play in Open Emu","Remove library link"},(d,i)->{
             if(i==0)launchPsp(game);
-            else if(i==1)choosePspEdition(game);
-            else new AlertDialog.Builder(this).setTitle("Remove PSP link?").setMessage("Only the Open Emu library entry will be removed. Your original game file and PPSSPP saves stay unchanged.")
+            else new AlertDialog.Builder(this).setTitle("Remove PSP link?").setMessage("Only the Open Emu library entry will be removed. Your original game file and PSP saves stay unchanged.")
                 .setPositiveButton("Remove",(x,y)->{psp.remove(game);renderGames();}).setNegativeButton("Cancel",null).show();
         }).setNegativeButton("Cancel",null).show();
     }
-    private void pspMissing(){
-        new AlertDialog.Builder(this).setTitle("PPSSPP required").setMessage("PSP games run in the separate PPSSPP app. Install PPSSPP, PPSSPP Gold or PPSSPP Legacy, then return to Open Emu.")
-            .setPositiveButton("Official downloads",(d,w)->{
-                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.ppsspp.org/download/")));}catch(ActivityNotFoundException e){toast("Visit www.ppsspp.org/download/");}
-            }).setNegativeButton("Cancel",null).show();
-    }
-    private void choosePspEdition(PspLinks.Game game){
-        ArrayList<Integer> available=psp.installed();if(available.isEmpty()){pspMissing();return;}
-        String[] names=new String[available.size()];
-        for(int i=0;i<names.length;i++)names[i]=PspLinks.LABELS[available.get(i)];
-        new AlertDialog.Builder(this).setTitle("Choose PSP emulator").setItems(names,(d,i)->{int edition=available.get(i);psp.setPreferred(edition);startPsp(game,edition);}).setNegativeButton("Cancel",null).show();
-    }
     private void launchPsp(PspLinks.Game game){
-        ArrayList<Integer> available=psp.installed();if(available.isEmpty()){pspMissing();return;}
-        if(available.contains(psp.preferred()))startPsp(game,psp.preferred());
-        else if(available.size()==1)startPsp(game,available.get(0));
-        else choosePspEdition(game);
-    }
-    private void startPsp(PspLinks.Game game,int edition){
+        if(!BuildConfig.EMBEDDED_PSP){
+            new AlertDialog.Builder(this).setTitle("Internal PSP build required")
+                .setMessage("This standard APK does not contain the experimental PSP core. The embedded ARM64 build runs PSP games inside Open Emu without another app.")
+                .setPositiveButton("OK",null).show();return;
+        }
         if(backupBusy||importing||coverBusy){toast("Another library operation is running");return;}
         if(!saveGame())return;
+        if(!psp.hasGrant(game.uri)){toast("File access expired. Import the original file again.");return;}
         try{
-            Intent intent=psp.launch(game,edition);
+            Intent intent=new Intent(this,PspPlayerActivity.class);
+            intent.setData(game.uri);intent.putExtra("name",game.name);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(intent);psp.launched(game);renderGames();
-        }catch(Exception e){
-            new AlertDialog.Builder(this).setTitle("Cannot open PSP game").setMessage((e.getMessage()==null?"The game file is unavailable.":e.getMessage())+"\n\nIf access has changed, select the original game file again with Import.")
-                .setPositiveButton("OK",null).show();
-        }
+        }catch(Exception e){toast("Cannot open PSP player: "+e.getMessage());}
     }
     private void renameGame(File f){
         EditText input=new EditText(this);input.setSingleLine(true);input.setText(displayName(f));
@@ -826,7 +812,7 @@ public final class MainActivity extends Activity {
                 }
                 boolean full=i==0;
                 new AlertDialog.Builder(this).setTitle(full?"Export full library":"Export saves & settings")
-                    .setMessage((full?"Includes your locally imported ROMs. Only transfer games you have the right to use. ":"ROMs are not included; reimport the same ROMs to use the restored progress. ")+"Includes saved cartridge RAM, saved state slots, covers, favorites, statistics, layouts and controller settings for internal emulators. PSP links and PPSSPP saves are not included. The archive is not encrypted. Unsaved live game position is not included.")
+                    .setMessage((full?"Includes your locally imported ROMs. Only transfer games you have the right to use. ":"ROMs are not included; reimport the same ROMs to use the restored progress. ")+"Includes saved cartridge RAM, saved state slots, covers, favorites, statistics, layouts and controller settings for internal emulators. PSP links and native PSP saves are not included. The archive is not encrypted. Unsaved live game position is not included.")
                     .setPositiveButton("Choose destination",(x,y)->{
                         Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.setType("application/zip");intent.addCategory(Intent.CATEGORY_OPENABLE);
                         String date=new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new Date());

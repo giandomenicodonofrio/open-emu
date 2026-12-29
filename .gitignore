@@ -22,3 +22,5 @@ app/src/main/cpp/vendor/skyemu/
 app/src/main/cpp/vendor/binjnes/
 
 app/src/main/cpp/vendor/lakesnes/
+
+.openemu-psp/

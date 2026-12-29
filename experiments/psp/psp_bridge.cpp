@@ -22,6 +22,7 @@ struct Core {
     decltype(&retro_init) init=nullptr;
     decltype(&retro_deinit) deinit=nullptr;
     decltype(&retro_get_system_info) info=nullptr;
+    decltype(&retro_get_system_av_info) av=nullptr;
     decltype(&retro_load_game) load=nullptr;
     decltype(&retro_unload_game) unload=nullptr;
     decltype(&retro_run) run=nullptr;
@@ -60,6 +61,7 @@ bool env(unsigned cmd,void *data){
         else if(!strcmp(v->key,"ppsspp_cpu_core"))v->value="Interpreter";
         else if(!strcmp(v->key,"ppsspp_internal_resolution"))v->value="480x272";
         else if(!strcmp(v->key,"ppsspp_software_rendering"))v->value="enabled";
+        else if(!strcmp(v->key,"ppsspp_cropto16x9"))v->value="disabled";
         return v->value!=nullptr;
     }
     case RETRO_ENVIRONMENT_GET_CAN_DUPE:if(data){*static_cast<bool*>(data)=true;return true;}return false;
@@ -111,7 +113,7 @@ int oe_psp_attach(const char *library,const char *system_dir,const char *save_di
     LOAD(version,retro_api_version);LOAD(environment,retro_set_environment);LOAD(video,retro_set_video_refresh);
     LOAD(sample,retro_set_audio_sample);LOAD(batch,retro_set_audio_sample_batch);LOAD(poll,retro_set_input_poll);
     LOAD(input,retro_set_input_state);LOAD(init,retro_init);LOAD(deinit,retro_deinit);
-    LOAD(info,retro_get_system_info);LOAD(load,retro_load_game);LOAD(unload,retro_unload_game);LOAD(run,retro_run);
+    LOAD(info,retro_get_system_info);LOAD(av,retro_get_system_av_info);LOAD(load,retro_load_game);LOAD(unload,retro_unload_game);LOAD(run,retro_run);
 #undef LOAD
     if(core.version()!=RETRO_API_VERSION){oe_psp_close();return -4;}
     retro_system_info info={};core.info(&info);
@@ -126,6 +128,7 @@ int oe_psp_open(const char *game_path){
     path=game_path;retro_game_info info={};info.path=path.c_str();
     std::fill(pixels,pixels+W*H,0xff000000u);frames=0;keys=0;ax=ay=0;
     attempted=true;loaded=core.load(&info);
+    if(loaded){retro_system_av_info av={};core.av(&av);if(av.geometry.base_width!=W||av.geometry.base_height!=H)return -6;}
     return loaded?0:-2;
 }
 int oe_psp_frame(uint16_t buttons,int16_t analog_x,int16_t analog_y){

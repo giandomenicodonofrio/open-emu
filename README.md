@@ -1,6 +1,6 @@
-# Open Emu • v0.11.1
+# Open Emu • v0.11.2
 
-Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games can be linked and launched via the separately installed PPSSPP application. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
+Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games are linked in the library; the experimental ARM64 embedded build runs them internally. No external PSP application is launched. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
 ## Install
 
@@ -143,3 +143,8 @@ See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstrea
 
 ## Internal PSP research (development only)
 See [native PSP experiment](experiments/psp/README.md). A separate ARM64 PPSSPP/libretro build and software framebuffer/audio/input bridge probe are under validation. The regular APK still uses external PPSSPP. No experimental core binary is distributed.
+
+## v0.11.2 Internal PSP developer build
+- Experimental, single-APK ARM64 player using the compiled PPSSPP v1.19.3 libretro core and packaged assets, with JNI, fullscreen video, PCM stereo, analog and digital touch inputs, physical controller defaults, editable controls/display, pause and separate native memory stick. No external app is launched. Software rendering and interpreter only; device playability is unverified.
+- Standard APK does not contain PPSSPP and therefore cannot run PSP games. Build the developer variant locally on Linux with the instructions in [native PSP experiment](experiments/psp/README.md). The public CI checks packaging but does not publish the GPL-containing APK. Licensing and corresponding source obligations must be resolved before public distribution.
+- Game images are temporarily staged (up to 4 GiB) for native full-path access. PSP native save data is not yet included in library backup; no save-state UI or hardware renderer yet. Existing six core layouts and formats are unchanged.

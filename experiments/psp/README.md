@@ -1,32 +1,55 @@
-# Experimental internal PSP bridge
+# Experimental internal PSP player
 
-This is a development-only first stage, **not an integrated Android PSP player**.
-The production APK still opens PSP titles through the external PPSSPP application.
+Open Emu has a development-only **single-APK ARM64** variant. The native
+PPSSPP libretro core is packaged together with the JNI bridge and required
+assets. It runs in a private app process, not another installed application.
+The normal APK does not contain the core and never launches external PPSSPP.
 
-The bridge uses the official libretro ABI from PPSSPP v1.19.3. It negotiates
-software rendering at 480x272, the interpreter, native full-path loading,
-digital buttons and signed analog input, stereo PCM callbacks, and separate
-system/save directories. The bridge deliberately does not advertise GPU/VFS
-interfaces it has not implemented. Run all calls on a single emulation thread.
+## Build locally (Linux, Android SDK, Java 17, Gradle 8.9)
 
-The separate PSP native workflow builds PPSSPP from upstream source and its
-pinned submodules for Android arm64-v8a, compiles the bridge probe with the NDK,
-and exercises the ABI on Linux against a small synthetic fixture. The fixture
-does not emulate any game and is not evidence of PSP compatibility. Cross
-compilation is not an Android runtime test. No binaries from this experiment
-are uploaded or included in the normal APK.
+Install Android platform 35, build-tools 35.0.0, NDK 28.2.13676358 and CMake
+3.22.1 with sdkmanager. Install ninja, pkg-config, bison, flex and libpng-dev.
+Install RGBDS v1.0.1 on PATH, then run from the repository root:
 
-Before enabling a native player:
-1. Validate build and real-core initialization/run on Android with a legally
-   distributable PSP homebrew test. The probe accepts an optional full-path ELF.
-   Provide the upstream assets in SYSTEM_DIR/PPSSPP and writable SAVE_DIR.
-2. Implement EGL/OpenGL ES hardware context and lifecycle on an emulation
-   thread, then direct texture presentation instead of CPU framebuffer copies.
-3. Add a PSP-specific player with analog overlay, hardware mapping, audio
-   buffering, pause/background handling, full-path SAF staging and save data.
-4. Resolve GPL-2.0-or-later distribution obligations for the combined app,
-   third-party notices, exact corresponding source and build scripts before
-   shipping. No license change or GPL binary distribution is performed here.
+```bash
+bash scripts/prepare-sameboy.sh
+bash scripts/prepare-mgba.sh
+bash scripts/prepare-skyemu.sh
+bash scripts/prepare-binjnes.sh
+bash scripts/prepare-lakesnes.sh
+bash scripts/prepare-embedded-psp.sh
+gradle --no-daemon -PembeddedPsp=true :app:assembleDebug
+```
+
+Install app/build/outputs/apk/debug/app-debug.apk on an ARM64 Android device
+using the same signing key as the existing app if updating. Back up your
+library before replacing an existing installation. No separate PSP app or
+proprietary firmware is required. The core is built from upstream v1.19.3
+and pinned submodules. The package includes upstream assets and notices.
+
+## Scope and limitations
+
+A private emulation worker invokes the libretro bridge at a 480×272 software
+framebuffer, interpreter CPU, 44.1 kHz stereo. ISO/CSO/PBP files are linked
+via Android SAF and staged to temporary storage (4 GiB cap). The native
+memory stick persists under files/psp-native/memstick. The player has editable
+touch layout, analog stick, digital buttons, default physical gamepad mapping,
+pause/mute and return to library. Native PSP saves and layout are excluded
+from library backups for now. No integrated save-state UI, hardware GPU,
+JIT, arbitrary controller remapping, or performance guarantees yet.
+
+The workflow checks the bridge with a synthetic fixture, builds the real
+ARM64 core, cross-compiles JNI, and verifies the APK contains the expected
+libraries/assets. Cross compilation and packaging are not runtime validation.
+Test a legal homebrew on a real device before claiming playable games.
+
+## Distribution
+
+PPSSPP is GPL-2.0-or-later; see its COPYING and LICENSE.TXT. The public
+repository does not currently have an explicit license for all Open Emu
+code. This workflow deliberately does not upload the experimental APK:
+before distribution, the rights holder must determine the compatible
+license and provide exact corresponding source and third-party notices.
+No change to the project license is made by this experiment.
 
 Upstream: https://github.com/hrydgard/ppsspp/tree/v1.19.3
-License: see upstream COPYING and LICENSE.TXT. No proprietary BIOS or games.

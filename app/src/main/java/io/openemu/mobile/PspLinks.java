@@ -1,15 +1,12 @@
 package io.openemu.mobile;
 import android.content.*;
-import android.content.pm.PackageManager;
 import android.net.Uri;
 import java.io.*;
 import java.security.*;
 import java.util.*;
 
-/** PSP uses the official external PPSSPP Android frontend API, not an embedded core. */
+/** Persistent document references for the internal PSP player. */
 final class PspLinks {
-    static final String[] PACKAGES={"org.ppsspp.ppsspp","org.ppsspp.ppssppgold","org.ppsspp.ppsspplegacy"};
-    static final String[] LABELS={"PPSSPP","PPSSPP Gold","PPSSPP Legacy"};
     private final Context context;
     private final SharedPreferences prefs;
     static final class Game {
@@ -50,26 +47,6 @@ final class PspLinks {
     void remove(Game game){
         prefs.edit().remove("uri_"+game.id).remove("name_"+game.id).remove("favorite_"+game.id).remove("recent_"+game.id).apply();
         try{context.getContentResolver().releasePersistableUriPermission(game.uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ignored){}
-    }
-    ArrayList<Integer> installed(){
-        ArrayList<Integer> list=new ArrayList<>();
-        for(int i=0;i<PACKAGES.length;i++)try{context.getPackageManager().getActivityInfo(component(i),0);list.add(i);}catch(PackageManager.NameNotFoundException ignored){}
-        return list;
-    }
-    private static ComponentName component(int i){return new ComponentName(PACKAGES[i],"org.ppsspp.ppsspp.PpssppActivity");}
-    int preferred(){return prefs.getInt("edition",0);}
-    void setPreferred(int i){prefs.edit().putInt("edition",i).apply();}
-    Intent launch(Game game,int edition)throws IOException{
-        if(!hasGrant(game.uri))throw new IOException("File access expired. Import this file again.");
-        // Confirm that the provider still exposes the document.
-        try(android.os.ParcelFileDescriptor fd=context.getContentResolver().openFileDescriptor(game.uri,"r")){if(fd==null)throw new IOException("File unavailable");}
-        Intent intent=new Intent(Intent.ACTION_VIEW);
-        intent.setComponent(component(edition));intent.addCategory(Intent.CATEGORY_DEFAULT);
-        intent.setDataAndType(game.uri,"application/octet-stream");
-        intent.setClipData(ClipData.newRawUri("PSP game",game.uri));
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        intent.putExtra("org.ppsspp.ppsspp.Args","--pause-menu-exit");
-        return intent;
     }
     void launched(Game game){prefs.edit().putLong("recent_"+game.id,System.currentTimeMillis()).apply();}
 }
