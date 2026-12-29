@@ -1,6 +1,12 @@
-name: PSP native experiment
+name: Android APK with integrated PSP (ARM64)
 on:
   workflow_dispatch:
+    inputs:
+      publish_gpl_apk:
+        description: 'I authorize GPL-2.0-or-later distribution of the combined app and corresponding source, and hold the necessary rights.'
+        type: boolean
+        required: true
+        default: false
   push:
     branches: [main]
     paths:
@@ -99,8 +105,35 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Prepare distribution license notice
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_gpl_apk }}
+        run: |
+          set -eu
+          cp "$RUNNER_TEMP/ppsspp/COPYING" .openemu-psp/assets/OPENEMU-GPL-COPYING.txt
+          cat > .openemu-psp/assets/OPENEMU-DISTRIBUTION.txt <<EOF
+          Open Emu combined PSP build
+          Original Open Emu code in this distribution is licensed under GPL-2.0-or-later by the rights holder's explicit workflow authorization.
+          Third-party components retain their applicable copyright and license notices.
+          Corresponding source and build scripts are supplied in the source artifact from the same workflow run.
+          Open Emu revision: $GITHUB_SHA
+          PPSSPP revision: $(git -C "$RUNNER_TEMP/ppsspp" rev-parse HEAD)
+          Source: https://github.com/${GITHUB_REPOSITORY}/tree/$GITHUB_SHA
+          EOF
       - name: Compile single-APK embedded PSP developer build
-        run: gradle --no-daemon -PembeddedPsp=true :app:assembleDebug
+        env:
+          KEYSTORE_B64: ${{ secrets.OPENEMU_KEYSTORE_B64 }}
+          OPENEMU_STORE_PASSWORD: ${{ secrets.OPENEMU_STORE_PASSWORD }}
+          OPENEMU_KEY_ALIAS: ${{ secrets.OPENEMU_KEY_ALIAS }}
+          OPENEMU_KEY_PASSWORD: ${{ secrets.OPENEMU_KEY_PASSWORD }}
+        run: |
+          set -eu
+          if [ -n "$KEYSTORE_B64" ]; then
+            umask 077
+            export OPENEMU_KEYSTORE_PATH="$RUNNER_TEMP/openemu-signing.jks"
+            trap 'rm -f "$OPENEMU_KEYSTORE_PATH"' EXIT
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$OPENEMU_KEYSTORE_PATH"
+          fi
+          gradle --no-daemon -PembeddedPsp=true :app:assembleDebug :app:lintDebug
       - name: Verify PSP libraries and assets in the APK
         run: |
           python3 - <<'PY'
@@ -110,5 +143,36 @@ jobs:
               for name in ("lib/arm64-v8a/libppsspp_libretro.so","lib/arm64-v8a/libopenemu_psp_bridge.so","assets/psp-system/PPSSPP/UPSTREAM_COMMIT.txt"):
                   assert name in names, name
               assert not any(n.startswith(("lib/armeabi-v7a/","lib/x86_64/")) for n in names)
-              print("Embedded PSP libraries and assets present. Developer build only; no public artifact uploaded.")
+              print("Embedded PSP libraries and assets verified.")
           PY
+      - name: Prepare verified APK and corresponding source
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_gpl_apk }}
+        run: |
+          set -eu
+          dist="$RUNNER_TEMP/openemu-dist"
+          src="$RUNNER_TEMP/openemu-corresponding-source"
+          mkdir -p "$dist" "$src/OpenEmu" "$src/PPSSPP"
+          cp app/build/outputs/apk/debug/app-debug.apk "$dist/OpenEmu-0.11.3-PSP-arm64.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$dist/OpenEmu-0.11.3-PSP-arm64.apk"
+          # Exact project checkout, then the actual vendor sources used by the build.
+          git archive HEAD | tar -xf - -C "$src/OpenEmu"
+          mkdir -p "$src/OpenEmu/app/src/main/cpp/vendor"
+          tar --exclude=.git -C app/src/main/cpp/vendor -cf - . | tar -xf - -C "$src/OpenEmu/app/src/main/cpp/vendor"
+          tar --exclude=.git -C "$RUNNER_TEMP/ppsspp" -cf - . | tar -xf - -C "$src/PPSSPP"
+          git -C "$RUNNER_TEMP/ppsspp" rev-parse HEAD > "$src/PPSSPP-REVISION.txt"
+          git -C "$RUNNER_TEMP/ppsspp" submodule status --recursive > "$src/PPSSPP-SUBMODULES.txt"
+          cp .openemu-psp/assets/OPENEMU-DISTRIBUTION.txt "$src/OpenEmu/DISTRIBUTION.txt"
+          cp .openemu-psp/assets/OPENEMU-GPL-COPYING.txt "$src/OpenEmu/COPYING"
+          tar -C "$src" -czf "$dist/OpenEmu-0.11.3-corresponding-source.tar.gz" .
+          cd "$dist"
+          sha256sum *.apk *.tar.gz > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_gpl_apk }}
+        with:
+          name: open-emu-android-psp-arm64
+          path: |
+            ${{ runner.temp }}/openemu-dist/OpenEmu-0.11.3-PSP-arm64.apk
+            ${{ runner.temp }}/openemu-dist/OpenEmu-0.11.3-corresponding-source.tar.gz
+            ${{ runner.temp }}/openemu-dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30

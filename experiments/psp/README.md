@@ -53,3 +53,7 @@ license and provide exact corresponding source and third-party notices.
 No change to the project license is made by this experiment.
 
 Upstream: https://github.com/hrydgard/ppsspp/tree/v1.19.3
+
+## Download the integrated Android APK from GitHub Actions
+
+The standard Android workflow publishes `open-emu-android-no-psp` and cannot play PSP games. For a downloadable integrated ARM64 APK, use Actions > Android APK with integrated PSP (ARM64) > Run workflow. Only the rights holder, after verifying the applicable third-party licenses, may enable `publish_gpl_apk`: this explicitly authorizes GPL-2.0-or-later distribution of the combined build. The workflow packages the license notice, corresponding source and APK together. Automatic push runs validate the combined package without distributing it. The APK uses the same optional signing secrets as the standard build. Without persistent signing, updating an existing APK may fail; back up before uninstalling. Install the `.apk` only; no external emulator app is needed. Native PSP runtime performance remains unverified.

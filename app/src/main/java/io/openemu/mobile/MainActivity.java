@@ -503,7 +503,7 @@ public final class MainActivity extends Activity {
     private void launchPsp(PspLinks.Game game){
         if(!BuildConfig.EMBEDDED_PSP){
             new AlertDialog.Builder(this).setTitle("Internal PSP build required")
-                .setMessage("This standard APK does not contain the experimental PSP core. The embedded ARM64 build runs PSP games inside Open Emu without another app.")
+                .setMessage("This APK is the no-PSP variant. Install the Open Emu ARM64 APK with integrated PSP from the dedicated GitHub Actions workflow. No separate emulator app is needed.")
                 .setPositiveButton("OK",null).show();return;
         }
         if(backupBusy||importing||coverBusy){toast("Another library operation is running");return;}
