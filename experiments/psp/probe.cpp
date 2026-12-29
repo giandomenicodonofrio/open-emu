@@ -1,0 +1,19 @@
+#include "psp_bridge.h"
+#include <cstdio>
+#include <cstring>
+#include <cstdlib>
+int main(int argc,char **argv){
+    if(argc!=4&&argc!=5){fprintf(stderr,"usage: %s CORE SYSTEM_DIR SAVE_DIR [HOME_BREW_ELF]\n",argv[0]);return 2;}
+    int rc=oe_psp_attach(argv[1],argv[2],argv[3]);
+    if(rc){fprintf(stderr,"Attach failed: %d\n",rc);return 1;}
+    if(argc==5){
+        rc=oe_psp_open(argv[4]);
+        size_t audio=0;
+        for(int i=0;!rc&&i<120;i++){rc=oe_psp_frame(i%2?1:0,1000,-1000);audio+=oe_psp_audio_samples();}
+        printf("Video frames: %llu; stereo samples: %zu\n",(unsigned long long)oe_psp_video_frames(),audio);
+        if(!oe_psp_video_frames())rc=1;
+    }
+    oe_psp_close();
+    if(rc)return 1;
+    puts("PPSSPP bridge probe passed");return 0;
+}

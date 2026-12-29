@@ -1,0 +1,146 @@
+#include "psp_bridge.h"
+#include "libretro/libretro.h"
+#include <dlfcn.h>
+#include <cstdio>
+#include <cstdarg>
+#include <cstring>
+#include <string>
+#include <algorithm>
+#include <thread>
+
+namespace {
+constexpr unsigned W=480,H=272;
+constexpr size_t AUDIO=16384;
+struct Core {
+    decltype(&retro_api_version) version=nullptr;
+    decltype(&retro_set_environment) environment=nullptr;
+    decltype(&retro_set_video_refresh) video=nullptr;
+    decltype(&retro_set_audio_sample) sample=nullptr;
+    decltype(&retro_set_audio_sample_batch) batch=nullptr;
+    decltype(&retro_set_input_poll) poll=nullptr;
+    decltype(&retro_set_input_state) input=nullptr;
+    decltype(&retro_init) init=nullptr;
+    decltype(&retro_deinit) deinit=nullptr;
+    decltype(&retro_get_system_info) info=nullptr;
+    decltype(&retro_load_game) load=nullptr;
+    decltype(&retro_unload_game) unload=nullptr;
+    decltype(&retro_run) run=nullptr;
+} core;
+void *handle=nullptr;
+bool initialized=false,attempted=false,loaded=false,shutdown_requested=false;
+std::thread::id owner;
+std::string sys,save,path;
+uint32_t pixels[W*H];
+int16_t audio[AUDIO];
+size_t samples=0;
+uint64_t frames=0;
+uint16_t keys=0;
+int16_t ax=0,ay=0;
+bool same_thread(){return handle&&owner==std::this_thread::get_id();}
+template<class T> bool symbol(T &out,const char *name){
+    out=reinterpret_cast<T>(dlsym(handle,name));return out!=nullptr;
+}
+void log_message(retro_log_level,const char *fmt,...){
+    va_list ap;va_start(ap,fmt);vfprintf(stderr,fmt,ap);va_end(ap);
+}
+bool env(unsigned cmd,void *data){
+    switch(cmd){
+    case RETRO_ENVIRONMENT_SHUTDOWN:shutdown_requested=true;return true;
+    case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:if(data){static_cast<retro_log_callback*>(data)->log=log_message;return true;}return false;
+    case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:if(data){*static_cast<const char**>(data)=sys.c_str();return true;}return false;
+    case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:if(data){*static_cast<const char**>(data)=save.c_str();return true;}return false;
+    case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:if(data){*static_cast<retro_hw_context_type*>(data)=RETRO_HW_CONTEXT_NONE;return true;}return false;
+    case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:return data&&*static_cast<retro_pixel_format*>(data)==RETRO_PIXEL_FORMAT_XRGB8888;
+    case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:if(data){*static_cast<bool*>(data)=false;return true;}return false;
+    case RETRO_ENVIRONMENT_GET_VARIABLE:{
+        if(!data)return false;
+        auto *v=static_cast<retro_variable*>(data);v->value=nullptr;
+        if(!v->key)return false;
+        if(!strcmp(v->key,"ppsspp_backend"))v->value="none";
+        else if(!strcmp(v->key,"ppsspp_cpu_core"))v->value="Interpreter";
+        else if(!strcmp(v->key,"ppsspp_internal_resolution"))v->value="480x272";
+        else if(!strcmp(v->key,"ppsspp_software_rendering"))v->value="enabled";
+        return v->value!=nullptr;
+    }
+    case RETRO_ENVIRONMENT_GET_CAN_DUPE:if(data){*static_cast<bool*>(data)=true;return true;}return false;
+    case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:return true;
+    case RETRO_ENVIRONMENT_GET_LANGUAGE:if(data){*static_cast<unsigned*>(data)=RETRO_LANGUAGE_ENGLISH;return true;}return false;
+    case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
+    case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:return true;
+    default:return false; // Never advertise GPU or VFS capabilities we do not implement.
+    }
+}
+void video(const void *data,unsigned w,unsigned h,size_t pitch){
+    if(!data)return;
+    if(data==RETRO_HW_FRAME_BUFFER_VALID||w!=W||h!=H||pitch<W*4)return;
+    for(unsigned y=0;y<H;y++){
+        auto *row=static_cast<const uint8_t*>(data)+y*pitch;
+        for(unsigned x=0;x<W;x++){uint32_t v;memcpy(&v,row+x*4,4);pixels[y*W+x]=v|0xff000000u;}
+    }
+    ++frames;
+}
+void sample(int16_t l,int16_t r){if(samples+2<=AUDIO){audio[samples++]=l;audio[samples++]=r;}}
+size_t batch(const int16_t *data,size_t count){
+    if(!data)return 0;
+    size_t take=std::min(count,(AUDIO-samples)/2);
+    memcpy(audio+samples,data,take*2*sizeof(int16_t));samples+=take*2;
+    return count; // bounded queue: drop excess rather than stall the core.
+}
+void poll(){}
+int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
+    if(port)return 0;
+    if(device==RETRO_DEVICE_ANALOG&&index==RETRO_DEVICE_INDEX_ANALOG_LEFT){
+        if(id==RETRO_DEVICE_ID_ANALOG_X)return ax;
+        if(id==RETRO_DEVICE_ID_ANALOG_Y)return ay;
+    }
+    if(device!=RETRO_DEVICE_JOYPAD||index)return 0;
+    const unsigned mapping[]={RETRO_DEVICE_ID_JOYPAD_A,RETRO_DEVICE_ID_JOYPAD_B,RETRO_DEVICE_ID_JOYPAD_SELECT,
+        RETRO_DEVICE_ID_JOYPAD_START,RETRO_DEVICE_ID_JOYPAD_RIGHT,RETRO_DEVICE_ID_JOYPAD_LEFT,
+        RETRO_DEVICE_ID_JOYPAD_UP,RETRO_DEVICE_ID_JOYPAD_DOWN,RETRO_DEVICE_ID_JOYPAD_L,RETRO_DEVICE_ID_JOYPAD_R,
+        RETRO_DEVICE_ID_JOYPAD_X,RETRO_DEVICE_ID_JOYPAD_Y};
+    uint16_t mask=0;for(unsigned i=0;i<12;i++)if(keys&(1u<<i))mask|=1u<<mapping[i];
+    if(id==RETRO_DEVICE_ID_JOYPAD_MASK)return static_cast<int16_t>(mask);
+    return id<16&&((mask>>id)&1);
+}
+}
+int oe_psp_attach(const char *library,const char *system_dir,const char *save_dir){
+    if(handle||!library||!system_dir||!save_dir)return -1;
+    owner=std::this_thread::get_id();handle=dlopen(library,RTLD_NOW|RTLD_LOCAL);
+    if(!handle){fprintf(stderr,"dlopen: %s\n",dlerror());return -2;}
+#define LOAD(member,name) if(!symbol(core.member,#name)){oe_psp_close();return -3;}
+    LOAD(version,retro_api_version);LOAD(environment,retro_set_environment);LOAD(video,retro_set_video_refresh);
+    LOAD(sample,retro_set_audio_sample);LOAD(batch,retro_set_audio_sample_batch);LOAD(poll,retro_set_input_poll);
+    LOAD(input,retro_set_input_state);LOAD(init,retro_init);LOAD(deinit,retro_deinit);
+    LOAD(info,retro_get_system_info);LOAD(load,retro_load_game);LOAD(unload,retro_unload_game);LOAD(run,retro_run);
+#undef LOAD
+    if(core.version()!=RETRO_API_VERSION){oe_psp_close();return -4;}
+    retro_system_info info={};core.info(&info);
+    if(!info.library_name||strcmp(info.library_name,"PPSSPP")||!info.need_fullpath){oe_psp_close();return -5;}
+    sys=system_dir;save=save_dir;shutdown_requested=false;
+    core.environment(env);core.video(video);core.sample(sample);core.batch(batch);core.poll(poll);core.input(input);
+    core.init();initialized=true;
+    return 0;
+}
+int oe_psp_open(const char *game_path){
+    if(!same_thread()||!initialized||attempted||!game_path||!*game_path)return -1;
+    path=game_path;retro_game_info info={};info.path=path.c_str();
+    std::fill(pixels,pixels+W*H,0xff000000u);frames=0;keys=0;ax=ay=0;
+    attempted=true;loaded=core.load(&info);
+    return loaded?0:-2;
+}
+int oe_psp_frame(uint16_t buttons,int16_t analog_x,int16_t analog_y){
+    if(!same_thread()||!loaded||shutdown_requested)return -1;
+    keys=buttons&4095;ax=std::max<int>(-32767,analog_x);ay=std::max<int>(-32767,analog_y);samples=0;
+    core.run();return shutdown_requested?-2:0;
+}
+const uint32_t *oe_psp_pixels(){return pixels;}
+const int16_t *oe_psp_audio(){return audio;}
+size_t oe_psp_audio_samples(){return samples;}
+uint64_t oe_psp_video_frames(){return frames;}
+void oe_psp_close(){
+    if(!same_thread())return;
+    if(loaded)core.unload();
+    if(initialized)core.deinit();
+    dlclose(handle);handle=nullptr;core=Core{};initialized=attempted=loaded=shutdown_requested=false;
+    samples=0;frames=0;keys=0;ax=ay=0;sys.clear();save.clear();path.clear();
+}

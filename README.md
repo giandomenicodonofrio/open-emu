@@ -140,3 +140,6 @@ See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstrea
 - Launches a separate installation of PPSSPP, Gold or Legacy using the official Android frontend protocol, a read-only content URI grant and --pause-menu-exit where supported. No emulator code or firmware is bundled, and no new storage or network permissions are requested. See https://www.ppsspp.org/docs/reference/front-end-integration/.
 - PSP graphics, audio, controls, state management and saves remain in PPSSPP; Open Emu tracks launch dates but not PSP play duration. Device-specific PSP URI links and PPSSPP data are excluded from Open Emu backup. Native PSP embedding, GPU renderer and GPL distribution review are future work.
 - Existing six internal cores, ROMs and saved data remain unchanged. Host test screens format signatures; actual PPSSPP handoff requires Android device testing.
+
+## Internal PSP research (development only)
+See [native PSP experiment](experiments/psp/README.md). A separate ARM64 PPSSPP/libretro build and software framebuffer/audio/input bridge probe are under validation. The regular APK still uses external PPSSPP. No experimental core binary is distributed.
