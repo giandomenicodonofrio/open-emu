@@ -109,7 +109,7 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_gpl_apk }}
         run: |
           set -eu
-          cp "$RUNNER_TEMP/ppsspp/COPYING" .openemu-psp/assets/OPENEMU-GPL-COPYING.txt
+          cp "$RUNNER_TEMP/ppsspp/LICENSE.TXT" .openemu-psp/assets/OPENEMU-GPL-COPYING.txt
           cat > .openemu-psp/assets/OPENEMU-DISTRIBUTION.txt <<EOF
           Open Emu combined PSP build
           Original Open Emu code in this distribution is licensed under GPL-2.0-or-later by the rights holder's explicit workflow authorization.
