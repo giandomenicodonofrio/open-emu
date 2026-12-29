@@ -109,3 +109,9 @@ See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstrea
 - Swap A/B and (DS/SNES) X/Y for physical controllers; touch labels retain their native meaning. Arbitrary button dragging and per-key remapping are deferred.
 - Settings pause the game while open, apply or reset explicitly, and preserve the previous running/paused state. Existing GB palette choice is migrated as the initial filter. No changes to native cores or save formats.
 - Host regression tests exercise all six consoles across portrait/landscape dimensions, scaling and handedness, controller mapping, DS stylus and color blending.
+
+## v0.10.1 Gameplay-first player
+- Full-viewport black game surface, no decorative console bodies, bezels, title bar or permanent action bar. One floating player menu provides pause, saves, speed, settings, orientation, touch-control visibility and return to library.
+- Visual layout editor: select any display or control, drag to position, +/- to resize, reset/cancel/done. Display aspect ratios preserved, positions normalized, separate saved layouts per console and portrait/landscape. Nintendo DS displays are independently editable; buttons over the lower screen take priority. Touch controls can be hidden for external controllers.
+- Modern compact home with quick import and two-column system catalog. Game cards launch directly; overflow opens details. Prior saves and ROMs remain unchanged. Old console-shell themes are no longer shown; filters, opacity, haptics and controller swaps remain.
+- New host tests cover geometry, layout persistence and input routing. Free-form controls may overlap; move or resize them in the editor. The floating menu stays fixed at the top right. No new native cores or save formats.

@@ -30,7 +30,7 @@ public final class MainActivity extends Activity {
     private static native boolean coreRestore(byte[] data,int[] frame);
     private static final int PICK=20, EXPORT=21, IMPORT_SAVE=22, PICK_COVER=23, LIMIT=32*1024*1024, STATE_LIMIT=2*1024*1024+32;
     private static final long PERIOD=16742706L;
-    private static final int BG=0xff101419, PANEL=0xff1d242d, FG=0xfff0f3f5, SUB=0xffa4afbd, ACCENT=0xffb5e7a0;
+    private static final int BG=0xff0d1118, PANEL=0xff1a2230, FG=0xfff3f6fc, SUB=0xffa9b5c8, ACCENT=0xffa9c7ff;
     private static final ConsoleSystem DMG=ConsoleSystem.GAME_BOY;
     private final EmulationCore dmgCore=new EmulationCore(){
         public int open(byte[] rom,byte[] save){return coreOpen(rom,save);}
@@ -60,9 +60,12 @@ public final class MainActivity extends Activity {
     private String gameId;
     private byte[] lastRam=new byte[0];
     private AudioTrack audio;
-    private TextView status,title;
-    private Button pauseButton,muteButton,speedButton;
-    private ConsoleFace screen;
+    private String playerTitle;
+    private GameSurface screen;
+    private FrameLayout playerRoot;
+    private Button playerMenu;
+    private LinearLayout editorBar;
+    private boolean resumeAfterEdit;
     private PlayerProfile profile=PlayerProfile.defaults();
     private boolean immersive=true;
     private File library, saves, states;
@@ -124,11 +127,13 @@ public final class MainActivity extends Activity {
     private void showHome(){
         leavePlayer();detailsGame=null;home=true;selected=DMG;query="";favoritesOnly=false;
         LinearLayout root=page();
-        add(root,secondary("RETRO GAMING  /  YOUR COLLECTION"),4);
-        add(root,heading("Open Emu",32),4);
+        LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView brand=heading("Open Emu",30);top.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        Button quick=button("+ Import",v->pick());quick.setTextColor(BG);quick.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
+        top.addView(quick,new LinearLayout.LayoutParams(dp(96),dp(48)));add(root,top,4);
         int count=0;long duration=0;
         for(ConsoleSystem system:ConsoleSystem.values())if(system.enabled)for(File f:games(system)){count++;duration+=played(f);}
-        add(root,secondary(count+" games  •  "+LibraryStats.duration(duration)+" played"),14);
+        add(root,secondary(count+" games  •  "+LibraryStats.duration(duration)+" played"),18);
         File recent=recentGame();
         if(recent!=null){
             add(root,section("Continue playing"),0);
@@ -151,22 +156,26 @@ public final class MainActivity extends Activity {
                 File game=recentGames.get(i);
                 LinearLayout tile=card();add(tile,heading(displayName(game),16),4);
                 add(tile,secondary(systemOf(game).label+"  •  "+LibraryStats.duration(played(game))),0);
-                tile.setOnClickListener(v->showDetails(game));add(root,tile,8);
+                tile.setOnClickListener(v->openGame(game));tile.setOnLongClickListener(v->{showDetails(game);return true;});add(root,tile,8);
             }
         }
-        add(root,section("Systems"),0);
-        for(ConsoleSystem system:ConsoleSystem.values()){
-            LinearLayout tile=card();
-            LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);
-            TextView mark=heading(system.shortLabel,18);mark.setGravity(Gravity.CENTER);mark.setTextColor(system.accent);
-            mark.setBackground(shape(BG,12));r.addView(mark,new LinearLayout.LayoutParams(dp(64),dp(60)));
-            LinearLayout words=vertical();words.setPadding(dp(12),0,0,0);
-            words.addView(heading(system.label,18));
-            words.addView(secondary(system.enabled?gameCount(system)+" games  •  "+((system==ConsoleSystem.NINTENDO_DS||system==ConsoleSystem.NES||system==ConsoleSystem.SNES)?"Experimental":"Ready"):"Core not available yet"));
-            r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-            TextView arrow=text(system.enabled?"›":"—",22);arrow.setTextColor(SUB);r.addView(arrow);
-            tile.addView(r);
-            tile.setOnClickListener(v->showSystem(system));add(root,tile,10);
+        add(root,section("Browse systems"),0);
+        ConsoleSystem[] systems=ConsoleSystem.values();
+        for(int i=0;i<systems.length;i+=2){
+            LinearLayout pair=row();
+            for(int k=i;k<Math.min(i+2,systems.length);k++){
+                ConsoleSystem system=systems[k];
+                LinearLayout tile=card();
+                TextView mark=heading(system.shortLabel,22);mark.setTextColor(system.accent);
+                add(tile,mark,10);
+                TextView name=heading(system.label,14);name.setMinLines(2);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(tile,name,6);
+                add(tile,secondary(gameCount(system)+" games"),0);
+                tile.setContentDescription(system.label+", "+gameCount(system)+" games");
+                tile.setOnClickListener(v->showSystem(system));
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);
+                if(k==i)lp.rightMargin=dp(8);pair.addView(tile,lp);
+            }
+            add(root,pair,8);
         }
         add(root,secondary("Game files stay on your device. No ROMs are included."),8);
         scrollPage(root);
@@ -317,10 +326,6 @@ public final class MainActivity extends Activity {
             LinearLayout empty=card();add(empty,heading("Not playable yet",20),8);
             add(empty,secondary("Support for "+system.label+" requires a dedicated emulator core. Import and play will be enabled once it is implemented."),0);
             add(root,empty,10);
-            ConsoleSkin skin=ConsoleSkin.of(system);ConsoleFace preview=new ConsoleFace(this,skin,null,null);
-            int previewHeight=Math.min(480,Math.round((getResources().getConfiguration().screenWidthDp-48)*skin.h/skin.w));
-            root.addView(preview,new LinearLayout.LayoutParams(-1,dp(Math.max(150,previewHeight))));
-            add(root,secondary("Visual preview • controls inactive"),8);
             scrollPage(root);return;
         }
         Button importButton=button("+  Import game",v->pick());
@@ -364,8 +369,9 @@ public final class MainActivity extends Activity {
             r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
             Button star=button(favorite(f)?"★":"☆",v->{getPreferences(0).edit().putBoolean("favorite_"+selected.id+"_"+id(f),!favorite(f)).apply();renderGames();});
             star.setContentDescription(favorite(f)?"Remove favorite":"Add favorite");star.setTextColor(ACCENT);r.addView(star,new LinearLayout.LayoutParams(dp(48),dp(48)));
-            tile.addView(r);tile.setOnClickListener(v->showDetails(f));
-            tile.setOnLongClickListener(v->{openGame(f);return true;});
+            Button info=button("⋯",v->showDetails(f));info.setContentDescription("Game details for "+displayName(f));r.addView(info,new LinearLayout.LayoutParams(dp(48),dp(48)));
+            tile.addView(r);tile.setOnClickListener(v->openGame(f));
+            tile.setOnLongClickListener(v->{showDetails(f);return true;});
             add(gameList,tile,10);
         }
         countLabel.setText(shown+" of "+fs.length+" games"+(favoritesOnly?"  •  Favorites":""));
@@ -379,21 +385,16 @@ public final class MainActivity extends Activity {
         }).setNegativeButton("Cancel",null).show();
     }
     private void showPlayer(File f){
-        playing=true;home=false;selected=activeSystem;detailsGame=null;
-        if(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE||activeSystem==ConsoleSystem.NINTENDO_DS||activeSystem==ConsoleSystem.NES||activeSystem==ConsoleSystem.SNES)applyGameOrientation();
+        playing=true;home=false;selected=activeSystem;detailsGame=null;playerTitle=displayName(f);
+        applyGameOrientation();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        LinearLayout root=page();root.setPadding(dp(4),dp(2),dp(4),dp(3));
         applyPlayerInsets();
-        LinearLayout nav=row();nav.setGravity(Gravity.CENTER_VERTICAL);
-        Button back=button("‹",v->showDetails(f));back.setContentDescription("Back to library");nav.addView(back,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        LinearLayout labels=vertical();labels.setPadding(dp(10),0,0,0);
-        title=heading(displayName(f),15);title.setMaxLines(1);title.setEllipsize(android.text.TextUtils.TruncateAt.END);labels.addView(title);
-        status=secondary(activeSystem.label);labels.addView(status);nav.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
-        Button more=button("⋮",v->showPlayerMenu(v));more.setContentDescription("Player options");nav.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(nav);
-        screen=new ConsoleFace(this,ConsoleSkin.of(activeSystem),bitmap,mask->{touchKeys=mask;updateInput();});
+        profile=loadProfile(activeSystem);
+        playerRoot=new FrameLayout(this);playerRoot.setBackgroundColor(0xff000000);
+        screen=new GameSurface(this,activeSystem,bitmap,profile,getPreferences(0),mask->{touchKeys=mask;updateInput();});
         if(activeSystem==ConsoleSystem.NINTENDO_DS){
             final EmulationCore dsCore=core;
-            screen.setStylus(new ConsoleFace.Stylus(){
+            screen.setStylus(new GameSurface.Stylus(){
                 public void changed(int x,int y,boolean down){
                     if(playing&&loaded&&foreground&&!paused&&hasWindowFocus()&&core==dsCore)dsCore.touch(x,y,down);
                     else dsCore.resetTouch();
@@ -401,15 +402,52 @@ public final class MainActivity extends Activity {
                 public void cancelled(){dsCore.resetTouch();}
             });
         }
-        profile=loadProfile(activeSystem);screen.setProfile(profile);screen.setRunning(!paused);
-        root.addView(screen,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout actions=row();
-        pauseButton=button(paused?"Resume":"Pause",v->{if(loaded){paused=!paused;pauseButton.setText(paused?"Resume":"Pause");if(paused)saveGame();syncLoop();}});
-        actions.addView(pauseButton,weight());
-        actions.addView(button("Saves",v->showSaves()),weight());
-        speedButton=button(speed+"×",v->{speed=speed==1?2:speed==2?3:1;speedButton.setText(speed+"×");syncLoop();});actions.addView(speedButton,weight());
-        root.addView(actions);
-        setContentView(root);syncLoop();
+        playerRoot.addView(screen,new FrameLayout.LayoutParams(-1,-1));
+        playerMenu=button("⋯",v->showPlayerMenu(v));
+        playerMenu.setContentDescription("Player menu: pause, saves and settings");
+        playerMenu.setTextSize(25);playerMenu.setBackgroundTintList(ColorStateList.valueOf(0xbb253044));
+        FrameLayout.LayoutParams menuParams=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.RIGHT);
+        menuParams.topMargin=dp(4);menuParams.rightMargin=dp(4);
+        playerRoot.addView(playerMenu,menuParams);editorBar=null;
+        setContentView(playerRoot);syncLoop();
+    }
+    private void togglePause(){
+        if(!loaded)return;
+        paused=!paused;if(paused)saveGame();syncLoop();
+    }
+    private void editLayout(){
+        if(!loaded||screen==null||screen.isEditing())return;
+        resumeAfterEdit=!paused;paused=true;saveGame();syncLoop();screen.beginEdit();
+        if(!screen.isEditing()){paused=!resumeAfterEdit;syncLoop();return;}
+        playerMenu.setVisibility(View.GONE);
+        editorBar=row();editorBar.setBackgroundColor(0xea161e2a);editorBar.setPadding(dp(3),dp(2),dp(3),dp(2));
+        String[] labels={"Select","−","+","Reset","Cancel","Done"};
+        for(int i=0;i<labels.length;i++){
+            final int action=i;
+            Button b=button(labels[i],v->{
+                switch(action){
+                    case 0:new AlertDialog.Builder(this).setTitle("Select layout element").setItems(screen.elementNames(),(d,n)->screen.selectElement(n)).show();break;
+                    case 1:screen.resizeSelected(1/1.10f);break;
+                    case 2:screen.resizeSelected(1.10f);break;
+                    case 3:screen.resetLayout();break;
+                    case 4:finishLayout(false);break;
+                    case 5:finishLayout(true);break;
+                }
+            });
+            b.setTextSize(12);b.setMinHeight(dp(48));
+            if(i==5){b.setTextColor(BG);b.setBackgroundTintList(ColorStateList.valueOf(ACCENT));}
+            editorBar.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));
+        }
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
+        playerRoot.addView(editorBar,lp);
+        toast("Select an element, drag to move, use + / − to resize. Done saves this orientation.");
+    }
+    private void finishLayout(boolean save){
+        if(screen==null||!screen.isEditing())return;
+        screen.finishEdit(save);
+        if(editorBar!=null){playerRoot.removeView(editorBar);editorBar=null;}
+        playerMenu.setVisibility(View.VISIBLE);
+        paused=!resumeAfterEdit;syncLoop();
     }
     // Legacy immersive flags intentionally used for API 23+ compatibility.
     private void applyPlayerInsets(){
@@ -423,13 +461,25 @@ public final class MainActivity extends Activity {
     }
     private void showPlayerMenu(View anchor){
         PopupMenu menu=new PopupMenu(this,anchor);
-        menu.getMenu().add(0,1,0,"Customize player");
-        menu.getMenu().add(0,2,1,muted?"Unmute":"Mute");
-        menu.getMenu().add(0,3,2,immersive?"Show system bars":"Fullscreen");
-        menu.getMenu().add(0,4,3,"Controls help");
-        if(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE||activeSystem==ConsoleSystem.NINTENDO_DS||activeSystem==ConsoleSystem.NES||activeSystem==ConsoleSystem.SNES)menu.getMenu().add(0,5,4,landscapePreferred()?"Switch to portrait":"Switch to landscape");
+        menu.getMenu().add(0,6,0,paused?"Resume":"Pause");
+        menu.getMenu().add(0,7,1,"Saves");
+        menu.getMenu().add(0,8,2,"Speed: "+speed+"× (tap to change)");
+        menu.getMenu().add(0,9,3,"Edit screen & controls");
+        menu.getMenu().add(0,10,4,screen.controlsHidden()?"Show touch controls":"Hide touch controls");
+        menu.getMenu().add(0,1,5,"Display & input settings");
+        menu.getMenu().add(0,2,6,muted?"Unmute":"Mute");
+        menu.getMenu().add(0,3,7,immersive?"Show system bars":"Fullscreen");
+        menu.getMenu().add(0,5,8,landscapePreferred()?"Switch to portrait":"Switch to landscape");
+        menu.getMenu().add(0,4,9,"Controls help");
+        menu.getMenu().add(0,11,10,"Return to library");
         menu.setOnMenuItemClickListener(item->{
             switch(item.getItemId()){
+                case 6:togglePause();break;
+                case 7:showSaves();break;
+                case 8:speed=speed==1?2:speed==2?3:1;syncLoop();toast("Speed: "+speed+"×");break;
+                case 9:editLayout();break;
+                case 10:clearInput();screen.toggleControls();break;
+                case 11:showDetails(new File(romDir(activeSystem),gameId+"."+activeSystem.extension));break;
                 case 1:showPlayerSettings();break;
                 case 2:muted=!muted;syncLoop();break;
                 case 3:immersive=!immersive;getPreferences(0).edit().putBoolean("player_immersive",immersive).apply();applyPlayerInsets();break;
@@ -437,8 +487,8 @@ public final class MainActivity extends Activity {
                     getPreferences(0).edit().putBoolean(orientationKey(),!landscapePreferred()).apply();
                     clearInput();if(screen!=null)screen.reset();applyGameOrientation();break;
                 case 4:
-                    paused=true;pauseButton.setText("Resume");syncLoop();
-                    new AlertDialog.Builder(this).setTitle("Controls").setMessage("Drag on the D-pad and use another finger for A or B. START and SELECT are below. Swipe from the edge to reveal Android system bars. External controllers are supported.").setPositiveButton("OK",null).show();break;
+                    paused=true;syncLoop();
+                    new AlertDialog.Builder(this).setTitle("Controls").setMessage("Use the translucent controls with multiple fingers. Open Edit screen & controls to move or resize every button and display. You can hide touch controls when using a physical controller. The DS lower screen accepts touch; buttons placed over it take priority.").setPositiveButton("OK",null).show();break;
             }
             return true;
         });menu.show();
@@ -447,7 +497,7 @@ public final class MainActivity extends Activity {
     private PlayerProfile loadProfile(ConsoleSystem system){
         SharedPreferences p=getPreferences(0);String k=profileKey(system);
         int old=system==DMG?p.getInt("display_style_gb",0):0;
-        return new PlayerProfile(p.getInt(k+"theme",0),p.getInt(k+"size",100),p.getInt(k+"opacity",100),p.getInt(k+"filter",old),
+        return new PlayerProfile(p.getInt(k+"theme",0),p.getInt(k+"size",100),p.getInt(k+"opacity",65),p.getInt(k+"filter",old),
             p.getBoolean(k+"left",false),p.getBoolean(k+"haptics",false),p.getBoolean(k+"ab",false),p.getBoolean(k+"xy",false));
     }
     private void applyProfile(PlayerProfile next){
@@ -480,29 +530,27 @@ public final class MainActivity extends Activity {
     }
     private void showPlayerSettings(){
         final boolean wasRunning=!paused;final ConsoleSystem system=activeSystem;
-        paused=true;pauseButton.setText("Resume");syncLoop();
+        paused=true;syncLoop();
         LinearLayout form=vertical();form.setPadding(dp(20),dp(8),dp(20),dp(12));form.setBackgroundColor(BG);
-        add(form,secondary("Settings apply only to "+system.label+". Button enlargement is limited by the available space."),12);
-        Spinner theme=profileChoice(form,"Console skin",new String[]{"Original console","Graphite","Ocean","Pearl"},profile.theme);
+        add(form,secondary("Settings apply only to "+system.label+". Use Edit screen & controls to arrange your layout."),12);
         Spinner filter=profileChoice(form,"Video filter",new String[]{"Original pixels","Grayscale","Amber","Smooth","Scanlines"},profile.filter);
-        SeekBar size=profileSlider(form,"Control size",80,125,profile.size);
         SeekBar opacity=profileSlider(form,"Control opacity",45,100,profile.opacity);
-        CheckBox left=profileCheck(form,"Left-handed layout",profile.leftHanded);
         CheckBox vibration=profileCheck(form,"Haptic feedback",profile.haptics);
         CheckBox ab=profileCheck(form,"Swap A/B on physical controller",profile.swapAB);
         CheckBox xy=profileCheck(form,"Swap X/Y on physical controller",profile.swapXY);
         xy.setVisibility(system==ConsoleSystem.NINTENDO_DS||system==ConsoleSystem.SNES?View.VISIBLE:View.GONE);
         ScrollView scroll=new ScrollView(this);scroll.addView(form);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Customize "+system.shortLabel).setView(scroll)
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Display & input · "+system.shortLabel).setView(scroll)
             .setPositiveButton("Apply",(d,w)->{
-                if(playing&&loaded&&activeSystem==system)applyProfile(new PlayerProfile(theme.getSelectedItemPosition(),80+size.getProgress(),45+opacity.getProgress(),filter.getSelectedItemPosition(),left.isChecked(),vibration.isChecked(),ab.isChecked(),xy.isChecked()));
+                if(playing&&loaded&&activeSystem==system)applyProfile(new PlayerProfile(0,profile.size,45+opacity.getProgress(),filter.getSelectedItemPosition(),profile.leftHanded,vibration.isChecked(),ab.isChecked(),xy.isChecked()));
             })
-            .setNeutralButton("Reset defaults",(d,w)->{if(playing&&loaded&&activeSystem==system)applyProfile(PlayerProfile.defaults());})
+            .setNeutralButton("Reset defaults",(d,w)->{if(playing&&loaded&&activeSystem==system)applyProfile(new PlayerProfile(0,100,65,0,false,false,false,false));})
             .setNegativeButton("Cancel",null).create();
-        dialog.setOnDismissListener(d->{if(wasRunning&&playing&&loaded&&activeSystem==system){paused=false;pauseButton.setText("Pause");syncLoop();}});
+        dialog.setOnDismissListener(d->{if(wasRunning&&playing&&loaded&&activeSystem==system){paused=false;syncLoop();}});
         dialog.show();
     }
     @Override public void onBackPressed(){
+        if(playing&&screen!=null&&screen.isEditing()){finishLayout(false);return;}
         if(playing){File f=new File(romDir(activeSystem),gameId+"."+activeSystem.extension);showDetails(f);return;}
         if(detailsGame!=null){showSystem(systemOf(detailsGame));return;}
         if(!home){showHome();return;}
@@ -525,7 +573,7 @@ public final class MainActivity extends Activity {
     }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     private void pick(){
-        if(importing||!selected.enabled)return;
+        if(importing||(!home&&!selected.enabled))return;
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);
         startActivityForResult(i,PICK);
     }
@@ -621,7 +669,7 @@ public final class MainActivity extends Activity {
     }
     private void showSaves(){
         if(!loaded){toast("Open a game first");return;}
-        paused=true;pauseButton.setText("Resume");saveGame();syncLoop();
+        paused=true;saveGame();syncLoop();
         String[] options=core.supportsStates()?new String[]{"Flush cartridge save","Save state","Load state","Export .sav","Import .sav","Restore previous cartridge backup"}:new String[]{"Flush cartridge save","Export .sav","Import .sav","Restore previous cartridge backup"};
         new AlertDialog.Builder(this).setTitle("Saves • game paused").setItems(options,(d,i)->{
             if(!core.supportsStates()&&i>0)i+=2;
@@ -690,7 +738,7 @@ public final class MainActivity extends Activity {
         if(data==null||data.length==0){toast("This cartridge has no RAM");return;}
         pendingGame=activeSystem.id+":"+gameId;pendingExport=data;
         Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/octet-stream");i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.putExtra(Intent.EXTRA_TITLE,title.getText().toString().replaceAll("[^a-zA-Z0-9._ -]","_")+".sav");
+        i.putExtra(Intent.EXTRA_TITLE,playerTitle.replaceAll("[^a-zA-Z0-9._ -]","_")+".sav");
         startActivityForResult(i,EXPORT);
     }
     private void importSave(){
@@ -738,7 +786,7 @@ public final class MainActivity extends Activity {
             throw new IOException("Could not restart game");
         }
         loaded=true;paused=true;lastRam=core.save();clearInput();
-        bitmap.eraseColor(0xffe6efba);screen.invalidate();pauseButton.setText("Resume");syncLoop();
+        bitmap.eraseColor(0xffe6efba);screen.invalidate();syncLoop();
         toast("Cartridge save restored. Tap Resume.");
     }
     private void restoreBackup(){
@@ -777,7 +825,7 @@ public final class MainActivity extends Activity {
         while(now>=nextFrame&&n<speed+2){
             n++;
             if(!core.frame(inputLatch.nextFrame(),frame,sound)){
-                stopLoop();core.close();loaded=false;status.setText("Emulation stopped: core error");screen.invalidate();return;
+                stopLoop();core.close();loaded=false;toast("Emulation stopped: core error");screen.invalidate();return;
             }
             if(audio!=null){try{if(audio.write(sound,0,core.audioProduced(),AudioTrack.WRITE_NON_BLOCKING)<0)releaseAudio();}catch(RuntimeException e){releaseAudio();}}
             nextFrame+=period;

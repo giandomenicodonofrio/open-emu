@@ -94,6 +94,10 @@ jobs:
           javac -d /tmp/openemu-skins app/src/main/java/io/openemu/mobile/ConsoleSystem.java app/src/main/java/io/openemu/mobile/ConsoleSkin.java app/src/main/java/io/openemu/mobile/PlayerProfile.java tests/SkinSmoke.java tests/ProfileSmoke.java
           java -cp /tmp/openemu-skins io.openemu.mobile.SkinSmoke
           java -cp /tmp/openemu-skins io.openemu.mobile.ProfileSmoke
+      - name: Full-screen layout test
+        run: |
+          javac -d /tmp/openemu-layout app/src/main/java/io/openemu/mobile/ConsoleSystem.java app/src/main/java/io/openemu/mobile/PlayerProfile.java app/src/main/java/io/openemu/mobile/GameLayout.java tests/GameLayoutSmoke.java
+          java -cp /tmp/openemu-layout io.openemu.mobile.GameLayoutSmoke
       - name: Native smoke test
         run: |
           cc -std=c99 -O2 -DMINIGB_APU_AUDIO_FORMAT_S16SYS -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" tests/native_smoke.c app/src/main/cpp/vendor/minigb_apu.c -o /tmp/openemu-smoke

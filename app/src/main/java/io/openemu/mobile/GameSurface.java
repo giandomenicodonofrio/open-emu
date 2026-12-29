@@ -1,0 +1,175 @@
+package io.openemu.mobile;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.*;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
+
+/** Full-viewport video and minimal translucent controls; layout is editable in place. */
+final class GameSurface extends View {
+    interface Input {void changed(int mask);}
+    interface Stylus {void changed(int x,int y,boolean down);void cancelled();}
+    final ConsoleSystem system;
+    private final Bitmap frame;
+    private final Input input;
+    private final SharedPreferences prefs;
+    private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG),pixel=new Paint();
+    private final Rect src=new Rect();
+    private final RectF dst=new RectF();
+    private final ColorMatrixColorFilter gray=new ColorMatrixColorFilter(new float[]{.299f,.587f,.114f,0,0,.299f,.587f,.114f,0,0,.299f,.587f,.114f,0,0,0,0,0,1,0});
+    private final ColorMatrixColorFilter amber=new ColorMatrixColorFilter(new float[]{.45f,.65f,.15f,0,8,.25f,.55f,.08f,0,0,.04f,.12f,.14f,0,0,0,0,0,1,0});
+    private PlayerProfile profile;
+    private GameLayout layout;
+    private boolean running,editing,hidden;
+    private String before;
+    private int keys,stylusId=-1,dragId=-1;
+    private GameLayout.Element selected;
+    private float dragX,dragY;
+    private Stylus stylus;
+    GameSurface(Context context,ConsoleSystem system,Bitmap frame,PlayerProfile profile,SharedPreferences prefs,Input input){
+        super(context);this.system=system;this.frame=frame;this.profile=profile;this.prefs=prefs;this.input=input;
+        hidden=prefs.getBoolean("hide_controls_"+system.id,false);
+        setBackgroundColor(0xff000000);setClickable(true);
+        setContentDescription("Game display and touch controls. Player menu at upper right.");
+        setProfile(profile);
+    }
+    void setStylus(Stylus s){stylus=s;}
+    private boolean landscape(){return getWidth()>getHeight();}
+    private String key(){return "layout_v1_"+system.id+"_"+(landscape()?"landscape":"portrait");}
+    @Override protected void onSizeChanged(int w,int h,int ow,int oh){
+        super.onSizeChanged(w,h,ow,oh);
+        boolean land=w>h;
+        if(layout==null||layout.landscape!=land){
+            layout=GameLayout.decode(system,land,profile,prefs.getString(key(),null),w,h);
+            if(editing){before=layout.encode();selected=layout.find(GameLayout.DISPLAY);}
+        }
+        reset();invalidate();
+    }
+    void setProfile(PlayerProfile next){
+        profile=next;pixel.setFilterBitmap(next.filter==PlayerProfile.SMOOTH);
+        pixel.setColorFilter(next.filter==PlayerProfile.GRAY?gray:next.filter==PlayerProfile.AMBER?amber:null);
+        reset();invalidate();
+    }
+    void setRunning(boolean b){running=b;invalidate();}
+    boolean controlsHidden(){return hidden;}
+    void toggleControls(){hidden=!hidden;prefs.edit().putBoolean("hide_controls_"+system.id,hidden).apply();reset();}
+    boolean isEditing(){return editing;}
+    void beginEdit(){
+        if(layout==null)return;
+        before=layout.encode();editing=true;selected=layout.find(GameLayout.DISPLAY);reset();
+    }
+    void finishEdit(boolean save){
+        if(!editing)return;
+        if(save)prefs.edit().putString(key(),layout.encode()).apply();
+        else layout=GameLayout.decode(system,landscape(),profile,before,getWidth(),getHeight());
+        editing=false;selected=null;before=null;reset();
+    }
+    void resetLayout(){
+        if(!editing)return;
+        layout=GameLayout.decode(system,landscape(),profile,null,getWidth(),getHeight());selected=layout.find(GameLayout.DISPLAY);invalidate();
+    }
+    String[] elementNames(){
+        if(layout==null)return new String[0];
+        String[] n=new String[layout.elements.size()];for(int i=0;i<n.length;i++)n[i]=layout.elements.get(i).label;return n;
+    }
+    void selectElement(int i){if(editing&&i>=0&&i<layout.elements.size()){selected=layout.elements.get(i);invalidate();}}
+    void resizeSelected(float factor){if(editing&&selected!=null){layout.resize(selected,factor,getWidth(),getHeight());invalidate();}}
+    void reset(){keys=0;stylusId=-1;dragId=-1;input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
+    private void rect(Canvas c,float x,float y,float w,float h,float rad,int color){
+        p.setColor(color);p.setStyle(Paint.Style.FILL);dst.set(x,y,x+w,y+h);c.drawRoundRect(dst,rad,rad,p);
+    }
+    private void label(Canvas c,String text,float x,float y,float size,int color){
+        p.setColor(color);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.DEFAULT_BOLD);p.setTextSize(size);c.drawText(text,x,y-(p.ascent()+p.descent())/2,p);
+    }
+    private GameLayout.Box box(GameLayout.Element e){return layout.box(e,getWidth(),getHeight());}
+    private void video(Canvas c,GameLayout.Element e){
+        GameLayout.Box b=box(e);
+        int height=system==ConsoleSystem.NINTENDO_DS?frame.getHeight()/2:frame.getHeight();
+        int top=e.id==GameLayout.TOUCH_DISPLAY?height:0;
+        src.set(0,top,frame.getWidth(),top+height);dst.set(b.left,b.top,b.left+b.w,b.top+b.h);
+        c.drawBitmap(frame,src,dst,pixel);
+        if(profile.filter==PlayerProfile.SCANLINES&&b.h/height>=2){
+            p.setColor(0x28000000);float step=b.h/height;
+            for(int i=0;i<height;i++)c.drawRect(b.left,b.top+(i+.72f)*step,b.left+b.w,b.top+(i+1)*step,p);
+        }
+    }
+    private int color(boolean pressed){
+        int alpha=editing?210:Math.round(255*profile.opacity/100f);
+        return (alpha<<24)|(pressed?0x0078a6ef:0x00232a36);
+    }
+    private void control(Canvas c,GameLayout.Element e){
+        GameLayout.Box b=box(e);float x=b.left,y=b.top,w=b.w,h=b.h;
+        if(e.id==GameLayout.DPAD){
+            rect(c,x+w/3,y,w/3,h,w*.075f,color(false));rect(c,x,y+h/3,w,h/3,w*.075f,color(false));
+            if((keys&64)!=0)rect(c,x+w/3,y,w/3,h/3,w*.06f,color(true));
+            if((keys&128)!=0)rect(c,x+w/3,y+2*h/3,w/3,h/3,w*.06f,color(true));
+            if((keys&32)!=0)rect(c,x,y+h/3,w/3,h/3,w*.06f,color(true));
+            if((keys&16)!=0)rect(c,x+2*w/3,y+h/3,w/3,h/3,w*.06f,color(true));
+            int white=0xeef4f7ff;
+            label(c,"▲",x+w/2,y+h/6,w*.12f,white);label(c,"▼",x+w/2,y+5*h/6,w*.12f,white);
+            label(c,"◀",x+w/6,y+h/2,w*.12f,white);label(c,"▶",x+5*w/6,y+h/2,w*.12f,white);
+        }else{
+            rect(c,x,y,w,h,Math.min(w,h)/2,color((keys&e.id)!=0));
+            label(c,e.label,b.cx(),b.cy(),Math.min(h*.43f,w/(e.label.length()+.3f)),0xfff5f7fb);
+        }
+    }
+    @Override protected void onDraw(Canvas c){
+        super.onDraw(c);if(layout==null)return;
+        c.drawColor(0xff000000);
+        for(GameLayout.Element e:layout.elements)if(e.display())video(c,e);
+        if(!hidden||editing)for(GameLayout.Element e:layout.elements)if(!e.display())control(c,e);
+        if(editing){
+            for(GameLayout.Element e:layout.elements){
+                GameLayout.Box b=box(e);
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(e==selected?3:1);
+                p.setColor(e==selected?0xff94c5ff:0x99ffffff);
+                c.drawRect(b.left,b.top,b.left+b.w,b.top+b.h,p);p.setStyle(Paint.Style.FILL);
+                if(e.display())label(c,e.label,b.cx(),b.top+Math.min(20,b.h/3),14,0xffe6f0ff);
+            }
+        }else if(!running){
+            float d=getResources().getDisplayMetrics().density;
+            rect(c,getWidth()/2-46*d,8*d,92*d,28*d,14*d,0xb3222b37);
+            label(c,"Paused",getWidth()/2,22*d,12*d,0xfff4f6fb);
+        }
+    }
+    private boolean editTouch(MotionEvent e){
+        int action=e.getActionMasked(),i=e.getActionIndex();
+        if(action==MotionEvent.ACTION_DOWN){
+            float x=e.getX(),y=e.getY();
+            GameLayout.Element hit=selected!=null&&box(selected).has(x,y)?selected:layout.controlAt(x,y,getWidth(),getHeight());
+            if(hit==null)for(int j=layout.elements.size()-1;j>=0;j--){GameLayout.Element item=layout.elements.get(j);if(item.display()&&box(item).has(x,y)){hit=item;break;}}
+            if(hit!=null){selected=hit;GameLayout.Box b=box(hit);dragId=e.getPointerId(i);dragX=b.cx()-x;dragY=b.cy()-y;}
+            invalidate();
+        }else if(action==MotionEvent.ACTION_MOVE&&selected!=null&&dragId>=0){
+            int index=e.findPointerIndex(dragId);
+            if(index>=0){layout.move(selected,e.getX(index)+dragX,e.getY(index)+dragY,getWidth(),getHeight());invalidate();}
+        }else if(action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_UP||(action==MotionEvent.ACTION_POINTER_UP&&e.getPointerId(i)==dragId))dragId=-1;
+        return true;
+    }
+    @Override public boolean onTouchEvent(MotionEvent e){
+        if(layout==null)return false;if(editing)return editTouch(e);
+        int action=e.getActionMasked(),index=e.getActionIndex();
+        int skip=action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP?index:-1;
+        if(action==MotionEvent.ACTION_CANCEL){reset();return true;}
+        GameLayout.Element touch=layout.find(GameLayout.TOUCH_DISPLAY);
+        if(stylus!=null&&touch!=null){
+            GameLayout.Box b=box(touch);
+            if((action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN)&&stylusId<0){
+                float x=e.getX(index),y=e.getY(index);
+                if(b.has(x,y)&&(hidden||layout.controlAt(x,y,getWidth(),getHeight())==null))stylusId=e.getPointerId(index);
+            }
+            int i=e.findPointerIndex(stylusId);
+            if(i<0||i==skip){if(stylusId>=0)stylus.changed(0,0,false);stylusId=-1;}
+            else stylus.changed(Math.max(0,Math.min(255,(int)((e.getX(i)-b.left)*256/b.w))),Math.max(0,Math.min(191,(int)((e.getY(i)-b.top)*192/b.h))),true);
+        }
+        int mask=0;
+        if(!hidden)for(int i=0;i<e.getPointerCount();i++)if(i!=skip&&e.getPointerId(i)!=stylusId)mask|=layout.input(e.getX(i),e.getY(i),getWidth(),getHeight());
+        if((mask&48)==48)mask&=~48;if((mask&192)==192)mask&=~192;
+        if(mask!=keys){if(running&&profile.haptics&&(mask&~keys)!=0)performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);keys=mask;input.changed(mask);invalidate();}
+        if(action==MotionEvent.ACTION_UP)performClick();return true;
+    }
+    @Override public boolean performClick(){super.performClick();return true;}
+    @Override protected void onDetachedFromWindow(){reset();super.onDetachedFromWindow();}
+}
