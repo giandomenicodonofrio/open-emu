@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
     private static native void coreClose();
     private static native byte[] coreSnapshot();
     private static native boolean coreRestore(byte[] data,int[] frame);
-    private static final int PICK=20, EXPORT=21, IMPORT_SAVE=22, PICK_COVER=23, LIMIT=32*1024*1024, STATE_LIMIT=2*1024*1024+32;
+    private static final int PICK=20, EXPORT=21, IMPORT_SAVE=22, PICK_COVER=23, BACKUP_FULL=24, BACKUP_DATA=25, RESTORE_LIBRARY=26, LIMIT=32*1024*1024, STATE_LIMIT=2*1024*1024+32;
     private static final long PERIOD=16742706L;
     private static final int BG=0xff0d1118, PANEL=0xff1a2230, FG=0xfff3f6fc, SUB=0xffa9b5c8, ACCENT=0xffa9c7ff;
     private static final ConsoleSystem DMG=ConsoleSystem.GAME_BOY;
@@ -58,6 +58,7 @@ public final class MainActivity extends Activity {
     private byte[] pendingExport;
     private long nextFrame,lastSave;
     private boolean loaded,paused,foreground,muted,importing;
+    private boolean backupBusy,coverBusy;
     private String gameId;
     private byte[] lastRam=new byte[0];
     private AudioTrack audio;
@@ -220,6 +221,8 @@ public final class MainActivity extends Activity {
             }
             add(root,pair,8);
         }
+        add(root,section("Settings"),0);
+        add(root,button("Backup & restore",v->showBackupMenu()),8);
         add(root,button("Controller settings",v->chooseControllerConsole()),8);
         add(root,secondary("Game files stay on your device. No ROMs are included."),8);
         browsePage(root,0);
@@ -283,6 +286,8 @@ public final class MainActivity extends Activity {
     private void coverResult(int result,Intent data){
         File f=pendingCover;pendingCover=null;
         if(f==null||result!=RESULT_OK||data==null||data.getData()==null)return;
+        if(backupBusy||coverBusy){toast("Another library operation is running");return;}
+        coverBusy=true;
         Uri uri=data.getData();
         new Thread(()->{
             try{
@@ -307,11 +312,11 @@ public final class MainActivity extends Activity {
                     if(!f.isFile())throw new IOException("Game no longer in library");
                     atomicWrite(coverFile(f),out.toByteArray());
                 }finally{if(small!=null&&small!=decoded)small.recycle();decoded.recycle();}
-                runOnUiThread(()->{if(isDestroyed())return;coverCache.remove(gameKey(f));
+                runOnUiThread(()->{coverBusy=false;if(isDestroyed())return;coverCache.remove(gameKey(f));
                     if(!playing&&f.equals(detailsGame))showDetails(f);else if(!playing&&!home&&detailsGame==null)renderGames();
                     toast("Cover updated");
                 });
-            }catch(Exception e){runOnUiThread(()->{if(!isDestroyed())toast("Cover import failed: "+e.getMessage());});}
+            }catch(Exception e){runOnUiThread(()->{coverBusy=false;if(!isDestroyed())toast("Cover import failed: "+e.getMessage());});}
         },"cover-import").start();
     }
     private void showDetails(File f){
@@ -729,14 +734,109 @@ public final class MainActivity extends Activity {
         }});return b;
     }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    private void showBackupMenu(){
+        if(importing||backupBusy||coverBusy){toast("Another library operation is running");return;}
+        new AlertDialog.Builder(this).setTitle("Backup & restore")
+            .setItems(new String[]{"Export full library (including ROMs)","Export saves & settings (without ROMs)","Restore missing files from backup"},(d,i)->{
+                if(i==2){
+                    new AlertDialog.Builder(this).setTitle("Restore your library")
+                        .setMessage("Use only a backup you created or trust. Existing files and settings will be kept. Missing files and preferences will be added. Any paused game session will end after saving cartridge RAM. Save states may require the same core version and device architecture.")
+                        .setPositiveButton("Choose backup",(x,y)->{
+                            Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.setType("*/*");intent.addCategory(Intent.CATEGORY_OPENABLE);
+                            startActivityForResult(intent,RESTORE_LIBRARY);
+                        }).setNegativeButton("Cancel",null).show();
+                    return;
+                }
+                boolean full=i==0;
+                new AlertDialog.Builder(this).setTitle(full?"Export full library":"Export saves & settings")
+                    .setMessage((full?"Includes your locally imported ROMs. Only transfer games you have the right to use. ":"ROMs are not included; reimport the same ROMs to use the restored progress. ")+"Includes saved cartridge RAM, saved state slots, covers, favorites, statistics, layouts and controller settings. The archive is not encrypted. Unsaved live game position is not included.")
+                    .setPositiveButton("Choose destination",(x,y)->{
+                        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.setType("application/zip");intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        String date=new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new Date());
+                        intent.putExtra(Intent.EXTRA_TITLE,"OpenEmu-"+(full?"library-":"data-")+date+".zip");
+                        startActivityForResult(intent,full?BACKUP_FULL:BACKUP_DATA);
+                    }).setNegativeButton("Cancel",null).show();
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private void validateBackupCover(String path,File file)throws IOException{
+        if(!path.startsWith("covers/"))return;
+        BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;
+        BitmapFactory.decodeFile(file.getAbsolutePath(),opts);
+        if(opts.outWidth<=0||opts.outHeight<=0||opts.outWidth>480||opts.outHeight>480||!"image/jpeg".equals(opts.outMimeType))throw new IOException("Invalid cover image");
+    }
+    private void mergeBackupPreferences(LibraryBackup.Staged data,LibraryBackup.Result result)throws IOException{
+        SharedPreferences prefs=getPreferences(0);
+        SharedPreferences.Editor edit=prefs.edit();
+        boolean keepLast=prefs.contains("last")||prefs.contains("last_system")||
+            !data.preferences.containsKey("last")||!data.preferences.containsKey("last_system");
+        for(Map.Entry<String,Object> e:data.preferences.entrySet()){
+            String key=e.getKey();Object value=e.getValue();
+            if(prefs.contains(key)||(keepLast&&(key.equals("last")||key.equals("last_system")))){result.preferencesSkipped++;continue;}
+            if(value instanceof String)edit.putString(key,(String)value);
+            else if(value instanceof Long)edit.putLong(key,(Long)value);
+            else if(value instanceof Integer)edit.putInt(key,(Integer)value);
+            else if(value instanceof Boolean)edit.putBoolean(key,(Boolean)value);
+            else continue;
+            result.preferences++;
+        }
+        if(!edit.commit())throw new IOException("Could not persist restored preferences");
+    }
+    private void handleLibraryBackup(int request,Uri uri){
+        if(importing||backupBusy||coverBusy){toast("Another library operation is running");return;}
+        if(playing){toast("Return to Home before using backups");return;}
+        stopLoop();if(!saveGame())return;
+        boolean restore=request==RESTORE_LIBRARY;
+        if(restore&&loaded){clearInput();core.close();loaded=false;gameId=null;lastRam=new byte[0];}
+        backupBusy=true;
+        Map<String,?> snapshot=new HashMap<>(getPreferences(0).getAll());
+        ProgressDialog progress=new ProgressDialog(this);
+        progress.setTitle(restore?"Validating backup":"Exporting backup");progress.setMessage("Keep Open Emu open. Large libraries require additional storage and time.");progress.setIndeterminate(true);progress.setCancelable(false);progress.show();
+        new Thread(()->{
+            String message;boolean ok=false;
+            try{
+                if(restore){
+                    try(InputStream in=getContentResolver().openInputStream(uri);
+                        LibraryBackup.Staged data=LibraryBackup.stage(in,new File(getFilesDir(),"backup-staging"),this::validateBackupCover,count->{
+                            if(count%10==0)runOnUiThread(()->{if(!isDestroyed())progress.setMessage(count+" entries validated");});
+                        })){
+                        runOnUiThread(()->{if(!isDestroyed())progress.setTitle("Restoring missing files");});
+                        LibraryBackup.Result result=data.install(getFilesDir());
+                        try{mergeBackupPreferences(data,result);}catch(IOException error){data.rollback();throw error;}
+                        message=result.restored+" files restored · "+result.skipped+" existing files kept\n\n"+result.preferences+" settings restored · "+result.preferencesSkipped+" existing settings kept";
+                    }
+                }else{
+                    int count;
+                    try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+                        if(out==null)throw new IOException("Cannot open destination");
+                        count=LibraryBackup.exportArchive(getFilesDir(),snapshot,request==BACKUP_FULL,out,done->{
+                            if(done%10==0)runOnUiThread(()->{if(!isDestroyed())progress.setMessage(done+" files exported");});
+                        });
+                    }
+                    message=count+" library files exported, plus settings. Keep the ZIP in a safe location.";
+                }
+                ok=true;
+            }catch(Exception e){
+                message=(e.getMessage()==null?"Unknown backup error":e.getMessage())+(restore?"\n\nExisting library files were not replaced.":"\n\nThe destination may contain an incomplete archive; discard it.");
+            }
+            final String result=message;final boolean success=ok;
+            runOnUiThread(()->{
+                backupBusy=false;if(isDestroyed())return;progress.dismiss();
+                if(restore){coverCache.evictAll();immersive=getPreferences(0).getBoolean("player_immersive",true);showHome();}
+                new AlertDialog.Builder(this).setTitle(success?(restore?"Restore complete":"Backup complete"):"Backup operation failed").setMessage(result).setPositiveButton("OK",null).show();
+            });
+        },"library-backup").start();
+    }
     private void pick(){
-        if(importing){toast("Import already in progress");return;}
+        if(importing||backupBusy||coverBusy){toast("Another library operation is running");return;}
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);
         i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
         startActivityForResult(i,PICK);
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==BACKUP_FULL||request==BACKUP_DATA||request==RESTORE_LIBRARY){
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null)handleLibraryBackup(request,data.getData());return;
+        }
         if(request==PICK_COVER){coverResult(result,data);return;}
         if(request==EXPORT||request==IMPORT_SAVE){handleSaveResult(request,result,data);return;}
         if(request!=PICK||result!=RESULT_OK||data==null||importing)return;
@@ -815,6 +915,7 @@ public final class MainActivity extends Activity {
     private String id(File f){return f.getName().substring(0,64);}
     private String name(File f){return getPreferences(0).getString("name_"+id(f),id(f).substring(0,12));}
     private void openGame(File f){
+        if(backupBusy){toast("Backup operation in progress");return;}
         rememberBrowse();
         if(loaded&&systemOf(f)==activeSystem&&id(f).equals(gameId)){paused=false;showPlayer(f);return;}
         if(loaded){

@@ -89,6 +89,10 @@ jobs:
         run: |
           javac -d /tmp/openemu-library app/src/main/java/io/openemu/mobile/LibraryStats.java tests/LibrarySmoke.java
           java -cp /tmp/openemu-library io.openemu.mobile.LibrarySmoke
+      - name: Library backup test
+        run: |
+          javac -d /tmp/openemu-backup app/src/main/java/io/openemu/mobile/ConsoleSystem.java app/src/main/java/io/openemu/mobile/RomHeader.java app/src/main/java/io/openemu/mobile/LibraryBackup.java tests/BackupSmoke.java
+          java -cp /tmp/openemu-backup io.openemu.mobile.BackupSmoke
       - name: Global library query test
         run: |
           javac -d /tmp/openemu-query app/src/main/java/io/openemu/mobile/ConsoleSystem.java app/src/main/java/io/openemu/mobile/LibraryQuery.java tests/LibraryQuerySmoke.java
