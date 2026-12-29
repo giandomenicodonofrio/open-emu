@@ -26,7 +26,8 @@ final class GameSurface extends View {
     private String before;
     private int keys,stylusId=-1,dragId=-1;
     private GameLayout.Element selected;
-    private float dragX,dragY;
+    private float dragX,dragY,pinchDistance;
+    private int pinchA=-1,pinchB=-1;
     private Stylus stylus;
     GameSurface(Context context,ConsoleSystem system,Bitmap frame,PlayerProfile profile,SharedPreferences prefs,Input input){
         super(context);this.system=system;this.frame=frame;this.profile=profile;this.prefs=prefs;this.input=input;
@@ -76,7 +77,7 @@ final class GameSurface extends View {
     }
     void selectElement(int i){if(editing&&i>=0&&i<layout.elements.size()){selected=layout.elements.get(i);invalidate();}}
     void resizeSelected(float factor){if(editing&&selected!=null){layout.resize(selected,factor,getWidth(),getHeight());invalidate();}}
-    void reset(){keys=0;stylusId=-1;dragId=-1;input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
+    void reset(){keys=0;stylusId=-1;dragId=-1;pinchA=pinchB=-1;input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
     private void rect(Canvas c,float x,float y,float w,float h,float rad,int color){
         p.setColor(color);p.setStyle(Paint.Style.FILL);dst.set(x,y,x+w,y+h);c.drawRoundRect(dst,rad,rad,p);
     }
@@ -134,18 +135,33 @@ final class GameSurface extends View {
             label(c,"Paused",getWidth()/2,22*d,12*d,0xfff4f6fb);
         }
     }
+    private float distance(MotionEvent e,int a,int b){
+        return (float)Math.hypot(e.getX(a)-e.getX(b),e.getY(a)-e.getY(b));
+    }
     private boolean editTouch(MotionEvent e){
         int action=e.getActionMasked(),i=e.getActionIndex();
         if(action==MotionEvent.ACTION_DOWN){
-            float x=e.getX(),y=e.getY();
-            GameLayout.Element hit=selected!=null&&box(selected).has(x,y)?selected:layout.controlAt(x,y,getWidth(),getHeight());
+            float x=e.getX(),y=e.getY();pinchA=pinchB=-1;
+            // Directly tapping an overlaid button selects it before the underlying video.
+            GameLayout.Element hit=layout.controlAt(x,y,getWidth(),getHeight());
+            if(hit==null&&selected!=null&&box(selected).has(x,y))hit=selected;
             if(hit==null)for(int j=layout.elements.size()-1;j>=0;j--){GameLayout.Element item=layout.elements.get(j);if(item.display()&&box(item).has(x,y)){hit=item;break;}}
             if(hit!=null){selected=hit;GameLayout.Box b=box(hit);dragId=e.getPointerId(i);dragX=b.cx()-x;dragY=b.cy()-y;}
             invalidate();
-        }else if(action==MotionEvent.ACTION_MOVE&&selected!=null&&dragId>=0){
-            int index=e.findPointerIndex(dragId);
-            if(index>=0){layout.move(selected,e.getX(index)+dragX,e.getY(index)+dragY,getWidth(),getHeight());invalidate();}
-        }else if(action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_UP||(action==MotionEvent.ACTION_POINTER_UP&&e.getPointerId(i)==dragId))dragId=-1;
+        }else if(action==MotionEvent.ACTION_POINTER_DOWN&&selected!=null&&e.getPointerCount()==2){
+            pinchA=e.getPointerId(0);pinchB=e.getPointerId(1);pinchDistance=distance(e,0,1);dragId=-1;
+        }else if(action==MotionEvent.ACTION_MOVE&&selected!=null){
+            int a=e.findPointerIndex(pinchA),b=e.findPointerIndex(pinchB);
+            if(a>=0&&b>=0&&pinchDistance>1){
+                float next=distance(e,a,b);
+                if(next>1){layout.resize(selected,next/pinchDistance,getWidth(),getHeight());pinchDistance=next;invalidate();}
+            }else if(dragId>=0){
+                int index=e.findPointerIndex(dragId);
+                if(index>=0){layout.move(selected,e.getX(index)+dragX,e.getY(index)+dragY,getWidth(),getHeight());invalidate();}
+            }
+        }else if(action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){
+            dragId=-1;pinchA=pinchB=-1;
+        }
         return true;
     }
     @Override public boolean onTouchEvent(MotionEvent e){

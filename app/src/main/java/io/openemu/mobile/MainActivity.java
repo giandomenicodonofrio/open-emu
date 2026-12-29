@@ -440,7 +440,7 @@ public final class MainActivity extends Activity {
         }
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
         playerRoot.addView(editorBar,lp);
-        toast("Select an element, drag to move, use + / − to resize. Done saves this orientation.");
+        toast("Select or tap an element, drag to move, pinch or use + / − to resize. Done saves this orientation.");
     }
     private void finishLayout(boolean save){
         if(screen==null||!screen.isEditing())return;

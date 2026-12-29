@@ -17,6 +17,11 @@ public final class GameLayoutSmoke {
             GameLayout l=GameLayout.decode(system,land,p,null,w,h);
             check(l.elements.size()==(system==ConsoleSystem.NINTENDO_DS?11:system==ConsoleSystem.SNES?10:system==ConsoleSystem.GAME_BOY_ADVANCE?8:6),"elements "+system);
             verify(l,w,h);
+            if(system==ConsoleSystem.NINTENDO_DS){
+                GameLayout.Box top=l.box(l.find(GameLayout.DISPLAY),w,h),bottom=l.box(l.find(GameLayout.TOUCH_DISPLAY),w,h);
+                check(land?top.left+top.w<=bottom.left+.01f:top.top+top.h<=bottom.top+.01f,"DS screens do not overlap by default");
+                check(l.controlAt(bottom.cx(),bottom.cy(),w,h)==null,"DS default touch center available");
+            }
             GameLayout.Element display=l.find(GameLayout.DISPLAY),pad=l.find(GameLayout.DPAD);
             l.resize(display,.7f,w,h);l.move(display,w*.7f,h*.65f,w,h);
             l.resize(pad,1.2f,w,h);l.move(pad,w*.2f,h*.3f,w,h);
