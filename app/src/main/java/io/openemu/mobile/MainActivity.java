@@ -53,6 +53,7 @@ public final class MainActivity extends Activity {
     private Bitmap bitmap=Bitmap.createBitmap(core.width(),core.height(),Bitmap.Config.ARGB_8888);
     private int touchKeys, gamepadKeys, speed=1;
     private final InputLatch inputLatch=new InputLatch();
+    private ControllerHub controllers;
     private String pendingGame;
     private byte[] pendingExport;
     private long nextFrame,lastSave;
@@ -98,6 +99,11 @@ public final class MainActivity extends Activity {
         saves=new File(getFilesDir(),"saves"); saves.mkdirs();
         states=new File(getFilesDir(),"states"); states.mkdirs();
         immersive=getPreferences(0).getBoolean("player_immersive",true);
+        controllers=new ControllerHub(this,getPreferences(0),(mask,resetPending)->{
+            gamepadKeys=mask;
+            if(resetPending)inputLatch.reset();
+            updateInput();
+        });
         showHome();
     }
 
@@ -214,6 +220,7 @@ public final class MainActivity extends Activity {
             }
             add(root,pair,8);
         }
+        add(root,button("Controller settings",v->chooseControllerConsole()),8);
         add(root,secondary("Game files stay on your device. No ROMs are included."),8);
         browsePage(root,0);
     }
@@ -536,7 +543,8 @@ public final class MainActivity extends Activity {
         menu.getMenu().add(0,3,7,immersive?"Show system bars":"Fullscreen");
         menu.getMenu().add(0,5,8,landscapePreferred()?"Switch to portrait":"Switch to landscape");
         menu.getMenu().add(0,4,9,"Controls help");
-        menu.getMenu().add(0,11,10,"Return to library");
+        menu.getMenu().add(0,12,10,"Physical controller settings");
+        menu.getMenu().add(0,11,11,"Return to library");
         menu.setOnMenuItemClickListener(item->{
             switch(item.getItemId()){
                 case 6:togglePause();break;
@@ -545,6 +553,7 @@ public final class MainActivity extends Activity {
                 case 9:editLayout();break;
                 case 10:clearInput();screen.toggleControls();break;
                 case 11:returnToBrowse();break;
+                case 12:showControllerSettings(activeSystem);break;
                 case 1:showPlayerSettings();break;
                 case 2:muted=!muted;syncLoop();break;
                 case 3:immersive=!immersive;getPreferences(0).edit().putBoolean("player_immersive",immersive).apply();applyPlayerInsets();break;
@@ -593,6 +602,89 @@ public final class MainActivity extends Activity {
     private CheckBox profileCheck(LinearLayout root,String label,boolean checked){
         CheckBox box=new CheckBox(this);box.setText(label);box.setTextColor(FG);box.setChecked(checked);box.setMinHeight(dp(48));root.addView(box);return box;
     }
+    private void chooseControllerConsole(){
+        String[] names=new String[ConsoleSystem.values().length];
+        for(ConsoleSystem system:ConsoleSystem.values())names[system.ordinal()]=system.label;
+        new AlertDialog.Builder(this).setTitle("Controller settings · choose console")
+            .setItems(names,(d,i)->showControllerSettings(ConsoleSystem.values()[i])).setNegativeButton("Cancel",null).show();
+    }
+    private void resumeAfterControllerSettings(boolean resume,ConsoleSystem system){
+        if(resume&&playing&&loaded&&activeSystem==system){paused=false;syncLoop();}
+    }
+    private void showControllerSettings(ConsoleSystem system){
+        final boolean resume=playing&&loaded&&!paused;
+        if(playing){paused=true;syncLoop();}
+        ArrayList<InputDevice> devices=controllers.devices();
+        if(devices.isEmpty()){
+            AlertDialog dialog=new AlertDialog.Builder(this).setTitle("No controller detected")
+                .setMessage("Connect a Bluetooth or USB gamepad in Android settings, then return to Open Emu and reopen Controller settings. Touch controls remain available.")
+                .setPositiveButton("OK",null).create();
+            dialog.setOnDismissListener(d->resumeAfterControllerSettings(resume,system));dialog.show();return;
+        }
+        String[] names=new String[devices.size()];
+        for(int i=0;i<names.length;i++){InputDevice device=devices.get(i);names[i]=device.getName()+" · "+Integer.toHexString(device.getVendorId())+":"+Integer.toHexString(device.getProductId());}
+        final boolean[] chosen={false};
+        AlertDialog picker=new AlertDialog.Builder(this).setTitle("Choose controller · "+system.shortLabel)
+            .setItems(names,(d,i)->{chosen[0]=true;editController(system,devices.get(i),resume);})
+            .setNegativeButton("Cancel",null).create();
+        picker.setOnDismissListener(d->{if(!chosen[0])resumeAfterControllerSettings(resume,system);});picker.show();
+    }
+    private void editController(ConsoleSystem system,InputDevice device,boolean resume){
+        final PlayerProfile defaults=loadProfile(system);
+        final ControllerProfile[] draft={controllers.load(system,device,defaults)};
+        LinearLayout form=vertical();form.setPadding(dp(18),dp(8),dp(18),dp(12));form.setBackgroundColor(BG);
+        add(form,secondary(device.getName()+" · "+system.label+"\nTap an action and press the desired physical button. A button can be assigned to only one action."),10);
+        Spinner stick=profileChoice(form,"Analog stick for movement",new String[]{"Disabled","Left stick","Right stick"},draft[0].stick);
+        SeekBar deadZone=profileSlider(form,"Analog dead zone",10,70,draft[0].deadZone);
+        add(form,secondary("D-pad hat axes always control movement. The dead zone filters small stick movements."),10);
+        Button[] bindings=new Button[ControllerProfile.BITS.length];
+        Runnable refresh=()->{
+            for(int i=0;i<bindings.length;i++)if(bindings[i]!=null){
+                int code=draft[0].keys[i];
+                bindings[i].setText(ControllerProfile.LABELS[i]+"  ·  "+(code==0?"Not assigned":KeyEvent.keyCodeToString(code).replace("KEYCODE_","")));
+            }
+        };
+        int allowed=ControllerProfile.supported(system);
+        for(int i=0;i<bindings.length;i++){
+            if((allowed&ControllerProfile.BITS[i])==0)continue;
+            final int index=i;
+            LinearLayout row=row();Button bind=button("",v->captureControllerButton(device,index,draft[0],refresh));
+            bindings[i]=bind;bind.setContentDescription("Assign "+ControllerProfile.LABELS[i]);row.addView(bind,new LinearLayout.LayoutParams(0,dp(48),1));
+            Button clear=button("Clear",v->{draft[0].bind(index,0);refresh.run();});
+            clear.setContentDescription("Unassign "+ControllerProfile.LABELS[i]);row.addView(clear,new LinearLayout.LayoutParams(dp(72),dp(48)));
+            add(form,row,4);
+        }
+        refresh.run();
+        add(form,button("Reset mapping",v->{
+            draft[0]=new ControllerProfile(ControllerHub.defaults(defaults));
+            stick.setSelection(draft[0].stick);deadZone.setProgress(draft[0].deadZone-10);refresh.run();
+        }),8);
+        ScrollView scroll=new ScrollView(this);scroll.addView(form);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Configure controller").setView(scroll)
+            .setPositiveButton("Apply",(d,w)->{
+                draft[0].stick=stick.getSelectedItemPosition();draft[0].deadZone=10+deadZone.getProgress();
+                clearInput();controllers.save(system,device,draft[0]);toast("Controller profile saved");
+            }).setNegativeButton("Cancel",null).create();
+        dialog.setOnDismissListener(d->resumeAfterControllerSettings(resume,system));dialog.show();
+    }
+    private void captureControllerButton(InputDevice device,int index,ControllerProfile draft,Runnable refresh){
+        final int[] pending={0};
+        AlertDialog capture=new AlertDialog.Builder(this).setTitle("Assign "+ControllerProfile.LABELS[index])
+            .setMessage("Press and release a button on "+device.getName()+". System buttons such as Back and volume cannot be assigned.")
+            .setNegativeButton("Cancel",null).create();
+        capture.setOnKeyListener((dialog,key,event)->{
+            InputDevice source=event.getDevice();
+            if(!ControllerHub.isController(source)||source.getId()!=device.getId()||!ControllerHub.identity(source).equals(ControllerHub.identity(device))||!ControllerHub.bindable(key))return false;
+            if(event.getAction()==KeyEvent.ACTION_DOWN){
+                if(event.getRepeatCount()==0)pending[0]=key;return true;
+            }
+            if(event.getAction()==KeyEvent.ACTION_UP){
+                if(pending[0]==key){draft.bind(index,key);refresh.run();capture.dismiss();}
+                return true;
+            }
+            return true;
+        });capture.show();
+    }
     private void showPlayerSettings(){
         final boolean wasRunning=!paused;final ConsoleSystem system=activeSystem;
         paused=true;syncLoop();
@@ -601,8 +693,8 @@ public final class MainActivity extends Activity {
         Spinner filter=profileChoice(form,"Video filter",new String[]{"Original pixels","Grayscale","Amber","Smooth","Scanlines"},profile.filter);
         SeekBar opacity=profileSlider(form,"Control opacity",45,100,profile.opacity);
         CheckBox vibration=profileCheck(form,"Haptic feedback",profile.haptics);
-        CheckBox ab=profileCheck(form,"Swap A/B on physical controller",profile.swapAB);
-        CheckBox xy=profileCheck(form,"Swap X/Y on physical controller",profile.swapXY);
+        CheckBox ab=profileCheck(form,"Swap A/B in default controller mapping",profile.swapAB);
+        CheckBox xy=profileCheck(form,"Swap X/Y in default controller mapping",profile.swapXY);
         xy.setVisibility(system==ConsoleSystem.NINTENDO_DS||system==ConsoleSystem.SNES?View.VISIBLE:View.GONE);
         ScrollView scroll=new ScrollView(this);scroll.addView(form);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Display & input · "+system.shortLabel).setView(scroll)
@@ -927,9 +1019,9 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onResume(){super.onResume();foreground=true;syncLoop();}
     @Override protected void onPause(){foreground=false;clearInput();stopLoop();saveGame();super.onPause();}
-    @Override protected void onDestroy(){stopLoop();core.close();super.onDestroy();}
+    @Override protected void onDestroy(){if(controllers!=null)controllers.close();stopLoop();core.close();super.onDestroy();}
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(!has){clearInput();if(screen!=null)screen.reset();}else if(playing)applyPlayerInsets();}
-    private void clearInput(){touchKeys=gamepadKeys=0;inputLatch.reset();core.resetTouch();}
+    private void clearInput(){touchKeys=gamepadKeys=0;if(controllers!=null)controllers.clear();inputLatch.reset();core.resetTouch();}
     private void updateInput(){if(playing&&loaded&&foreground&&!paused&&hasWindowFocus())inputLatch.update(touchKeys|gamepadKeys);else inputLatch.reset();}
     private int map(int k){switch(k){
         case KeyEvent.KEYCODE_BUTTON_A:case KeyEvent.KEYCODE_Z:return 1;
@@ -945,12 +1037,13 @@ public final class MainActivity extends Activity {
         case KeyEvent.KEYCODE_BUTTON_X:case KeyEvent.KEYCODE_A:return 1024;
         case KeyEvent.KEYCODE_BUTTON_Y:case KeyEvent.KEYCODE_S:return 2048;
         default:return 0;}}
+    private boolean acceptsGameInput(){return playing&&loaded&&foreground&&!paused&&hasWindowFocus();}
     @Override public boolean dispatchKeyEvent(KeyEvent e){
-        int bit=profile.mapController(map(e.getKeyCode()));
-        if(playing&&loaded&&!paused&&hasWindowFocus()&&bit!=0){
-            if(e.getAction()==KeyEvent.ACTION_DOWN){gamepadKeys|=bit;updateInput();return true;}
-            if(e.getAction()==KeyEvent.ACTION_UP){gamepadKeys&=~bit;updateInput();return true;}
-        }
+        if(controllers!=null&&acceptsGameInput()&&controllers.keyEvent(e,activeSystem,profile,map(e.getKeyCode())))return true;
         return super.dispatchKeyEvent(e);
+    }
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent e){
+        if(controllers!=null&&acceptsGameInput()&&controllers.motion(e,activeSystem,profile))return true;
+        return super.dispatchGenericMotionEvent(e);
     }
 }

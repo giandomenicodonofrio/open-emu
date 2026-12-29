@@ -120,3 +120,10 @@ See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstrea
 - Persistent Home / Library / Favorites navigation outside the fullscreen player, global title and console search (accent-insensitive), system filter and deterministic sorting. Game taps launch directly, with details via overflow or long press. Back from player/details returns to the originating browse view, preserving filters and scroll position.
 - Batch document picker (up to 100 files), auto-detect systems using existing staged importer, skip existing ROM hashes without rewriting them, show counts and bounded per-file errors. Archives still accept a single supported ROM. No changes to native cores, saves or layout formats.
 - Host regression tests cover global search and sorting. Android interaction and large libraries still require device testing.
+
+## v0.10.3 Physical controllers
+- Home > Controller settings (choose console) or player menu > Physical controller settings. Lists Android-connected Bluetooth/USB gamepads and joysticks. Pair devices through Android, not the app.
+- Per-device descriptor and per-console persistent digital key bindings, direct press/release capture, clear/reset, explicit Apply/Cancel. One physical button per action; assigning an already-used key clears its old assignment. Existing A/B and X/Y preferences seed default mappings; saved explicit mappings take precedence.
+- Left/right analog stick selection or disabled, 10–70% dead zone with hysteresis, D-pad hat support, diagonal movement. Analog sticks and hat map to digital directions; arbitrary analog axis-to-button bindings and analog trigger mapping are not included. Keyboard shortcuts remain supported.
+- Separate held state for each device, physical keys, stick and hat; reset on disconnect, pause and focus loss. Multiple connected controllers contribute to one player (not multiplayer). Touch layouts, native cores and save formats are unchanged.
+- Host regression tests cover mapping, conflicts, persistence, dead zones, hysteresis and independent held inputs. Real hardware and Android interaction still need validation.
