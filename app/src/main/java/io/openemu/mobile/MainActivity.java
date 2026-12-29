@@ -75,6 +75,8 @@ public final class MainActivity extends Activity {
     private boolean playing,home=true,favoritesOnly;
     private boolean returnHome=true;
     private ConsoleSystem libraryFilter;
+    private boolean pspOnly;
+    private PspLinks psp;
     private ScrollView libraryScroll;
     private int libraryScrollY;
     private LinearLayout gameList;
@@ -96,6 +98,7 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         library=new File(getFilesDir(),"roms"); library.mkdirs();
+        psp=new PspLinks(this);
         if(b!=null){String pending=b.getString("cover_target");if(pending!=null){for(ConsoleSystem system:ConsoleSystem.values()){if(!system.enabled)continue;for(File game:games(system))if(gameKey(game).equals(pending))pendingCover=game;}}}
         saves=new File(getFilesDir(),"saves"); saves.mkdirs();
         states=new File(getFilesDir(),"states"); states.mkdirs();
@@ -152,7 +155,7 @@ public final class MainActivity extends Activity {
         if(returnHome)showHome();else showLibrary();
     }
     private void openLibrary(ConsoleSystem system,boolean onlyFavorites){
-        libraryFilter=system;favoritesOnly=onlyFavorites;query="";libraryScrollY=0;
+        libraryFilter=system;pspOnly=false;favoritesOnly=onlyFavorites;query="";libraryScrollY=0;
         sortMode=getPreferences(0).getInt("library_sort",1);
         showLibrary();
     }
@@ -175,7 +178,8 @@ public final class MainActivity extends Activity {
         top.addView(quick,new LinearLayout.LayoutParams(dp(96),dp(48)));add(root,top,4);
         int count=0;long duration=0;
         for(ConsoleSystem system:ConsoleSystem.values())if(system.enabled)for(File f:games(system)){count++;duration+=played(f);}
-        add(root,secondary(count+" games  •  "+LibraryStats.duration(duration)+" played"),14);
+        int pspCount=psp.games().size();count+=pspCount;
+        add(root,secondary(count+" games  •  "+LibraryStats.duration(duration)+" internal play time"),14);
         if(count==0){LinearLayout empty=card();add(empty,heading("Your games, one place",22),8);add(empty,secondary("Import your own game files. Open Emu detects the console automatically and keeps your saves on this device."),12);add(empty,button("Choose game files",v->pick()),0);add(root,empty,12);}
         else add(root,button("Browse all "+count+" games  ›",v->openLibrary(null,false)),12);
         File recent=recentGame();
@@ -221,6 +225,12 @@ public final class MainActivity extends Activity {
             }
             add(root,pair,8);
         }
+        LinearLayout portable=card();
+        TextView pspMark=heading("PSP",22);pspMark.setTextColor(ACCENT);add(portable,pspMark,6);
+        add(portable,heading("PlayStation Portable",17),4);
+        add(portable,secondary(pspCount+" linked games · External PPSSPP"),4);
+        portable.setOnClickListener(v->{libraryFilter=null;pspOnly=true;favoritesOnly=false;query="";libraryScrollY=0;sortMode=getPreferences(0).getInt("library_sort",1);showLibrary();});
+        add(root,portable,8);
         add(root,section("Settings"),0);
         add(root,button("Backup & restore",v->showBackupMenu()),8);
         add(root,button("Controller settings",v->chooseControllerConsole()),8);
@@ -367,7 +377,7 @@ public final class MainActivity extends Activity {
     private void showSystem(ConsoleSystem system){openLibrary(system,false);}
     private ArrayList<File> libraryFiles(){
         ArrayList<File> all=new ArrayList<>();
-        for(ConsoleSystem system:ConsoleSystem.values())if(system.enabled&&(libraryFilter==null||libraryFilter==system))Collections.addAll(all,games(system));
+        if(!pspOnly)for(ConsoleSystem system:ConsoleSystem.values())if(system.enabled&&(libraryFilter==null||libraryFilter==system))Collections.addAll(all,games(system));
         return all;
     }
     private void showLibrary(){
@@ -381,11 +391,11 @@ public final class MainActivity extends Activity {
         search.setHint("Search titles or consoles");search.setPadding(dp(14),dp(10),dp(14),dp(10));search.setBackground(shape(PANEL,12));search.setText(query);
         add(root,search,8);
         LinearLayout filters=row();
-        Spinner systemFilter=new Spinner(this);String[] systemNames=new String[ConsoleSystem.values().length+1];systemNames[0]="All systems";
+        Spinner systemFilter=new Spinner(this);String[] systemNames=new String[ConsoleSystem.values().length+2];systemNames[0]="All systems";systemNames[systemNames.length-1]="PSP";
         for(ConsoleSystem system:ConsoleSystem.values())systemNames[system.ordinal()+1]=system.shortLabel;
         ArrayAdapter<String> systemAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,systemNames);
         systemAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);systemFilter.setAdapter(systemAdapter);
-        systemFilter.setSelection(libraryFilter==null?0:libraryFilter.ordinal()+1);systemFilter.setContentDescription("Filter by console");
+        systemFilter.setSelection(pspOnly?systemNames.length-1:libraryFilter==null?0:libraryFilter.ordinal()+1);systemFilter.setContentDescription("Filter by console");
         filters.addView(systemFilter,new LinearLayout.LayoutParams(0,dp(48),1));
         Spinner sort=new Spinner(this);
         ArrayAdapter<String> sortAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"Name A–Z","Recently played","Most played"});
@@ -398,8 +408,9 @@ public final class MainActivity extends Activity {
         systemFilter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
                 if(gameList!=currentList||home||playing||detailsGame!=null)return;
-                ConsoleSystem next=position==0?null:ConsoleSystem.values()[position-1];
-                if(libraryFilter!=next){libraryFilter=next;libraryScrollY=0;renderGames();}
+                boolean external=position==systemNames.length-1;
+                ConsoleSystem next=position==0||external?null:ConsoleSystem.values()[position-1];
+                if(libraryFilter!=next||pspOnly!=external){libraryFilter=next;pspOnly=external;libraryScrollY=0;renderGames();}
             }
             public void onNothingSelected(AdapterView<?> parent){}
         });
@@ -421,10 +432,22 @@ public final class MainActivity extends Activity {
     private void renderGames(){
         if(gameList==null||home||playing||detailsGame!=null)return;
         gameList.removeAllViews();
-        ArrayList<File> fs=libraryFiles();
-        Collections.sort(fs,(x,y)->LibraryQuery.compare(displayName(x),gameKey(x),lastPlayed(x),played(x),displayName(y),gameKey(y),lastPlayed(y),played(y),sortMode));
-        int shown=0;int total=0;
-        for(File f:fs){
+        ArrayList<Object> entries=new ArrayList<>(libraryFiles());
+        if(libraryFilter==null)entries.addAll(psp.games());
+        Collections.sort(entries,(x,y)->LibraryQuery.compare(browseTitle(x),browseKey(x),browseRecent(x),browsePlayed(x),browseTitle(y),browseKey(y),browseRecent(y),browsePlayed(y),sortMode));
+        int shown=0,total=0;
+        for(Object entry:entries){
+            if(entry instanceof PspLinks.Game){
+                PspLinks.Game game=(PspLinks.Game)entry;
+                if(favoritesOnly&&!game.favorite)continue;
+                total++;
+                String text=LibraryQuery.normalize(game.title()+" PSP PlayStation Portable");
+                boolean match=true;
+                for(String term:LibraryQuery.normalize(query).split("\\s+"))if(!text.contains(term)){match=false;break;}
+                if(!match)continue;
+                shown++;add(gameList,pspTile(game),8);continue;
+            }
+            File f=(File)entry;
             if(favoritesOnly&&!favorite(f))continue;
             total++;
             ConsoleSystem system=systemOf(f);
@@ -446,11 +469,65 @@ public final class MainActivity extends Activity {
         if(shown==0){
             LinearLayout empty=card();
             add(empty,heading(total==0?(favoritesOnly?"No favorites yet":"No games here"):"No matching games",18),6);
-            add(empty,secondary(total==0?(favoritesOnly?"Tap the star beside a game to keep it here.":"Import game files to start playing."):"Try a different title or console."),8);
+            add(empty,secondary(total==0?(favoritesOnly?"Tap the star beside a game to keep it here.":pspOnly?"Import an ISO, CSO or PBP file to link a PSP game.":"Import game files to start playing."):"Try a different title or console."),8);
             if(favoritesOnly)add(empty,button("Browse library",v->openLibrary(null,false)),0);
             else if(total==0)add(empty,button("Import games",v->pick()),0);
             else add(empty,button("Clear filters",v->openLibrary(null,false)),0);
             add(gameList,empty,8);
+        }
+    }
+    private String browseTitle(Object entry){return entry instanceof File?displayName((File)entry):((PspLinks.Game)entry).title();}
+    private String browseKey(Object entry){return entry instanceof File?gameKey((File)entry):"psp_"+((PspLinks.Game)entry).id;}
+    private long browseRecent(Object entry){return entry instanceof File?lastPlayed((File)entry):((PspLinks.Game)entry).recent;}
+    private long browsePlayed(Object entry){return entry instanceof File?played((File)entry):0;}
+    private View pspTile(PspLinks.Game game){
+        LinearLayout tile=card(),r=row();r.setGravity(Gravity.CENTER_VERTICAL);
+        TextView icon=heading("PSP",16);icon.setTextColor(ACCENT);icon.setGravity(Gravity.CENTER);icon.setBackground(shape(BG,10));
+        r.addView(icon,new LinearLayout.LayoutParams(dp(60),dp(76)));
+        LinearLayout words=vertical();words.setPadding(dp(12),0,dp(4),0);
+        TextView label=heading(game.title(),16);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(label);
+        words.addView(secondary("PSP · External PPSSPP"));r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        Button star=button(game.favorite?"★":"☆",v->{psp.favorite(game);renderGames();});star.setTextColor(ACCENT);star.setContentDescription(game.favorite?"Remove favorite":"Add favorite");
+        r.addView(star,new LinearLayout.LayoutParams(dp(44),dp(48)));
+        Button info=button("⋯",v->pspOptions(game));info.setContentDescription("Options for "+game.title());r.addView(info,new LinearLayout.LayoutParams(dp(44),dp(48)));
+        tile.addView(r);tile.setOnClickListener(v->launchPsp(game));tile.setOnLongClickListener(v->{pspOptions(game);return true;});
+        return tile;
+    }
+    private void pspOptions(PspLinks.Game game){
+        new AlertDialog.Builder(this).setTitle(game.title()).setItems(new String[]{"Play in PPSSPP","Choose PPSSPP edition","Remove library link"},(d,i)->{
+            if(i==0)launchPsp(game);
+            else if(i==1)choosePspEdition(game);
+            else new AlertDialog.Builder(this).setTitle("Remove PSP link?").setMessage("Only the Open Emu library entry will be removed. Your original game file and PPSSPP saves stay unchanged.")
+                .setPositiveButton("Remove",(x,y)->{psp.remove(game);renderGames();}).setNegativeButton("Cancel",null).show();
+        }).setNegativeButton("Cancel",null).show();
+    }
+    private void pspMissing(){
+        new AlertDialog.Builder(this).setTitle("PPSSPP required").setMessage("PSP games run in the separate PPSSPP app. Install PPSSPP, PPSSPP Gold or PPSSPP Legacy, then return to Open Emu.")
+            .setPositiveButton("Official downloads",(d,w)->{
+                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.ppsspp.org/download/")));}catch(ActivityNotFoundException e){toast("Visit www.ppsspp.org/download/");}
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private void choosePspEdition(PspLinks.Game game){
+        ArrayList<Integer> available=psp.installed();if(available.isEmpty()){pspMissing();return;}
+        String[] names=new String[available.size()];
+        for(int i=0;i<names.length;i++)names[i]=PspLinks.LABELS[available.get(i)];
+        new AlertDialog.Builder(this).setTitle("Choose PSP emulator").setItems(names,(d,i)->{int edition=available.get(i);psp.setPreferred(edition);startPsp(game,edition);}).setNegativeButton("Cancel",null).show();
+    }
+    private void launchPsp(PspLinks.Game game){
+        ArrayList<Integer> available=psp.installed();if(available.isEmpty()){pspMissing();return;}
+        if(available.contains(psp.preferred()))startPsp(game,psp.preferred());
+        else if(available.size()==1)startPsp(game,available.get(0));
+        else choosePspEdition(game);
+    }
+    private void startPsp(PspLinks.Game game,int edition){
+        if(backupBusy||importing||coverBusy){toast("Another library operation is running");return;}
+        if(!saveGame())return;
+        try{
+            Intent intent=psp.launch(game,edition);
+            startActivity(intent);psp.launched(game);renderGames();
+        }catch(Exception e){
+            new AlertDialog.Builder(this).setTitle("Cannot open PSP game").setMessage((e.getMessage()==null?"The game file is unavailable.":e.getMessage())+"\n\nIf access has changed, select the original game file again with Import.")
+                .setPositiveButton("OK",null).show();
         }
     }
     private void renameGame(File f){
@@ -749,7 +826,7 @@ public final class MainActivity extends Activity {
                 }
                 boolean full=i==0;
                 new AlertDialog.Builder(this).setTitle(full?"Export full library":"Export saves & settings")
-                    .setMessage((full?"Includes your locally imported ROMs. Only transfer games you have the right to use. ":"ROMs are not included; reimport the same ROMs to use the restored progress. ")+"Includes saved cartridge RAM, saved state slots, covers, favorites, statistics, layouts and controller settings. The archive is not encrypted. Unsaved live game position is not included.")
+                    .setMessage((full?"Includes your locally imported ROMs. Only transfer games you have the right to use. ":"ROMs are not included; reimport the same ROMs to use the restored progress. ")+"Includes saved cartridge RAM, saved state slots, covers, favorites, statistics, layouts and controller settings for internal emulators. PSP links and PPSSPP saves are not included. The archive is not encrypted. Unsaved live game position is not included.")
                     .setPositiveButton("Choose destination",(x,y)->{
                         Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);intent.setType("application/zip");intent.addCategory(Intent.CATEGORY_OPENABLE);
                         String date=new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.ROOT).format(new Date());
@@ -858,7 +935,9 @@ public final class MainActivity extends Activity {
                     try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
                         if(c!=null&&c.moveToFirst()&&!c.isNull(0))name=c.getString(0);
                     }
-                    try(InputStream in=getContentResolver().openInputStream(uri);StagedRom imported=StagedRom.read(in,name,new File(getFilesDir(),"import-staging"))){
+                    if(PspFormat.supported(name)){
+                        if(psp.add(uri,name))added++;else duplicates++;
+                    }else try(InputStream in=getContentResolver().openInputStream(uri);StagedRom imported=StagedRom.read(in,name,new File(getFilesDir(),"import-staging"))){
                         ConsoleSystem target=imported.system;String id=hashFile(imported.file);
                         File directory=romDir(target);directory.mkdirs();File destination=new File(directory,id+"."+target.extension);
                         if(destination.isFile()){duplicates++;}

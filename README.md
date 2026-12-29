@@ -1,6 +1,6 @@
-# Open Emu • v0.6.0
+# Open Emu • v0.11.1
 
-Native Android Game Boy, Game Boy Color and Game Boy Advance emulator. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
+Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games can be linked and launched via the separately installed PPSSPP application. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
 ## Install
 
@@ -133,3 +133,10 @@ See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstrea
 - Restore stages and validates all entries before installing any. Versioned manifest with SHA-256 per entry, ROM hash/system checks, state envelope verification, image bounds, strict path/type/size validation. No extraction to arbitrary paths. Limits: 10,000 entries, 8 GiB expanded data, individual files bounded by type.
 - Conservative merge: existing files/preferences are kept, missing files/preferences restored, with counts. Restore ends any paused native session after flushing cartridge RAM. File installation rolls back newly installed files on ordinary IO failures; this is not a crash-atomic transaction. Interrupted restores can leave some new files installed. Save states are core/version/ABI dependent. Controller profiles may need remapping if Android descriptors change.
 - Uses Android document picker for local files or supported storage providers, no cloud synchronization, no new permissions. Backups must be trusted; checksums detect damage but are not authentication. Export only ROMs you may lawfully transfer. Host tests cover round trip, selective export, conflicts, corruption and traversal rejection.
+
+## v0.11.1 PSP companion integration
+- PlayStation Portable appears in the unified library, console filter and favorites. Import raw ISO, CSO or PBP through the Android picker; initial format-header screening only (PPSSPP determines actual game compatibility). ZIP files containing PSP games are not supported.
+- Stores persistent Android document URI references instead of copying multi-gigabyte game images. Deduplicates by URI, not file contents. Removing a link does not remove the original game or PPSSPP saves. File access may need to be granted again after relocation or reinstall.
+- Launches a separate installation of PPSSPP, Gold or Legacy using the official Android frontend protocol, a read-only content URI grant and --pause-menu-exit where supported. No emulator code or firmware is bundled, and no new storage or network permissions are requested. See https://www.ppsspp.org/docs/reference/front-end-integration/.
+- PSP graphics, audio, controls, state management and saves remain in PPSSPP; Open Emu tracks launch dates but not PSP play duration. Device-specific PSP URI links and PPSSPP data are excluded from Open Emu backup. Native PSP embedding, GPU renderer and GPL distribution review are future work.
+- Existing six internal cores, ROMs and saved data remain unchanged. Host test screens format signatures; actual PPSSPP handoff requires Android device testing.

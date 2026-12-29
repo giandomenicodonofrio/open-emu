@@ -7,8 +7,8 @@ android {
         applicationId 'io.openemu.mobile'
         minSdk 23
         targetSdk 34
-        versionCode 19
-        versionName '0.11.0'
+        versionCode 20
+        versionName '0.11.1'
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
     }
     def signingVars = ['OPENEMU_KEYSTORE_PATH','OPENEMU_STORE_PASSWORD','OPENEMU_KEY_ALIAS','OPENEMU_KEY_PASSWORD']
