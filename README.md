@@ -115,3 +115,8 @@ See app/src/main/cpp/vendor/peanut_gb.h and vendor/LICENSE (MiniGB APU). Upstrea
 - Visual layout editor: select any display or control, drag to position, pinch or +/- to resize, reset/cancel/done. Display aspect ratios preserved, positions normalized, separate saved layouts per console and portrait/landscape. Nintendo DS displays are independently editable; buttons over the lower screen take priority. Touch controls can be hidden for external controllers.
 - Modern compact home with quick import and two-column system catalog. Game cards launch directly; overflow opens details. Prior saves and ROMs remain unchanged. Old console-shell themes are no longer shown; filters, opacity, haptics and controller swaps remain.
 - New host tests cover geometry, layout persistence and input routing. Free-form controls may overlap; move or resize them in the editor. The floating menu stays fixed at the top right. No new native cores or save formats.
+
+## v0.10.2 Library UX
+- Persistent Home / Library / Favorites navigation outside the fullscreen player, global title and console search (accent-insensitive), system filter and deterministic sorting. Game taps launch directly, with details via overflow or long press. Back from player/details returns to the originating browse view, preserving filters and scroll position.
+- Batch document picker (up to 100 files), auto-detect systems using existing staged importer, skip existing ROM hashes without rewriting them, show counts and bounded per-file errors. Archives still accept a single supported ROM. No changes to native cores, saves or layout formats.
+- Host regression tests cover global search and sorting. Android interaction and large libraries still require device testing.

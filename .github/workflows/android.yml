@@ -85,6 +85,10 @@ jobs:
         run: |
           javac -d /tmp/openemu-library app/src/main/java/io/openemu/mobile/LibraryStats.java tests/LibrarySmoke.java
           java -cp /tmp/openemu-library io.openemu.mobile.LibrarySmoke
+      - name: Global library query test
+        run: |
+          javac -d /tmp/openemu-query app/src/main/java/io/openemu/mobile/ConsoleSystem.java app/src/main/java/io/openemu/mobile/LibraryQuery.java tests/LibraryQuerySmoke.java
+          java -cp /tmp/openemu-query io.openemu.mobile.LibraryQuerySmoke
       - name: Catalog smoke test
         run: |
           javac -d /tmp/openemu-catalog app/src/main/java/io/openemu/mobile/ConsoleSystem.java tests/CatalogSmoke.java
