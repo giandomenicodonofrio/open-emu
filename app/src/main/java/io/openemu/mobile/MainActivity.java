@@ -494,10 +494,11 @@ public final class MainActivity extends Activity {
         return tile;
     }
     private void pspOptions(PspLinks.Game game){
-        new AlertDialog.Builder(this).setTitle(game.title()).setItems(new String[]{"Play in Open Emu","Performance settings","PSP diagnostics","Remove library link"},(d,i)->{
+        new AlertDialog.Builder(this).setTitle(game.title()).setItems(new String[]{"Play in Open Emu","Performance settings","PSP diagnostics","Vulkan diagnostic","Remove library link"},(d,i)->{
             if(i==0)launchPsp(game);
             else if(i==1)showPspPerformance(game);
             else if(i==2)showPspDiagnostics();
+            else if(i==3)startActivity(new Intent(this,PspVulkanProbeActivity.class));
             else new AlertDialog.Builder(this).setTitle("Remove PSP link?").setMessage("Only the Open Emu library entry will be removed. Your original game file and PSP saves stay unchanged.")
                 .setPositiveButton("Remove",(x,y)->{psp.remove(game);renderGames();}).setNegativeButton("Cancel",null).show();
         }).setNegativeButton("Cancel",null).show();

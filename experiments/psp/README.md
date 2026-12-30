@@ -90,3 +90,6 @@ The GLES FBO is blitted into a TextureView window surface, with pbuffer context 
 
 ## Internal resolution (v0.12.1)
 Library > game overflow > Performance settings > Internal resolution. Choose 1x–4x; reopen the game to apply. OpenGL uses the selected FBO size, with a fixed 480x272 GPU downscale for compatibility Bitmap output. The software core runs at 1x. EGL resource failure and interrupted high-resolution sessions can fall back to 1x without deleting saves. Actual scale is displayed in performance stats and diagnostics. Higher resolution increases GPU and memory demands; start at 1x.
+
+## Vulkan feasibility (v0.12.2)
+The Vulkan diagnostic runs independently in :vulkan_probe, using libvulkan.so only at runtime. It checks a shared graphics/compute/present queue, swapchain transfer support, creates and presents a cleared image. A passed probe is necessary evidence for this proposed frontend path, not proof PPSSPP Vulkan compatibility. PPSSPP v1.19.3 needs retro_hw_render_context_negotiation_interface_vulkan v1 and retro_hw_render_interface_vulkan v5; its create_device callback expects a real surface, and its wrapped swapchain passes image ownership/synchronization via frontend callbacks. Implement and validate these before enabling the Vulkan gameplay option. The app continues to use GLES/JIT or software. On failure copy the report; no data is modified.
