@@ -38,6 +38,8 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     private final java.util.LinkedHashMap<Integer,Integer> padSticks=new java.util.LinkedHashMap<>();
     private final java.util.HashMap<Integer,Integer> padHats=new java.util.HashMap<>();
     private PadView view;private TextView status;private Button menu;
+    private AlertDialog activePlayerMenu;
+    private boolean pausedBeforeEdit;
     private TextureView videoView;
     private final Object surfaceLock=new Object();
     private Surface videoSurface;
@@ -89,8 +91,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         status=new TextView(this);status.setTextColor(Color.WHITE);status.setTextSize(15);status.setGravity(Gravity.CENTER);
         status.setText("Preparing PSP game…");status.setBackgroundColor(0xbb101820);
         FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER);status.setPadding(dp(20),dp(12),dp(20),dp(12));root.addView(status,sp);
-        menu=new Button(this);menu.setText("⋯");menu.setTextSize(23);menu.setContentDescription("PSP player menu");
-        menu.setOnClickListener(v->showMenu());FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.RIGHT);root.addView(menu,mp);
+        menu=UniversalPlayerChrome.attachMenu(this,root,v->showMenu());
         setContentView(root);immersive();
         new Thread(()->{synchronized(SESSION){runGame(uri,name);}},"psp-emulation").start();
     }
@@ -202,7 +203,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 if(actualMode==3){
                     synchronized(surfaceLock){if(initialGeneration!=surfaceGeneration&&!stopping)throw new IOException("Vulkan surface changed. Reopen the game to recover with OpenGL.");}
                 }else seenSurface=syncSurface(seenSurface);
-                if(!foreground||!focused||paused){
+                if(!PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)){
                     audio.active(false);
                     Thread.sleep(25);telemetry.pause(System.nanoTime());lastGuest=nativeGuestTime();continue;
                 }
@@ -248,27 +249,44 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             if(staged!=null)staged.delete();
         }
     }
+    private void finishEditor(boolean save){
+        if(view==null||!view.editing)return;
+        view.endEdit(save);menu.setText("⋯");menu.setContentDescription("Player menu");
+        paused=pausedBeforeEdit;PerformanceTelemetry.display(performanceOverlay,showStats,telemetry.overlay());immersive();
+    }
     private void showMenu(){
-        if(view.editing){view.endEdit(true);menu.setText("⋯");paused=false;PerformanceTelemetry.display(performanceOverlay,showStats,telemetry.overlay());return;}
+        if(view==null){finish();return;}
+        if(view.editing){finishEditor(true);return;}
+        if(activePlayerMenu!=null||isFinishing())return;
+        final boolean wasPaused=paused;
+        PlayerMenuModel.State state=new PlayerMenuModel.State(true,ready,wasPaused,hideControls,muted,showStats,true,true,1,actualMode,directPreferred);
         paused=true;clearInput();
-        String[] labels={"Resume","Edit screen & controls","Analog settings",hideControls?"Show touch controls":"Hide touch controls",muted?"Unmute":"Mute",showStats?"Hide performance stats":"Show performance stats",actualMode==3?"Vulkan video (restart to change)":directPreferred?"Use compatibility video":"Use direct GPU video","Performance report","Return to library"};
-        final boolean[] nested={false};
-        AlertDialog d=new AlertDialog.Builder(this).setTitle(title).setItems(labels,(dialog,i)->{
-            if(i==1){view.beginEdit();menu.setText("Done");PerformanceTelemetry.display(performanceOverlay,false,"");}
-            else if(i==2){nested[0]=true;showAnalogSettings();}
-            else if(i==3){hideControls=!hideControls;view.invalidate();}
-            else if(i==4)muted=!muted;
-            else if(i==5){showStats=!showStats;getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putBoolean("show_performance",showStats).apply();PerformanceTelemetry.display(performanceOverlay,showStats,telemetry.overlay());}
-            else if(i==6){
-                if(actualMode==3){Toast.makeText(this,"Select OpenGL in the library to change video path.",Toast.LENGTH_LONG).show();return;}
-                directPreferred=!directPreferred;
-                getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putBoolean("direct_video",directPreferred).apply();
-                synchronized(surfaceLock){surfaceGeneration++;}
+        activePlayerMenu=UniversalPlayerChrome.menu(this,title,"PSP",state,action->{
+            activePlayerMenu=null;if(stopping||isFinishing())return;
+            paused=PlayerMenuModel.restorePaused(wasPaused,action);
+            switch(action){
+                case RESUME:case PAUSE:case CANCEL:break;
+                case EDIT:pausedBeforeEdit=wasPaused;paused=true;view.beginEdit();menu.setText("Done");menu.setContentDescription("Save layout");PerformanceTelemetry.display(performanceOverlay,false,"");break;
+                case SETTINGS:paused=true;showAnalogSettings(wasPaused);break;
+                case TOUCH:hideControls=!hideControls;clearInput();view.invalidate();break;
+                case AUDIO:muted=!muted;break;
+                case STATS:
+                    showStats=!showStats;getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putBoolean("show_performance",showStats).apply();
+                    PerformanceTelemetry.display(performanceOverlay,showStats,telemetry.overlay());break;
+                case VIDEO:
+                    directPreferred=!directPreferred;
+                    getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putBoolean("direct_video",directPreferred).apply();
+                    synchronized(surfaceLock){surfaceGeneration++;}break;
+                case REPORT:{
+                    paused=true;AlertDialog report=PerformanceTelemetry.reportDialog(this,telemetry.report());
+                    report.setOnDismissListener(d->{paused=wasPaused;immersive();});report.show();break;
+                }
+                case EXIT:finish();break;
+                default:break;
             }
-            else if(i==7){nested[0]=true;AlertDialog report=PerformanceTelemetry.reportDialog(this,telemetry.report());report.setOnDismissListener(x->{paused=false;immersive();});report.show();}
-            else if(i==8)finish();
-        }).create();
-        d.setOnDismissListener(x->{if(!view.editing&&!nested[0])paused=false;immersive();});d.show();
+            immersive();
+        });
+        activePlayerMenu.show();
     }
     private SeekBar deadZoneControl(LinearLayout form,String label,int value,int max){
         TextView text=new TextView(this);text.setTextColor(Color.WHITE);text.setTextSize(15);
@@ -280,7 +298,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             public void onStopTrackingTouch(SeekBar s){}
         });return slider;
     }
-    private void showAnalogSettings(){
+    private void showAnalogSettings(boolean wasPaused){
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20),dp(12),dp(20),dp(8));form.setBackgroundColor(0xff141b24);
         TextView detail=new TextView(this);detail.setTextColor(0xffc7d0de);
@@ -293,7 +311,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             .setNeutralButton("Reset defaults",(x,y)->applyAnalog(8,15,false))
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Apply",(x,y)->applyAnalog(touch.getProgress(),pad.getProgress(),fine.isChecked())).create();
-        d.setOnDismissListener(x->{paused=false;immersive();});d.show();
+        d.setOnDismissListener(x->{paused=wasPaused;immersive();});d.show();
     }
     private void applyAnalog(int touch,int pad,boolean fine){
         touchDead=touch;padDead=pad;precision=fine;clearInput();
@@ -313,7 +331,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     @Override protected void onPause(){foreground=false;clearInput();super.onPause();}
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);focused=has;if(!has)clearInput();else immersive();}
     @Override protected void onDestroy(){stopping=true;replaceSurface(null);if(inputManager!=null)inputManager.unregisterInputDeviceListener(this);clearInput();super.onDestroy();}
-    @Override public void onBackPressed(){if(view!=null&&view.editing){view.endEdit(false);menu.setText("⋯");paused=false;}else showMenu();}
+    @Override public void onBackPressed(){if(view!=null&&view.editing)finishEditor(false);else showMenu();}
     private static int button(int key){
         switch(key){
             case KeyEvent.KEYCODE_BUTTON_A:return 2; // Cross
@@ -338,7 +356,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int bit=button(e.getKeyCode());
-        if(bit!=0&&ready&&foreground&&!paused&&focused){
+        if(bit!=0&&PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)){
             long k=((long)e.getDeviceId()<<32)|(e.getKeyCode()&0xffffffffL);
             if(e.getAction()==KeyEvent.ACTION_DOWN)heldKeys.put(k,bit);
             else if(e.getAction()==KeyEvent.ACTION_UP)heldKeys.remove(k);
@@ -360,7 +378,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         return PspAnalogInput.clamp(r.getFlat()/Math.min(-r.getMin(),r.getMax()),0,.7f);
     }
     @Override public boolean dispatchGenericMotionEvent(MotionEvent e){
-        if(ready&&foreground&&!paused&&focused&&e.isFromSource(InputDevice.SOURCE_JOYSTICK)&&e.getActionMasked()==MotionEvent.ACTION_MOVE){
+        if(PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)&&e.isFromSource(InputDevice.SOURCE_JOYSTICK)&&e.getActionMasked()==MotionEvent.ACTION_MOVE){
             float dead=Math.max(padDead/100f,Math.max(flat(e,MotionEvent.AXIS_X),flat(e,MotionEvent.AXIS_Y)));
             int value=PspAnalogInput.radial(normalized(e,MotionEvent.AXIS_X),normalized(e,MotionEvent.AXIS_Y),dead,precision);
             int id=e.getDeviceId();padSticks.remove(id);padSticks.put(id,value);
@@ -466,7 +484,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 }else if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL||a==MotionEvent.ACTION_POINTER_UP)drag=-1;
                 return true;
             }
-            if(a==MotionEvent.ACTION_CANCEL||hideControls||paused||!ready||!foreground||!focused){clear();return true;}
+            if(a==MotionEvent.ACTION_CANCEL||hideControls||!PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)){clear();return true;}
             Control stick=stickControl();RectF stickBox=stick==null?null:stick.box();
             if(a==MotionEvent.ACTION_DOWN)analogTouch.clear();
             // The stick can only be claimed by a new down inside its circle.

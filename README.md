@@ -1,4 +1,4 @@
-# Open Emu • v0.12.6
+# Open Emu • v0.13.0
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -204,3 +204,6 @@ All seven players expose Show performance stats and Performance report (copy to 
 
 ## v0.12.6 — Stability and compatibility
 Extended synthetic tests exercise all six native cores (600 extra frames each except DS 180) and a 3600-call three-session PSP fake-core bridge test. CI produces per-fixture JSON benchmark artifacts, with bounded timeouts, revision, completed frame count, CPU/wall time and peak host RSS. These are not game benchmarks. In-app performance reports now include weighted whole-session aggregates for completed measurement windows alongside the last 60 windows. The [compatibility matrix](COMPATIBILITY.md) and device protocol separate CI evidence from physical-device results. No emulator behavior or save format changed. Device validation remains an explicit release gate.
+
+## v0.13.0 — Universal Player Foundation
+Shared player menu model, Android menu button and modal menu for PSP and all six retro cores. Common actions have the same ordering and labels; unsupported features are omitted (PSP save states/speed, Vulkan video toggle). Opening the menu pauses gameplay and clears input; closing restores prior pause state unless explicitly changed. Settings, reports and layout editor preserve previous pause state; Back cancels editing or opens the player menu. Both players use the same readiness/foreground/focus/pause lifecycle policy. Retro core remains UI-thread-owned; PSP remains in its private process and native worker. No changes to native renderers, saves, speed or input mapping. UI/device lifecycle validation remains required; host tests cover capability filtering and all lifecycle flag combinations.

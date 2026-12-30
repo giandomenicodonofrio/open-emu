@@ -71,6 +71,7 @@ public final class MainActivity extends Activity {
     private GameSurface screen;
     private FrameLayout playerRoot;
     private Button playerMenu;
+    private AlertDialog activePlayerMenu;
     private LinearLayout editorBar;
     private boolean resumeAfterEdit;
     private PlayerProfile profile=PlayerProfile.defaults();
@@ -171,7 +172,7 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(out);
     }
     private void leavePlayer(){
-        playing=false;paused=true;clearInput();stopLoop();saveGame();
+        playing=false;paused=true;if(activePlayerMenu!=null){AlertDialog old=activePlayerMenu;activePlayerMenu=null;old.dismiss();}clearInput();stopLoop();saveGame();
         if(getRequestedOrientation()!=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         applyPlayerInsets();
@@ -579,12 +580,7 @@ public final class MainActivity extends Activity {
         playerRoot.addView(screen,new FrameLayout.LayoutParams(-1,-1));
         performanceOverlay=PerformanceTelemetry.attach(this,playerRoot);
         PerformanceTelemetry.display(performanceOverlay,showPerformance,telemetry.overlay());
-        playerMenu=button("⋯",v->showPlayerMenu(v));
-        playerMenu.setContentDescription("Player menu: pause, saves and settings");
-        playerMenu.setTextSize(25);playerMenu.setBackgroundTintList(ColorStateList.valueOf(0xbb253044));
-        FrameLayout.LayoutParams menuParams=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.RIGHT);
-        menuParams.topMargin=dp(4);menuParams.rightMargin=dp(4);
-        playerRoot.addView(playerMenu,menuParams);editorBar=null;
+        playerMenu=UniversalPlayerChrome.attachMenu(this,playerRoot,v->showPlayerMenu(v));editorBar=null;
         setContentView(playerRoot);syncLoop();
     }
     private void togglePause(){
@@ -638,44 +634,46 @@ public final class MainActivity extends Activity {
         setRequestedOrientation(landscapePreferred()?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     }
     private void showPlayerMenu(View anchor){
-        PopupMenu menu=new PopupMenu(this,anchor);
-        menu.getMenu().add(0,6,0,paused?"Resume":"Pause");
-        menu.getMenu().add(0,7,1,"Saves");
-        menu.getMenu().add(0,8,2,"Speed: "+speed+"× (tap to change)");
-        menu.getMenu().add(0,9,3,"Edit screen & controls");
-        menu.getMenu().add(0,10,4,screen.controlsHidden()?"Show touch controls":"Hide touch controls");
-        menu.getMenu().add(0,1,5,"Display & input settings");
-        menu.getMenu().add(0,2,6,muted?"Unmute":"Mute");
-        menu.getMenu().add(0,3,7,immersive?"Show system bars":"Fullscreen");
-        menu.getMenu().add(0,5,8,landscapePreferred()?"Switch to portrait":"Switch to landscape");
-        menu.getMenu().add(0,4,9,"Controls help");
-        menu.getMenu().add(0,12,10,"Physical controller settings");
-        menu.getMenu().add(0,13,11,showPerformance?"Hide performance stats":"Show performance stats");
-        menu.getMenu().add(0,14,12,"Performance report");
-        menu.getMenu().add(0,11,13,"Return to library");
-        menu.setOnMenuItemClickListener(item->{
-            switch(item.getItemId()){
-                case 6:togglePause();break;
-                case 7:showSaves();break;
-                case 8:speed=speed==1?2:speed==2?3:1;syncLoop();toast("Speed: "+speed+"×");break;
-                case 9:editLayout();break;
-                case 10:clearInput();screen.toggleControls();break;
-                case 11:returnToBrowse();break;
-                case 12:showControllerSettings(activeSystem);break;
-                case 13:showPerformance=!showPerformance;getPreferences(0).edit().putBoolean("show_performance",showPerformance).apply();PerformanceTelemetry.display(performanceOverlay,showPerformance,telemetry.overlay());break;
-                case 14:paused=true;syncLoop();PerformanceTelemetry.reportDialog(this,telemetry.report()).show();break;
-                case 1:showPlayerSettings();break;
-                case 2:muted=!muted;syncLoop();break;
-                case 3:immersive=!immersive;getPreferences(0).edit().putBoolean("player_immersive",immersive).apply();applyPlayerInsets();break;
-                case 5:
+        if(!playing||screen==null||screen.isEditing()||activePlayerMenu!=null)return;
+        final boolean wasPaused=paused;
+        PlayerMenuModel.State state=new PlayerMenuModel.State(false,loaded,wasPaused,screen.controlsHidden(),muted,showPerformance,immersive,landscapePreferred(),speed,0,false);
+        paused=true;syncLoop();
+        activePlayerMenu=UniversalPlayerChrome.menu(this,playerTitle,activeSystem.label,state,action->{
+            activePlayerMenu=null;if(!playing)return;
+            paused=PlayerMenuModel.restorePaused(wasPaused,action);
+            switch(action){
+                case RESUME:case CANCEL:syncLoop();break;
+                case PAUSE:saveGame();syncLoop();break;
+                case SAVES:showSaves();break;
+                case EDIT:editLayout();break;
+                case TOUCH:clearInput();screen.toggleControls();syncLoop();break;
+                case SETTINGS:showPlayerSettings();break;
+                case CONTROLLER:showControllerSettings(activeSystem);break;
+                case AUDIO:muted=!muted;syncLoop();break;
+                case STATS:
+                    showPerformance=!showPerformance;
+                    getPreferences(0).edit().putBoolean("show_performance",showPerformance).apply();
+                    PerformanceTelemetry.display(performanceOverlay,showPerformance,telemetry.overlay());syncLoop();break;
+                case REPORT:{
+                    paused=true;syncLoop();AlertDialog report=PerformanceTelemetry.reportDialog(this,telemetry.report());
+                    report.setOnDismissListener(d->{if(playing&&loaded){paused=wasPaused;syncLoop();}});report.show();break;
+                }
+                case SPEED:speed=speed==1?2:speed==2?3:1;syncLoop();toast("Speed: "+speed+"×");break;
+                case FULLSCREEN:
+                    immersive=!immersive;getPreferences(0).edit().putBoolean("player_immersive",immersive).apply();applyPlayerInsets();syncLoop();break;
+                case ORIENTATION:
                     getPreferences(0).edit().putBoolean(orientationKey(),!landscapePreferred()).apply();
-                    clearInput();if(screen!=null)screen.reset();applyGameOrientation();break;
-                case 4:
+                    clearInput();screen.reset();applyGameOrientation();syncLoop();break;
+                case HELP:{
                     paused=true;syncLoop();
-                    new AlertDialog.Builder(this).setTitle("Controls").setMessage("Use the translucent controls with multiple fingers. Open Edit screen & controls to move or resize every button and display. You can hide touch controls when using a physical controller. The DS lower screen accepts touch; buttons placed over it take priority.").setPositiveButton("OK",null).show();break;
+                    AlertDialog help=new AlertDialog.Builder(this).setTitle("Controls").setMessage("Use the translucent controls with multiple fingers. Open Edit screen & controls to move or resize each button and display. Hide touch controls when using a physical controller. The DS lower screen accepts touch; buttons placed over it take priority.").setPositiveButton("OK",null).create();
+                    help.setOnDismissListener(d->{if(playing&&loaded){paused=wasPaused;syncLoop();}});help.show();break;
+                }
+                case EXIT:returnToBrowse();break;
+                default:syncLoop();break;
             }
-            return true;
-        });menu.show();
+        });
+        activePlayerMenu.show();
     }
     private String profileKey(ConsoleSystem system){return "profile_"+system.id+"_";}
     private PlayerProfile loadProfile(ConsoleSystem system){
@@ -818,7 +816,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){
         if(playing&&screen!=null&&screen.isEditing()){finishLayout(false);return;}
-        if(playing){returnToBrowse();return;}
+        if(playing){showPlayerMenu(playerMenu);return;}
         if(detailsGame!=null){returnToBrowse();return;}
         if(!home){showHome();return;}
         if(loaded&&!saveGame())return;
@@ -1203,13 +1201,15 @@ public final class MainActivity extends Activity {
     }
     private void releaseAudio(){if(dsAudio!=null){dsAudio.close();dsAudio=null;}if(audio!=null){try{audio.pause();audio.flush();}catch(RuntimeException ignored){}audio.release();audio=null;}}
     private void stopLoop(){Choreographer.getInstance().removeFrameCallback(tick);releaseAudio();nextFrame=0;previousTick=0;if(telemetry!=null)telemetry.pause(System.nanoTime());recordPlay();}
+    private boolean canRunPlayer(){return PlayerMenuModel.canRun(playing&&loaded,foreground,hasWindowFocus(),paused,isFinishing());}
     private void syncLoop(){
         stopLoop();clearInput();
-        if(screen!=null){screen.reset();screen.setRunning(playing&&loaded&&foreground&&!paused);}
-        if(playing&&loaded&&foreground&&!paused){initAudio();lastSave=System.nanoTime();Choreographer.getInstance().postFrameCallback(tick);}
+        boolean running=canRunPlayer();
+        if(screen!=null){screen.reset();screen.setRunning(running);}
+        if(running){initAudio();lastSave=System.nanoTime();Choreographer.getInstance().postFrameCallback(tick);}
     }
     private void tick(long now){
-        if(!playing||!loaded||!foreground||paused)return;
+        if(!canRunPlayer())return;
         if(previousTick!=0)playMillis+=LibraryStats.elapsedMillis(previousTick,now);
         previousTick=now;
         long period=core.framePeriod()/speed;
@@ -1244,7 +1244,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();foreground=true;syncLoop();}
     @Override protected void onPause(){foreground=false;clearInput();stopLoop();saveGame();super.onPause();}
     @Override protected void onDestroy(){if(controllers!=null)controllers.close();stopLoop();core.close();super.onDestroy();}
-    @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(!has){clearInput();if(screen!=null)screen.reset();}else if(playing)applyPlayerInsets();}
+    @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(playing){if(has)applyPlayerInsets();syncLoop();}else if(!has)clearInput();}
     private void clearInput(){touchKeys=gamepadKeys=0;if(controllers!=null)controllers.clear();inputLatch.reset();core.resetTouch();}
     private void updateInput(){if(playing&&loaded&&foreground&&!paused&&hasWindowFocus()){inputLatch.update(touchKeys|gamepadKeys);telemetry.input();}else inputLatch.reset();}
     private int map(int k){switch(k){

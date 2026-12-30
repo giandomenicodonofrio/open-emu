@@ -1,12 +1,12 @@
 # Open Emu roadmap
 
-Updated for v0.12.6. Code implementation is not device validation.
+Updated for v0.13.0. Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
 | v0.11.9 | Seven integrated cores, PSP analog, unified APK | CI verified |
-| v0.12 | Performance & stability | In progress |
-| v0.13 | Universal player and advanced controls | Planned |
+| v0.12 | Performance & stability | Implementation complete; CI/device gate open |
+| v0.13 | Universal player and advanced controls | In progress |
 | v0.14 | Save states, quick saves, resume, rewind | Planned |
 | v0.15 | Library 2.0 | Planned |
 | v0.16 | Data portability and PSP backups | Planned |
@@ -19,10 +19,20 @@ Updated for v0.12.6. Code implementation is not device validation.
 - [x] v0.12.0: direct GLES presentation, editable overlay, readback fallback (CI verified; device test required)
 - [x] v0.12.1: per-game 1x–4x internal rendering resolution, GPU downscale fallback (CI verified; device tests required)
 - [ ] Vulkan feasibility and implementation if stable — v0.12.2 diagnostic + v0.12.3 opt-in PPSSPP Vulkan v1/v5 bridge implemented; CI verified; device validation pending, not marked stable
-- [x] v0.12.4: Nintendo DS raw framebuffer, latest-frame presentation and asynchronous 48 kHz audio (code; CI/device tests required)
+- [x] v0.12.4: Nintendo DS raw framebuffer, latest-frame presentation and asynchronous 48 kHz audio (CI verified; device tests required)
 - [x] v0.12.5: unified seven-core performance monitor, input-to-sample proxy, thermal state, bounded local report (code; CI/device tests required)
 - [ ] v0.12.6: extended host fixtures, JSON benchmark artifacts, session aggregates and compatibility protocol implemented; physical-device tests pending
 
 Implementation: all six workstreams have code or test infrastructure. Vulkan and real-device stability are not certified. See [COMPATIBILITY.md](COMPATIBILITY.md).
 
 Release gate: build succeeds, existing console regression tests pass, actual device validates video orientation, surface recreation, controls, speed and audio. No performance gain is asserted without measurements.
+
+## v0.13 checklist
+- [x] v0.13.0: shared player chrome, menu/action model, capability filtering and lifecycle policy (code; CI/device tests required)
+- [ ] Advanced common layout editor
+- [ ] Per-game touchscreen profiles
+- [ ] Configurable turbo and combinations
+- [ ] PSP physical controller profiles and mapping
+- [ ] Touch opacity and size controls
+
+Separate native player ownership and PSP process isolation are intentional; full editor/settings parity is subsequent work. The v0.12 physical-device validation gate remains open.

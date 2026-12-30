@@ -99,3 +99,6 @@ Opt-in per-game Experimental (Vulkan + JIT, 1x). The frontend loads Vulkan, crea
 
 ## Unified performance report (v0.12.5)
 PSP player menu > Show performance stats / Performance report. Uses actual guest microseconds for speed, counts fresh output submissions, measures native call wall time including pacing, and reports input publication-to-sample delay, heap allocation, Android thermal status and audio queue diagnostics. Last 60 windows in memory, copied manually. No actual display latency or GPU temperature measurement; no automatic upload. The old PSP-only FPS overlay is replaced by the shared monitor.
+
+## Universal player (v0.13.0)
+PSP uses the shared menu and lifecycle policy with retro cores, retaining its dedicated process and worker. Resume, pause, edit, touch controls, audio and performance have consistent placement. PSP-specific analog settings and GLES compatibility video remain accessible. Save-state and speed controls are omitted where not supported. Closing dialogs or cancelling edits restores the prior pause state. Back opens the menu (or cancels layout editing).
