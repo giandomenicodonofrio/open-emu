@@ -1,4 +1,4 @@
-# Open Emu • v0.13.2
+# Open Emu • v0.13.3
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -213,3 +213,6 @@ PSP and all six retro players share a toolbar and pointer-ID gesture engine: sel
 
 ## v0.13.2 — Per-game touchscreen layout profiles
 The universal editor now shows the active layout source. Done offers This game only, Console default (also clears this game's override), or Use console default (discard edits and remove only this game's override). All seven consoles inherit legacy console layouts until customized. Retro identity is the ROM hash, PSP identity is the persistent URI hash; PSP layouts remain landscape. Retro game overrides are orientation-specific, including snap preference. Existing console layouts and geometry encodings are preserved. Retro layout overrides and snap settings are included in library backups; PSP preferences remain private to its existing process/store and are not exported yet. This feature covers geometry and grid settings, not analog calibration, physical bindings, opacity or turbo; those are separate roadmap items. Host tests verify scope policy, namespacing and backup allowlist. Device verification remains required.
+
+## v0.13.3 — Product design early track
+Dark semantic design tokens, native reusable UI components and an application theme. Home prioritizes the latest opened game across retro and PSP, then recent games and a consistent seven-system grid. Four navigation destinations: Home, Library, Favorites, Settings. Settings groups controllers, backup, diagnostics and app information. Library/detail styling and player chrome use shared primitives. No core, ROM, save or layout format changes. PSP launch history is not a measured play-time counter or a live resume. Light/system theme, full library/detail/player redesign and device accessibility checks remain future work. See DESIGN_SYSTEM.md. The remaining Universal Player features are deferred, not removed; release numbering remains monotonic.

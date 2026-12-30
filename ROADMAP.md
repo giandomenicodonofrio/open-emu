@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.2. Code implementation is not device validation.
+Updated for v0.13.3. Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -10,7 +10,7 @@ Updated for v0.13.2. Code implementation is not device validation.
 | v0.14 | Save states, quick saves, resume, rewind | Planned |
 | v0.15 | Library 2.0 | Planned |
 | v0.16 | Data portability and PSP backups | Planned |
-| v0.17 | Product design, localization, accessibility | Planned |
+| v0.17 | Product design, localization, accessibility | In progress early (v0.13.3) |
 | v0.18 | Distribution, signing, updates | Planned |
 | v0.19 | Public beta and compatibility testing | Planned |
 | v1.0 | Stable public release | Planned |
@@ -29,10 +29,24 @@ Release gate: build succeeds, existing console regression tests pass, actual dev
 
 ## v0.13 checklist
 - [x] v0.13.0: shared player chrome, menu/action model, capability filtering and lifecycle policy (CI verified; device tests required)
-- [x] v0.13.1: shared advanced layout toolbar, gestures, grid, alignment, undo/redo and reset (code; CI/device tests required)
+- [x] v0.13.1: shared advanced layout toolbar, gestures, grid, alignment, undo/redo and reset (CI verified; device tests required)
 - [x] v0.13.2: per-game touchscreen geometry and grid overrides, inherited console defaults, scope selection and retro backup (code; CI/device tests required)
 - [ ] Configurable turbo and combinations
 - [ ] PSP physical controller profiles and mapping
 - [ ] Touch opacity and size controls
 
 Separate native player ownership and PSP process isolation are intentional; full editor/settings parity is subsequent work. The v0.12 physical-device validation gate remains open.
+
+## Product Design early track (v0.17 milestone)
+- [x] Semantic dark design system foundation (v0.13.3 code; CI/device verification pending)
+- [x] Home redesign and four-destination navigation (v0.13.3 code; CI/device verification pending)
+- [ ] Library redesign
+- [ ] Game detail redesign (including PSP)
+- [ ] Player and settings redesign (initial shared chrome/settings landing in v0.13.3)
+- [ ] Motion and transitions
+- [ ] Light/dark/system themes
+- [ ] Italian/English localization
+- [ ] Accessibility and controller navigation
+- [ ] Tablet/foldable layouts
+
+Product Design is intentionally pulled forward at the user's request. Universal Player remains 3/6 implemented; turbo, physical controller profiles and touch appearance are deferred, not abandoned. The previously proposed v0.13.3 turbo number is superseded by this monotonic product-design release. Future numbers follow actual release order. See [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).

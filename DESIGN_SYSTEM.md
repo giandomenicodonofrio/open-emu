@@ -1,0 +1,37 @@
+# Open Emu — Product Design v1
+Initial dark foundation, implemented in v0.13.3.
+
+## Principles
+- Play first. Latest game before systems or settings. Never claim a resumable state that is unavailable.
+- Local-first. No storefront, ads, account requirement or ROM downloads.
+- Consistency. Seven systems, one navigation model. Technical details remain discoverable rather than dominating the home.
+- Calm contrast. Dark graphite surfaces, restrained per-system accents, one primary action.
+
+## Tokens
+| Role | Value |
+|---|---|
+| Background | #101217 |
+| Surface | #191D25 |
+| Elevated | #242A35 |
+| Border | #303845 |
+| Primary text | #F3F5FA |
+| Secondary text | #AEB8C9 |
+| Accent | #B5CAFF |
+| On accent | #101A30 |
+| Danger | #FFB4AD |
+
+Spacing: 4 / 8 / 12 / 16 / 20 / 24 dp. Card radius 16 dp, control radius 12 dp. Primary typography: native sans-serif, page title 30 sp, section 20 sp, body 15 sp, secondary 13 sp. Minimum target baseline 48 dp, responsive wrapping and system font scaling. Host test checks token contrast >= 4.5:1 for normal text on intended surfaces; it is not a full accessibility audit.
+
+## Navigation
+Home: last opened title (real live resume only when retro core still loaded), recent titles, game count, systems. Library: search, filter, sort, open. Favorites: filtered library. Settings: gameplay, storage, diagnostics, about. Back from player opens player menu; returning from details preserves existing navigation. PSP recent uses last opened timestamp, not tracked duration.
+
+## Implementation
+- DesignTokens.java: semantic tokens and contrast checks.
+- ProductUi.java: rounded native buttons, ripple states, typography and vector navigation icons.
+- OpenEmuTheme: dark system theme with unified accent.
+- Shared player menu and editor primitives reuse the foundation.
+- Existing native Views and core boundaries remain unchanged; no new dependencies.
+- Existing cover images only; missing artwork uses console labels, not invented covers.
+
+## Validation checklist
+Test empty and populated home, PSP and retro recent entries, favorite filters, settings/backup navigation, Back, return from PSP, rotated player, 320dp width, large font scaling and screen reader. Check focus and controller navigation manually. Full adaptive layout, light mode, localization and motion are subsequent milestones.

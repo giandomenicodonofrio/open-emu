@@ -17,7 +17,7 @@ final class UniversalPlayerChrome {
     static Button attachMenu(Activity a,FrameLayout root,View.OnClickListener click){
         Button b=new Button(a);b.setText("⋯");b.setAllCaps(false);b.setTextSize(25);b.setTextColor(Color.WHITE);
         b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(0,0,0,0);
-        b.setBackgroundTintList(ColorStateList.valueOf(0xbb253044));
+        b.setBackground(ProductUi.ripple(a,0xd9242a35,DesignTokens.CONTROL_RADIUS,false));
         b.setContentDescription("Player menu: pause, controls, performance and library");
         b.setOnClickListener(click);
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(a,48),dp(a,48),Gravity.TOP|Gravity.RIGHT);

@@ -81,7 +81,7 @@ final class PerformanceTelemetry {
     }
     static TextView attach(Activity a,FrameLayout root){
         TextView t=new TextView(a);t.setTextColor(Color.WHITE);t.setTextSize(10);
-        t.setTypeface(Typeface.MONOSPACE);t.setBackgroundColor(0xd0101820);
+        t.setTypeface(Typeface.MONOSPACE);t.setBackground(ProductUi.shape(a,0xd0191d25,8,false));
         t.setPadding(8,5,8,5);t.setMaxLines(5);t.setClickable(false);
         t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         float density=a.getResources().getDisplayMetrics().density;

@@ -29,7 +29,7 @@ final class LayoutEditorChrome {
     private static Button button(Activity a,String label,String description,View.OnClickListener click){
         Button b=new Button(a);b.setText(label);b.setContentDescription(description);b.setTextSize(12);b.setAllCaps(false);
         b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);b.setPadding(dp(a,8),0,dp(a,8),0);
-        b.setTextColor(0xfff3f6fc);b.setBackgroundTintList(ColorStateList.valueOf(0xff253044));b.setOnClickListener(click);return b;
+        b.setTextColor(DesignTokens.TEXT);b.setBackground(ProductUi.ripple(a,DesignTokens.ELEVATED,DesignTokens.CONTROL_RADIUS,false));b.setOnClickListener(click);return b;
     }
     static LinearLayout attach(Activity a,FrameLayout root,Target target){
         LinearLayout bar=new LinearLayout(a);bar.setOrientation(LinearLayout.HORIZONTAL);bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -51,7 +51,7 @@ final class LayoutEditorChrome {
         tools.addView(button(a,"Redo","Redo layout change",v->target.redo()));
         tools.addView(button(a,"Reset","Restore default layout",v->new AlertDialog.Builder(a).setTitle("Restore default layout?").setMessage("You can undo this change before saving.").setPositiveButton("Reset",(d,w)->target.reset()).setNegativeButton("Cancel",null).show()));
         bar.addView(button(a,"Cancel","Discard layout changes",v->target.finish(LayoutProfile.Scope.CANCEL)),new LinearLayout.LayoutParams(dp(a,64),dp(a,48)));
-        Button done=button(a,"Done","Save layout changes",v->chooseScope(a,target));done.setTextColor(0xff101720);done.setBackgroundTintList(ColorStateList.valueOf(0xffa9c7ff));
+        Button done=button(a,"Done","Save layout changes",v->chooseScope(a,target));ProductUi.primary(done);
         bar.addView(done,new LinearLayout.LayoutParams(dp(a,58),dp(a,48)));
         root.addView(bar,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         return bar;
