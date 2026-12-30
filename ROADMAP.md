@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.7. Code implementation is not device validation.
+Updated for v0.13.8. Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -11,7 +11,7 @@ Updated for v0.13.7. Code implementation is not device validation.
 | v0.15 | Library 2.0 | Planned |
 | v0.16 | Data portability and PSP backups | Planned |
 | v0.17 | Product design, localization, accessibility | In progress early (v0.13.3–0.13.7) |
-| v0.18 | Distribution, signing, updates | Planned |
+| v0.18 | Distribution, signing, updates | In progress early (signing safeguards) |
 | v0.19 | Public beta and compatibility testing | Planned |
 | v1.0 | Stable public release | Planned |
 
@@ -38,12 +38,12 @@ Release gate: build succeeds, existing console regression tests pass, actual dev
 Separate native player ownership and PSP process isolation are intentional; full editor/settings parity is subsequent work. The v0.12 physical-device validation gate remains open.
 
 ## Product Design early track (v0.17 milestone)
-- [x] Semantic dark design system foundation (v0.13.3 code; CI/device verification pending)
-- [x] Home redesign and four-destination navigation (v0.13.3 code; CI/device verification pending)
-- [x] Library redesign: persistent grid/list, cover tiles, console chips, search/sort and bounded initial results (v0.13.4 code; CI/device verification pending)
-- [x] Universal game detail redesign including PSP, capability-aware activity and saved progress, local PSP cover import (v0.13.5 code; CI/device verification pending)
-- [x] Player and settings redesign: grouped pause panel, settings rows, shared control appearance and PSP opacity (v0.13.6 code; CI/device verification pending)
-- [x] Motion and transitions: bounded UI entrances, explicit filter/mode feedback, reduced motion and system-scale guards (v0.13.7 code; CI/device verification pending)
+- [x] Semantic dark design system foundation (v0.13.3 code; CI verified in v0.13.7; device verification pending)
+- [x] Home redesign and four-destination navigation (v0.13.3 code; CI verified in v0.13.7; device verification pending)
+- [x] Library redesign: persistent grid/list, cover tiles, console chips, search/sort and bounded initial results (v0.13.4 code; CI verified in v0.13.7; device verification pending)
+- [x] Universal game detail redesign including PSP, capability-aware activity and saved progress, local PSP cover import (v0.13.5 code; CI verified in v0.13.7; device verification pending)
+- [x] Player and settings redesign: grouped pause panel, settings rows, shared control appearance and PSP opacity (v0.13.6 code; CI verified in v0.13.7; device verification pending)
+- [x] Motion and transitions: bounded UI entrances, explicit filter/mode feedback, reduced motion and system-scale guards (v0.13.7 code; CI verified in v0.13.7; device verification pending)
 - [ ] Light/dark/system themes
 - [ ] Italian/English localization
 - [ ] Accessibility and controller navigation
@@ -52,3 +52,15 @@ Separate native player ownership and PSP process isolation are intentional; full
 Product Design is intentionally pulled forward at the user's request. Universal Player remains 3/6 implemented; turbo, physical controller profiles and touch appearance are deferred, not abandoned. The previously proposed v0.13.3 turbo number is superseded by this monotonic product-design release. Future numbers follow actual release order. See [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
 
 Build correction: v0.13.3 lint rejected the API 27 navigation-bar theme attribute in base resources. v0.13.6 uses version-qualified resources, without disabling lint or raising minSdk. Earlier design APKs require build verification.
+
+## Engineering Foundation (priority track after v0.13.7 review)
+- [x] v0.13.8: signing preflight, certificate pinning, DEV labelling, signature metadata and regression tests (code; CI pending)
+- [ ] Owner configures persistent key/secrets and public certificate pin; verify two successive APKs and safe migration from prior debug installs
+- [ ] v0.13.9: complete PSP backup and migration
+- [ ] v0.13.10: fast CI and Android instrumented tests
+- [ ] v0.13.11: incremental MainActivity refactor
+- [ ] v0.13.12: typed shared game model
+- [ ] v0.13.13: dedicated retro emulation worker
+- [ ] Resume product design and remaining player work after consolidation
+
+The persistent signing gate remains open until the owner configures the key and upgrade compatibility is tested. Never uninstall an existing app before backing up and verifying PSP and retro data. Earlier debug APKs have different signing certificates.

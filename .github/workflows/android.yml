@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      require_persistent_signing:
+        description: "Fail unless a persistent signing key and pinned certificate are configured"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -10,6 +15,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: Signing policy regression test
+        run: python3 tests/test_signing_policy.py
       - name: Motion design policy regression test
         run: |
           javac -d /tmp/openemu-motion app/src/main/java/io/openemu/mobile/MotionPolicy.java tests/MotionPolicySmoke.java
@@ -100,6 +107,22 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      - name: Signing configuration preflight
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.OPENEMU_KEYSTORE_B64 }}
+          OPENEMU_STORE_PASSWORD: ${{ secrets.OPENEMU_STORE_PASSWORD }}
+          OPENEMU_KEY_ALIAS: ${{ secrets.OPENEMU_KEY_ALIAS }}
+          OPENEMU_KEY_PASSWORD: ${{ secrets.OPENEMU_KEY_PASSWORD }}
+          OPENEMU_CERT_SHA256: ${{ vars.OPENEMU_CERT_SHA256 }}
+          REQUIRE_PERSISTENT_SIGNING: ${{ inputs.require_persistent_signing || false }}
+        run: |
+          set -eu
+          mode="$(python3 scripts/signing-policy.py preflight)"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          if [ "$mode" = development ]; then
+            echo "::warning::Temporary debug signature. This APK is not guaranteed to update existing installations. Back up saves before migration."
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -318,13 +341,20 @@ jobs:
               print("Embedded PSP libraries and assets verified.")
           PY
       - name: Prepare verified APK and corresponding source
+        env:
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+          OPENEMU_CERT_SHA256: ${{ vars.OPENEMU_CERT_SHA256 }}
         run: |
           set -eu
           dist="$RUNNER_TEMP/openemu-dist"
           src="$RUNNER_TEMP/openemu-corresponding-source"
           mkdir -p "$dist" "$src/OpenEmu" "$src/PPSSPP"
-          cp app/build/outputs/apk/debug/app-debug.apk "$dist/OpenEmu-0.13.7-PSP-arm64.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$dist/OpenEmu-0.13.7-PSP-arm64.apk"
+          suffix=""
+          if [ "$SIGNING_MODE" = development ]; then suffix="-DEV"; fi
+          apk="$dist/OpenEmu-0.13.8-PSP-arm64$suffix.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/openemu-certificate.txt"
+          python3 scripts/signing-policy.py verify --mode "$SIGNING_MODE" --report "$RUNNER_TEMP/openemu-certificate.txt" --apk "$apk" --output "$dist/SIGNING.json" --revision "$GITHUB_SHA" --version 0.13.8
           # Exact project checkout, then the actual vendor sources used by the build.
           git archive HEAD | tar -xf - -C "$src/OpenEmu"
           mkdir -p "$src/OpenEmu/app/src/main/cpp/vendor"
@@ -338,21 +368,23 @@ jobs:
           cp "$src/PPSSPP-REVISION.txt" "$src/PPSSPP/.openemu-source-revision"
           cp .openemu-psp/assets/OPENEMU-DISTRIBUTION.txt "$src/OpenEmu/DISTRIBUTION.txt"
           cp .openemu-psp/assets/OPENEMU-GPL-COPYING.txt "$src/OpenEmu/COPYING"
-          tar -C "$src" -czf "$dist/OpenEmu-0.13.7-corresponding-source.tar.gz" .
+          tar -C "$src" -czf "$dist/OpenEmu-0.13.8-corresponding-source.tar.gz" .
           cd "$dist"
-          sha256sum *.apk *.tar.gz > SHA256SUMS.txt
+          sha256sum *.apk *.tar.gz SIGNING.json > SHA256SUMS.txt
       - name: Publish corresponding source
         uses: actions/upload-artifact@v4
         with:
           name: open-emu-corresponding-source
-          path: ${{ runner.temp }}/openemu-dist/OpenEmu-0.13.7-corresponding-source.tar.gz
+          path: ${{ runner.temp }}/openemu-dist/OpenEmu-0.13.8-corresponding-source.tar.gz
           if-no-files-found: error
           retention-days: 30
       - name: Publish default APK (PSP included)
         uses: actions/upload-artifact@v4
         with:
           name: open-emu-android
-          path: ${{ runner.temp }}/openemu-dist/OpenEmu-0.13.7-PSP-arm64.apk
+          path: |
+            ${{ runner.temp }}/openemu-dist/OpenEmu-0.13.8-PSP-arm64*.apk
+            ${{ runner.temp }}/openemu-dist/SIGNING.json
           if-no-files-found: error
           retention-days: 30
       - name: Publish SHA-256 checksums
@@ -363,7 +395,15 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Installation summary
+        env:
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
         run: |
-          echo '## Open Emu v0.13.7 — PSP included' >> "$GITHUB_STEP_SUMMARY"
+          echo '## Open Emu v0.13.8 — PSP included' >> "$GITHUB_STEP_SUMMARY"
           echo 'Download **open-emu-android** in Artifacts. This is the single ARM64 APK with all seven cores. No external PSP app is needed.' >> "$GITHUB_STEP_SUMMARY"
+          echo "Signing mode: **$SIGNING_MODE**. See SIGNING.json inside the Android artifact for the APK hash and certificate." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$SIGNING_MODE" = development ]; then
+            echo '**DEV: temporary signature. Do not uninstall a previous installation without exporting and verifying all saves, including PSP.**' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Persistent certificate verified. Updates require the same installed certificate and a compatible version code. This remains a debuggable development APK, not a public stable release.' >> "$GITHUB_STEP_SUMMARY"
+          fi
           echo 'The corresponding source and checksums are published in separate artifacts from this same run. PSP device runtime and performance are still experimental.' >> "$GITHUB_STEP_SUMMARY"
