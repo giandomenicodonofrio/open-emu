@@ -14,6 +14,8 @@ if [ ! -f "$dest/.openemu-revision" ] || [ "$(cat "$dest/.openemu-revision")" !=
   mv "$tmp/source" "$dest"
 fi
 test -f "$dest/src/libretro.c"
+python3 "$root/scripts/patch-skyemu.py" "$dest"
+python3 "$root/scripts/patch-skyemu.py" "$dest"
 
 # Only native sources are compiled. Remove unrelated Gradle wrapper binaries
 # shipped with the standalone SkyEmu/SDL Android examples. Never execute them.

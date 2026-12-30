@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <android/bitmap.h>
 #include "nds_adapter.h"
 #define JNI_FN(name) Java_io_openemu_mobile_NdsCore_##name
 JNIEXPORT jint JNICALL JNI_FN(nativeOpenFile)(JNIEnv* e,jclass c,jstring path,jbyteArray save){
@@ -24,3 +25,25 @@ JNIEXPORT jbyteArray JNICALL JNI_FN(nativeSave)(JNIEnv* e,jclass c){
 }
 JNIEXPORT void JNICALL JNI_FN(nativeTouch)(JNIEnv* e,jclass c,jint x,jint y,jboolean down){(void)e;(void)c;nds_touch(x,y,down);}
 JNIEXPORT void JNICALL JNI_FN(nativeClose)(JNIEnv* e,jclass c){(void)e;(void)c;nds_close();}
+
+/* Advance the core once; pixel transfer is deferred until the last frame
+ * of the display tick. Touch and audio are still consumed every guest frame. */
+JNIEXPORT jint JNICALL JNI_FN(nativeStep)(JNIEnv* e,jclass c,jint keys,jshortArray sound){
+    (void)c;if(!sound||(*e)->GetArrayLength(e,sound)<8192||!nds_frame(keys))return -1;
+    int n=nds_audio_count();if(n>0)(*e)->SetShortArrayRegion(e,sound,0,n,(const jshort*)nds_audio());return n;
+}
+JNIEXPORT jboolean JNICALL JNI_FN(nativePresent)(JNIEnv* e,jclass c,jobject bitmap){
+    (void)c;AndroidBitmapInfo info;void *pixels=NULL;
+    if(!bitmap||AndroidBitmap_getInfo(e,bitmap,&info)!=ANDROID_BITMAP_RESULT_SUCCESS||
+       info.width!=256||info.height!=384||info.format!=ANDROID_BITMAP_FORMAT_RGBA_8888||info.stride<256*4)
+        return JNI_FALSE;
+    if(AndroidBitmap_lockPixels(e,bitmap,&pixels)!=ANDROID_BITMAP_RESULT_SUCCESS)return JNI_FALSE;
+    int ok=nds_copy_rgba(pixels,info.stride);
+    int result=AndroidBitmap_unlockPixels(e,bitmap);
+    return ok&&result==ANDROID_BITMAP_RESULT_SUCCESS?JNI_TRUE:JNI_FALSE;
+}
+JNIEXPORT jboolean JNICALL JNI_FN(nativeCopyArgb)(JNIEnv* e,jclass c,jintArray frame){
+    (void)c;if(!frame||(*e)->GetArrayLength(e,frame)!=256*384)return JNI_FALSE;
+    (*e)->SetIntArrayRegion(e,frame,0,256*384,(const jint*)nds_video());
+    return (*e)->ExceptionCheck(e)?JNI_FALSE:JNI_TRUE;
+}

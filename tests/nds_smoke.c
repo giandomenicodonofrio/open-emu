@@ -15,6 +15,13 @@ int main(void){
     FILE* out=fdopen(fd,"wb");assert(out);assert(fwrite(r,1,1024*1024,out)==1024*1024);fclose(out);free(r);
     assert(nds_open_file(path,NULL,0)==0);
     for(int i=0;i<3;i++){nds_touch(128,96,i==1);assert(nds_frame(i==1?1|1024:0));}
-    assert(nds_video()!=NULL);assert(nds_audio_count()>=0);assert(nds_battery_size()<=8*1024*1024);
+    const uint32_t *argb=nds_video();assert(argb);assert(nds_audio_count()>=0&&nds_audio_count()%2==0);assert(nds_battery_size()<=8*1024*1024);
+    const size_t stride=256*4+16;uint8_t *rgba=malloc(stride*384);assert(rgba);memset(rgba,0x5a,stride*384);
+    assert(!nds_copy_rgba(rgba,256*4-1));assert(nds_copy_rgba(rgba,stride));
+    for(int y=0;y<384;y++){
+        for(int x=0;x<256;x++){const uint8_t *p=rgba+y*stride+x*4;uint32_t expected=0xff000000u|((uint32_t)p[0]<<16)|((uint32_t)p[1]<<8)|p[2];assert(p[3]==255&&argb[y*256+x]==expected);}
+        for(size_t x=256*4;x<stride;x++)assert(rgba[y*stride+x]==0x5a);
+    }
+    free(rgba);
     nds_close();unlink(path);puts("DS native load/frame/touch smoke passed");
 }

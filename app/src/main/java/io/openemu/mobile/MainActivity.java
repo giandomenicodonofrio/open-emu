@@ -62,6 +62,7 @@ public final class MainActivity extends Activity {
     private String gameId;
     private byte[] lastRam=new byte[0];
     private AudioTrack audio;
+    private PspAudioOutput dsAudio;
     private String playerTitle;
     private GameSurface screen;
     private FrameLayout playerRoot;
@@ -1174,7 +1175,8 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Cancel",null).show();
     }
     private void initAudio(){
-        if(muted||speed!=1||audio!=null)return;
+        if(muted||speed!=1||audio!=null||dsAudio!=null)return;
+        if(core instanceof NdsCore){dsAudio=new PspAudioOutput(core.sampleRate(),"nds-audio");dsAudio.active(true);return;}
         try {
             int min=AudioTrack.getMinBufferSize(core.sampleRate(),AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT);
             if(min<=0)return;
@@ -1184,7 +1186,7 @@ public final class MainActivity extends Activity {
             audio.play();
         }catch(RuntimeException e){releaseAudio();}
     }
-    private void releaseAudio(){if(audio!=null){try{audio.pause();audio.flush();}catch(RuntimeException ignored){}audio.release();audio=null;}}
+    private void releaseAudio(){if(dsAudio!=null){dsAudio.close();dsAudio=null;}if(audio!=null){try{audio.pause();audio.flush();}catch(RuntimeException ignored){}audio.release();audio=null;}}
     private void stopLoop(){Choreographer.getInstance().removeFrameCallback(tick);releaseAudio();nextFrame=0;previousTick=0;recordPlay();}
     private void syncLoop(){
         stopLoop();clearInput();
@@ -1198,15 +1200,23 @@ public final class MainActivity extends Activity {
         long period=core.framePeriod()/speed;
         if(nextFrame==0||now-nextFrame>period*5)nextFrame=now;
         int n=0;
-        while(now>=nextFrame&&n<speed+2){
+        NdsCore ds=core instanceof NdsCore?(NdsCore)core:null;
+        int limit=ds==null?speed+2:speed+1;
+        while(now>=nextFrame&&n<limit){
             n++;
-            if(!core.frame(inputLatch.nextFrame(),frame,sound)){
+            int keys=inputLatch.nextFrame();
+            if(!(ds==null?core.frame(keys,frame,sound):ds.step(keys,sound))){
                 stopLoop();core.close();loaded=false;toast("Emulation stopped: core error");screen.invalidate();return;
             }
+            if(dsAudio!=null)dsAudio.offer(sound,core.audioProduced());
             if(audio!=null){try{if(audio.write(sound,0,core.audioProduced(),AudioTrack.WRITE_NON_BLOCKING)<0)releaseAudio();}catch(RuntimeException e){releaseAudio();}}
             nextFrame+=period;
         }
-        if(n>0){bitmap.setPixels(frame,0,core.width(),0,0,core.width(),core.height());screen.invalidate();}
+        if(n>0){
+            if(ds==null)bitmap.setPixels(frame,0,core.width(),0,0,core.width(),core.height());
+            else if(!ds.present(bitmap,frame)){stopLoop();core.close();loaded=false;toast("DS video transfer failed");screen.invalidate();return;}
+            screen.postInvalidateOnAnimation();
+        }
         if(now-lastSave>5_000_000_000L){saveGame();recordPlay();lastSave=now;}
         Choreographer.getInstance().postFrameCallback(tick);
     }

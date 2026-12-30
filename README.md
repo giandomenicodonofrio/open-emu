@@ -1,4 +1,4 @@
-# Open Emu • v0.12.3
+# Open Emu • v0.12.4
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -195,3 +195,6 @@ PSP game overflow > Vulkan diagnostic performs an opt-in native Android test in 
 
 ## v0.12.3 — Experimental Vulkan gameplay bridge
 Adds an opt-in Vulkan + JIT profile at 1x, using pinned PPSSPP v1 negotiation/v5 image exchange and an Android swapchain. The frontend blits GPU images with explicit image barriers, queue locking, fences and synchronous presentation. OpenGL remains default and supports 1x–4x. Vulkan preflight failures fall back to OpenGL; failed sessions retry a safer backend on reopening. Surface loss requires reopening; direct-video toggle is GLES only. This is experimental code, not certified on a real device. Diagnostic pass is recommended but does not guarantee game compatibility. No ROM/save migration. The host policy and fallback tests do not exercise real Vulkan rendering.
+
+## v0.12.4 Nintendo DS performance
+The pinned SkyEmu v5 DS callback now exposes private RGBA data directly to Open Emu; no intermediate XRGB conversion. Core stepping and presentation are separate, so catch-up frames still emulate video/audio and input, but only the last frame is copied into the Android Bitmap (with stride-aware native write and Java ARGB fallback). Both screens are transferred together. DS uses a dedicated 48 kHz PCM consumer with 80 ms prefill, bounded buffering and fades. Normal-speed catch-up is limited to two steps per display callback; core timing remains unchanged. Existing layouts, touch, saves and other cores remain compatible. The DS core still steps on the UI thread; dedicated emulation worker and device benchmarks are future work. Host tests verify RGBA/ARGB parity, row padding, both screens, and synthetic core load/frame/touch. No measured performance gain is asserted.

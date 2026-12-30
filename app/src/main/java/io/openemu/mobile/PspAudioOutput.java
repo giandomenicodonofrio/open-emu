@@ -8,15 +8,19 @@ import android.os.Process;
 
 /** Independent PCM consumer. Never writes AudioTrack on the emulation thread. */
 final class PspAudioOutput implements AutoCloseable {
-    private static final int RATE=44100,BLOCK=441,TRACK_FRAMES=2646;
-    private final PspPcmQueue queue=new PspPcmQueue(11025,3528); // 250 ms max, 80 ms prebuffer
+    private final int RATE,BLOCK,TRACK_FRAMES;
+    private final PspPcmQueue queue; // 250 ms max, 80 ms prebuffer
     private final Object gate=new Object();
     private final Thread worker;
     private volatile boolean closed,active,available;
     private int generation;
     private volatile int deviceUnderruns;
-    PspAudioOutput(){
-        worker=new Thread(this::run,"psp-audio");worker.start();
+    PspAudioOutput(){this(44100,"psp-audio");}
+    PspAudioOutput(int rate,String threadName){
+        if(rate!=44100&&rate!=48000)throw new IllegalArgumentException("Unsupported PCM rate");
+        RATE=rate;BLOCK=rate/100;TRACK_FRAMES=rate*60/1000;
+        queue=new PspPcmQueue(rate/4,rate*80/1000);
+        worker=new Thread(this::run,threadName);worker.start();
     }
     void active(boolean enabled){
         synchronized(gate){
