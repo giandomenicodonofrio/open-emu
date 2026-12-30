@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.3. Code implementation is not device validation.
+Updated for v0.13.4. Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -10,7 +10,7 @@ Updated for v0.13.3. Code implementation is not device validation.
 | v0.14 | Save states, quick saves, resume, rewind | Planned |
 | v0.15 | Library 2.0 | Planned |
 | v0.16 | Data portability and PSP backups | Planned |
-| v0.17 | Product design, localization, accessibility | In progress early (v0.13.3) |
+| v0.17 | Product design, localization, accessibility | In progress early (v0.13.3–0.13.4) |
 | v0.18 | Distribution, signing, updates | Planned |
 | v0.19 | Public beta and compatibility testing | Planned |
 | v1.0 | Stable public release | Planned |
@@ -40,7 +40,7 @@ Separate native player ownership and PSP process isolation are intentional; full
 ## Product Design early track (v0.17 milestone)
 - [x] Semantic dark design system foundation (v0.13.3 code; CI/device verification pending)
 - [x] Home redesign and four-destination navigation (v0.13.3 code; CI/device verification pending)
-- [ ] Library redesign
+- [x] Library redesign: persistent grid/list, cover tiles, console chips, search/sort and bounded initial results (v0.13.4 code; CI/device verification pending)
 - [ ] Game detail redesign (including PSP)
 - [ ] Player and settings redesign (initial shared chrome/settings landing in v0.13.3)
 - [ ] Motion and transitions

@@ -1,4 +1,4 @@
-# Open Emu • v0.13.3
+# Open Emu • v0.13.4
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -216,3 +216,6 @@ The universal editor now shows the active layout source. Done offers This game o
 
 ## v0.13.3 — Product design early track
 Dark semantic design tokens, native reusable UI components and an application theme. Home prioritizes the latest opened game across retro and PSP, then recent games and a consistent seven-system grid. Four navigation destinations: Home, Library, Favorites, Settings. Settings groups controllers, backup, diagnostics and app information. Library/detail styling and player chrome use shared primitives. No core, ROM, save or layout format changes. PSP launch history is not a measured play-time counter or a live resume. Light/system theme, full library/detail/player redesign and device accessibility checks remain future work. See DESIGN_SYSTEM.md. The remaining Universal Player features are deferred, not removed; release numbering remains monotonic.
+
+## v0.13.4 — Library Redesign
+Persistent grid/list switch, responsive 1–5 columns, 3:4 cover frames, unified retro/PSP game tiles, console filter chips, search and compact sort. Favorites and query remain active when switching console filters. Initial result rendering is bounded to 48 entries with explicit Show more; searching and sorting reset this limit. Existing local retro artwork is retained, PSP and missing artwork use system labels. No automatic artwork download or PSP cover import yet. No core/save changes. Host tests check layout policy and unified query; actual Android layout and input still need device tests.

@@ -9,7 +9,10 @@ final class LibraryQuery {
         return Normalizer.normalize(s,Normalizer.Form.NFD).replaceAll("\\p{M}+","").toLowerCase(Locale.ROOT).trim();
     }
     static boolean matches(String query,String title,ConsoleSystem system){
-        String text=normalize(title+" "+system.label+" "+system.shortLabel+" "+system.id);
+        return matches(query,title,system.label+" "+system.shortLabel+" "+system.id);
+    }
+    static boolean matches(String query,String title,String console){
+        String text=normalize(title+" "+console);
         for(String term:normalize(query).split("\\s+"))if(!text.contains(term))return false;
         return true;
     }

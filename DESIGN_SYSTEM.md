@@ -35,3 +35,6 @@ Home: last opened title (real live resume only when retro core still loaded), re
 
 ## Validation checklist
 Test empty and populated home, PSP and retro recent entries, favorite filters, settings/backup navigation, Back, return from PSP, rotated player, 320dp width, large font scaling and screen reader. Check focus and controller navigation manually. Full adaptive layout, light mode, localization and motion are subsequent milestones.
+
+## Library components (v0.13.4)
+Grid: 3:4 cover, two-line title, system label, independent 48dp favorite/options actions. List: 56×72dp artwork, title and metadata, identical actions. Cards share the same implementation for retro and PSP. Responsive 1–5 columns, minimum 132dp card width where possible, 8dp gaps. A horizontal chip strip preserves search and favorites scope. Sort dialog uses existing library ordering; PSP has no measured play time yet. Grid/list preference persists locally. Results render in increments of 48. Missing art uses console labels; no network or new cover source. Validate narrow widths, fonts, touch actions, rotation/split screen, filtering and return navigation on device.

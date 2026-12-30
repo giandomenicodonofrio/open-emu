@@ -84,7 +84,10 @@ public final class MainActivity extends Activity {
     private boolean pspOnly;
     private PspLinks psp;
     private ScrollView libraryScroll;
-    private int libraryScrollY;
+    private int libraryScrollY,libraryLimit=LibraryPresentation.PAGE_SIZE;
+    private boolean libraryGrid=true;
+    private Button libraryModeButton,librarySortButton;
+    private LinearLayout libraryFilters;
     private LinearLayout gameList;
     private String query="";
     private TextView countLabel;
@@ -101,6 +104,7 @@ public final class MainActivity extends Activity {
         super.onCreate(b);
         telemetry=new PerformanceTelemetry(this);
         showPerformance=getPreferences(0).getBoolean("show_performance",false);
+        libraryGrid=getPreferences(0).getBoolean("library_grid",true);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setStatusBarColor(BG);
@@ -161,7 +165,7 @@ public final class MainActivity extends Activity {
         if(returnHome)showHome();else showLibrary();
     }
     private void openLibrary(ConsoleSystem system,boolean onlyFavorites){
-        libraryFilter=system;pspOnly=false;favoritesOnly=onlyFavorites;query="";libraryScrollY=0;
+        libraryFilter=system;pspOnly=false;favoritesOnly=onlyFavorites;query="";libraryScrollY=0;libraryLimit=LibraryPresentation.PAGE_SIZE;
         sortMode=getPreferences(0).getInt("library_sort",1);
         showLibrary();
     }
@@ -258,7 +262,7 @@ public final class MainActivity extends Activity {
         TextView t=heading(label,16);t.setGravity(Gravity.CENTER);t.setTextColor(color);t.setBackground(ProductUi.shape(this,DesignTokens.ELEVATED,10,false));return t;
     }
     private void openEntry(Object entry){if(entry instanceof File)openGame((File)entry);else launchPsp((PspLinks.Game)entry);}
-    private void openPspLibrary(){libraryFilter=null;pspOnly=true;favoritesOnly=false;query="";libraryScrollY=0;sortMode=getPreferences(0).getInt("library_sort",1);showLibrary();}
+    private void openPspLibrary(){libraryFilter=null;pspOnly=true;favoritesOnly=false;query="";libraryScrollY=0;libraryLimit=LibraryPresentation.PAGE_SIZE;sortMode=getPreferences(0).getInt("library_sort",1);showLibrary();}
     private void showSettings(){
         leavePlayer();detailsGame=null;home=false;settingsPage=true;gameList=null;libraryScroll=null;
         LinearLayout root=page();add(root,heading("Settings",DesignTokens.TITLE),4);
@@ -425,93 +429,168 @@ public final class MainActivity extends Activity {
         LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(heading(favoritesOnly?"Favorites":"Library",DesignTokens.TITLE),new LinearLayout.LayoutParams(0,-2,1));
         Button addGame=button("+ Import",v->pick());ProductUi.primary(addGame);
-        top.addView(addGame,new LinearLayout.LayoutParams(dp(96),dp(48)));add(root,top,12);
+        top.addView(addGame,new LinearLayout.LayoutParams(dp(96),dp(48)));add(root,top,4);
+        add(root,secondary(favoritesOnly?"Keep your favorite games close.":"All your games, across seven systems."),12);
         EditText search=new EditText(this);search.setSingleLine(true);search.setTextColor(FG);search.setHintTextColor(SUB);search.setTextSize(15);
-        search.setHint("Search titles or consoles");search.setPadding(dp(14),dp(10),dp(14),dp(10));search.setBackground(ProductUi.shape(this,PANEL,DesignTokens.CONTROL_RADIUS,true));search.setMinHeight(dp(48));search.setText(query);
+        search.setHint("Search games");search.setContentDescription("Search titles or consoles");
+        search.setPadding(dp(14),dp(10),dp(14),dp(10));search.setBackground(ProductUi.shape(this,PANEL,DesignTokens.CONTROL_RADIUS,true));search.setMinHeight(dp(48));search.setText(query);
         add(root,search,8);
-        LinearLayout filters=row();
-        Spinner systemFilter=new Spinner(this);String[] systemNames=new String[ConsoleSystem.values().length+2];systemNames[0]="All systems";systemNames[systemNames.length-1]="PSP";
-        for(ConsoleSystem system:ConsoleSystem.values())systemNames[system.ordinal()+1]=system.shortLabel;
-        ArrayAdapter<String> systemAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,systemNames);
-        systemAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);systemFilter.setAdapter(systemAdapter);
-        systemFilter.setSelection(pspOnly?systemNames.length-1:libraryFilter==null?0:libraryFilter.ordinal()+1);systemFilter.setContentDescription("Filter by console");
-        filters.addView(systemFilter,new LinearLayout.LayoutParams(0,dp(48),1));
-        Spinner sort=new Spinner(this);
-        ArrayAdapter<String> sortAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,new String[]{"Name A–Z","Recently played","Most played"});
-        sortAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);sort.setAdapter(sortAdapter);
-        sort.setSelection(Math.max(0,Math.min(2,sortMode)));sort.setContentDescription("Sort games");
-        filters.addView(sort,new LinearLayout.LayoutParams(0,dp(48),1));add(root,filters,8);
-        countLabel=secondary("");add(root,countLabel,8);
+        HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);
+        libraryFilters=row();strip.addView(libraryFilters,new HorizontalScrollView.LayoutParams(-2,-2));
+        add(root,strip,12);updateLibraryFilters();
+        final View active=libraryFilters.getChildAt(pspOnly?ConsoleSystem.values().length+1:libraryFilter==null?0:libraryFilter.ordinal()+1);
+        if(active!=null)strip.post(()->strip.smoothScrollTo(Math.max(0,active.getLeft()-dp(8)),0));
+        LinearLayout tools=row();tools.setGravity(Gravity.CENTER_VERTICAL);
+        countLabel=secondary("");tools.addView(countLabel,new LinearLayout.LayoutParams(0,-2,1));
+        librarySortButton=button(sortLabel(),v->new AlertDialog.Builder(this).setTitle("Sort games")
+            .setSingleChoiceItems(new String[]{"Name A–Z","Recently played","Most played (retro time)"},Math.max(0,Math.min(2,sortMode)),(dialog,i)->{
+                dialog.dismiss();sortMode=i;getPreferences(0).edit().putInt("library_sort",i).apply();librarySortButton.setText(sortLabel());resetLibraryResults();
+            }).setNegativeButton("Cancel",null).show());
+        librarySortButton.setContentDescription("Sort games");tools.addView(librarySortButton,new LinearLayout.LayoutParams(-2,dp(48)));
+        libraryModeButton=button(libraryGrid?"List":"Grid",v->{
+            libraryGrid=!libraryGrid;getPreferences(0).edit().putBoolean("library_grid",libraryGrid).apply();updateModeButton();resetLibraryResults();
+        });
+        updateModeButton();LinearLayout.LayoutParams modeLp=new LinearLayout.LayoutParams(dp(64),dp(48));modeLp.leftMargin=dp(8);tools.addView(libraryModeButton,modeLp);add(root,tools,8);
         gameList=vertical();root.addView(gameList);
         final LinearLayout currentList=gameList;
-        systemFilter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-            public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
-                if(gameList!=currentList||home||playing||detailsGame!=null)return;
-                boolean external=position==systemNames.length-1;
-                ConsoleSystem next=position==0||external?null:ConsoleSystem.values()[position-1];
-                if(libraryFilter!=next||pspOnly!=external){libraryFilter=next;pspOnly=external;libraryScrollY=0;renderGames();}
-            }
-            public void onNothingSelected(AdapterView<?> parent){}
-        });
-        sort.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-            public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
-                if(gameList!=currentList||home||playing||detailsGame!=null)return;
-                if(sortMode!=position){sortMode=position;getPreferences(0).edit().putInt("library_sort",position).apply();renderGames();}
-            }
-            public void onNothingSelected(AdapterView<?> parent){}
-        });
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-            public void onTextChanged(CharSequence s,int start,int before,int count){if(gameList==currentList&&!home&&!playing&&detailsGame==null){query=s.toString();libraryScrollY=0;renderGames();}}
+            public void onTextChanged(CharSequence s,int start,int before,int count){if(gameList==currentList&&!home&&!playing&&!settingsPage&&detailsGame==null){query=s.toString();resetLibraryResults();}}
             public void afterTextChanged(Editable e){}
         });
         root.setFocusableInTouchMode(true);root.requestFocus();
         renderGames();browsePage(root,favoritesOnly?2:1);
+        // Recompute columns when real measured content width changes (split-screen,
+        // tablet, or window resizing). No orientation restart needed.
+        currentList.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,orr,ob)->{
+            if(gameList!=currentList||!libraryGrid||r-l<=0||r-l==orr-ol)return;
+            int width=Math.round((r-l)/getResources().getDisplayMetrics().density);
+            int oldWidth=orr-ol>0?Math.round((orr-ol)/getResources().getDisplayMetrics().density):getResources().getConfiguration().screenWidthDp-2*DesignTokens.PAGE;
+            if(LibraryPresentation.columns(width,true)!=LibraryPresentation.columns(oldWidth,true))currentList.post(()->{if(gameList==currentList)renderGames();});
+        });
+    }
+    private String sortLabel(){return sortMode==1?"Recent":sortMode==2?"Played":"A–Z";}
+    private void updateModeButton(){
+        if(libraryModeButton!=null){libraryModeButton.setText(libraryGrid?"List":"Grid");libraryModeButton.setContentDescription(libraryGrid?"Switch to list view":"Switch to grid view");}
+    }
+    private void updateLibraryFilters(){
+        libraryFilters.removeAllViews();
+        addLibraryFilter("All",null,false,libraryFilter==null&&!pspOnly);
+        for(ConsoleSystem system:ConsoleSystem.values())addLibraryFilter(system.shortLabel,system,false,libraryFilter==system&&!pspOnly);
+        addLibraryFilter("PSP",null,true,pspOnly);
+    }
+    private void addLibraryFilter(String name,ConsoleSystem system,boolean portable,boolean active){
+        Button chip=button(name,v->{
+            if(libraryFilter==system&&pspOnly==portable)return;
+            libraryFilter=system;pspOnly=portable;
+            // Keep the search, favorites scope and current sort.
+            for(int i=0;i<libraryFilters.getChildCount();i++){
+                Button item=(Button)libraryFilters.getChildAt(i);boolean selected=item==v;
+                item.setSelected(selected);item.setTextColor(selected?DesignTokens.ON_ACCENT:SUB);
+                item.setBackground(ProductUi.ripple(this,selected?ACCENT:PANEL,DesignTokens.CONTROL_RADIUS,!selected));
+            }
+            resetLibraryResults();
+        });
+        chip.setSelected(active);chip.setTextColor(active?DesignTokens.ON_ACCENT:SUB);
+        chip.setBackground(ProductUi.ripple(this,active?ACCENT:PANEL,DesignTokens.CONTROL_RADIUS,!active));
+        chip.setContentDescription("Filter: "+(portable?"PlayStation Portable":system==null?"All systems":system.label));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(48));lp.rightMargin=dp(8);libraryFilters.addView(chip,lp);
+    }
+    private void resetLibraryResults(){
+        libraryLimit=LibraryPresentation.PAGE_SIZE;libraryScrollY=0;renderGames();
+        // Keep the search field visible and avoid stale scroll coordinates.
+        if(libraryScroll!=null)libraryScroll.scrollTo(0,0);
+    }
+    private boolean entryFavorite(Object entry){return entry instanceof File?favorite((File)entry):((PspLinks.Game)entry).favorite;}
+    private String entryConsole(Object entry){return entry instanceof File?systemOf((File)entry).shortLabel:"PSP";}
+    private View entryCover(Object entry){return entry instanceof File?coverView((File)entry):consoleCover("PSP",ACCENT);}
+    private void entryDetails(Object entry){if(entry instanceof File)showDetails((File)entry);else pspOptions((PspLinks.Game)entry);}
+    private void toggleEntryFavorite(Object entry){
+        if(entry instanceof File){File file=(File)entry;getPreferences(0).edit().putBoolean("favorite_"+gameKey(file),!favorite(file)).apply();}
+        else psp.favorite((PspLinks.Game)entry);
+        renderGames();
+    }
+    private Button entryFavoriteButton(Object entry){
+        boolean starred=entryFavorite(entry);
+        Button b=button(starred?"★":"☆",v->toggleEntryFavorite(entry));b.setTextSize(19);b.setTextColor(starred?ACCENT:SUB);
+        b.setContentDescription((starred?"Remove favorite: ":"Add favorite: ")+browseTitle(entry));return b;
+    }
+    private Button entryOptionsButton(Object entry){
+        Button b=button("⋯",v->entryDetails(entry));b.setTextSize(19);b.setContentDescription("Options for "+browseTitle(entry));return b;
+    }
+    private void bindEntryTile(LinearLayout tile,Object entry){
+        tile.setBackground(ProductUi.ripple(this,PANEL,DesignTokens.CARD_RADIUS,true));tile.setFocusable(true);
+        tile.setOnClickListener(v->openEntry(entry));tile.setOnLongClickListener(v->{entryDetails(entry);return true;});
+    }
+    private View libraryTile(Object entry,boolean grid){
+        LinearLayout tile=card();
+        TextView title=heading(browseTitle(entry),16);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        String subtitle=entryConsole(entry);
+        if(!grid){
+            if(entry instanceof File){long time=played((File)entry);subtitle+=" · "+(time>0?LibraryStats.duration(time)+" played":"Ready to play");}
+            else subtitle+=BuildConfig.EMBEDDED_PSP?" · Linked game":" · Native build required";
+        }
+        TextView meta=secondary(subtitle);
+        Button favorite=entryFavoriteButton(entry),options=entryOptionsButton(entry);
+        if(grid){
+            tile.setPadding(dp(8),dp(8),dp(8),dp(8));
+            View cover=new LibraryCoverFrame(this,entryCover(entry));add(tile,cover,8);
+            title.setMinLines(2);add(tile,title,2);add(tile,meta,4);
+            LinearLayout actions=row();actions.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+            actions.addView(favorite,new LinearLayout.LayoutParams(dp(48),dp(48)));
+            actions.addView(options,new LinearLayout.LayoutParams(dp(48),dp(48)));tile.addView(actions);
+        }else{
+            LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);
+            r.addView(entryCover(entry),new LinearLayout.LayoutParams(dp(56),dp(72)));
+            LinearLayout words=vertical();words.setPadding(dp(12),0,dp(4),0);add(words,title,3);add(words,meta,0);
+            r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+            r.addView(favorite,new LinearLayout.LayoutParams(dp(48),dp(48)));r.addView(options,new LinearLayout.LayoutParams(dp(48),dp(48)));tile.addView(r);
+        }
+        bindEntryTile(tile,entry);return tile;
     }
     private void renderGames(){
         if(gameList==null||home||settingsPage||playing||detailsGame!=null)return;
         gameList.removeAllViews();
         ArrayList<Object> entries=new ArrayList<>(libraryFiles());
         if(libraryFilter==null)entries.addAll(psp.games());
-        Collections.sort(entries,(x,y)->LibraryQuery.compare(browseTitle(x),browseKey(x),browseRecent(x),browsePlayed(x),browseTitle(y),browseKey(y),browseRecent(y),browsePlayed(y),sortMode));
-        int shown=0,total=0;
+        ArrayList<Object> matches=new ArrayList<>();
+        int total=0;
         for(Object entry:entries){
-            if(entry instanceof PspLinks.Game){
-                PspLinks.Game game=(PspLinks.Game)entry;
-                if(favoritesOnly&&!game.favorite)continue;
-                total++;
-                String text=LibraryQuery.normalize(game.title()+" PSP PlayStation Portable");
-                boolean match=true;
-                for(String term:LibraryQuery.normalize(query).split("\\s+"))if(!text.contains(term)){match=false;break;}
-                if(!match)continue;
-                shown++;add(gameList,pspTile(game),8);continue;
-            }
-            File f=(File)entry;
-            if(favoritesOnly&&!favorite(f))continue;
+            if(favoritesOnly&&!entryFavorite(entry))continue;
             total++;
-            ConsoleSystem system=systemOf(f);
-            if(!LibraryQuery.matches(query,displayName(f),system))continue;
-            shown++;
-            LinearLayout tile=card();LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);
-            r.addView(coverView(f),new LinearLayout.LayoutParams(dp(60),dp(76)));
-            LinearLayout words=vertical();words.setPadding(dp(12),0,dp(4),0);
-            TextView label=heading(displayName(f),16);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(label);
-            TextView platform=secondary(system.shortLabel+"  •  "+(played(f)>0?LibraryStats.duration(played(f))+" played":"Ready to play"));words.addView(platform);
-            r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-            Button star=button(favorite(f)?"★":"☆",v->{getPreferences(0).edit().putBoolean("favorite_"+gameKey(f),!favorite(f)).apply();renderGames();});
-            star.setContentDescription(favorite(f)?"Remove favorite":"Add favorite");star.setTextColor(ACCENT);r.addView(star,new LinearLayout.LayoutParams(dp(48),dp(48)));
-            Button info=button("⋯",v->showDetails(f));info.setContentDescription("Game details for "+displayName(f));r.addView(info,new LinearLayout.LayoutParams(dp(48),dp(48)));
-            tile.addView(r);tile.setOnClickListener(v->openGame(f));tile.setOnLongClickListener(v->{showDetails(f);return true;});
-            add(gameList,tile,8);
+            boolean match=entry instanceof File?LibraryQuery.matches(query,browseTitle(entry),systemOf((File)entry)):
+                LibraryQuery.matches(query,browseTitle(entry),"PSP PlayStation Portable");
+            if(match)matches.add(entry);
         }
-        countLabel.setText(shown+" of "+total+(favoritesOnly?" favorites":" games"));
+        Collections.sort(matches,(x,y)->LibraryQuery.compare(browseTitle(x),browseKey(x),browseRecent(x),browsePlayed(x),browseTitle(y),browseKey(y),browseRecent(y),browsePlayed(y),sortMode));
+        int shown=Math.min(matches.size(),libraryLimit);
+        int width=gameList.getWidth()>0?Math.round(gameList.getWidth()/getResources().getDisplayMetrics().density):
+            getResources().getConfiguration().screenWidthDp-2*DesignTokens.PAGE;
+        int columns=LibraryPresentation.columns(width,libraryGrid);
+        if(libraryGrid){
+            for(int i=0;i<shown;i+=columns){
+                LinearLayout r=row();r.setGravity(Gravity.TOP);
+                for(int k=0;k<columns;k++){
+                    View tile=i+k<shown?libraryTile(matches.get(i+k),true):new View(this);
+                    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
+                    if(k<columns-1)lp.rightMargin=dp(LibraryPresentation.GAP);r.addView(tile,lp);
+                }
+                add(gameList,r,LibraryPresentation.GAP);
+            }
+        }else for(int i=0;i<shown;i++)add(gameList,libraryTile(matches.get(i),false),8);
+        countLabel.setText(LibraryPresentation.count(shown,matches.size(),total,favoritesOnly));
+        if(shown<matches.size())add(gameList,button("Show more · "+(matches.size()-shown)+" remaining",v->{
+            int previous=libraryScroll==null?0:libraryScroll.getScrollY();
+            libraryLimit=LibraryPresentation.nextLimit(libraryLimit);renderGames();
+            if(libraryScroll!=null)libraryScroll.post(()->{if(libraryScroll!=null)libraryScroll.scrollTo(0,previous);});
+        }),8);
         if(shown==0){
             LinearLayout empty=card();
-            add(empty,heading(total==0?(favoritesOnly?"No favorites yet":"No games here"):"No matching games",18),6);
-            add(empty,secondary(total==0?(favoritesOnly?"Tap the star beside a game to keep it here.":pspOnly?"Import an ISO, CSO or PBP file to link a PSP game.":"Import game files to start playing."):"Try a different title or console."),8);
-            if(favoritesOnly)add(empty,button("Browse library",v->openLibrary(null,false)),0);
-            else if(total==0)add(empty,button("Import games",v->pick()),0);
-            else add(empty,button("Clear filters",v->openLibrary(null,false)),0);
+            add(empty,heading(total==0?(favoritesOnly?"No favorites here":"No games here"):"No matching games",18),6);
+            add(empty,secondary(total==0?(favoritesOnly?"Star a game to keep it here.":pspOnly?"Import an ISO, CSO or PBP file to link a PSP game.":"Import game files to start playing."):"Try a different title or console."),8);
+            if(!query.isEmpty()||libraryFilter!=null||pspOnly)add(empty,button("Clear filters",v->{query="";libraryFilter=null;pspOnly=false;libraryLimit=LibraryPresentation.PAGE_SIZE;libraryScrollY=0;showLibrary();}),0);
+            else if(favoritesOnly)add(empty,button("Browse library",v->openLibrary(null,false)),0);
+            else add(empty,button("Import games",v->pick()),0);
             add(gameList,empty,8);
         }
     }
@@ -519,19 +598,6 @@ public final class MainActivity extends Activity {
     private String browseKey(Object entry){return entry instanceof File?gameKey((File)entry):"psp_"+((PspLinks.Game)entry).id;}
     private long browseRecent(Object entry){return entry instanceof File?lastPlayed((File)entry):((PspLinks.Game)entry).recent;}
     private long browsePlayed(Object entry){return entry instanceof File?played((File)entry):0;}
-    private View pspTile(PspLinks.Game game){
-        LinearLayout tile=card(),r=row();r.setGravity(Gravity.CENTER_VERTICAL);
-        TextView icon=heading("PSP",16);icon.setTextColor(ACCENT);icon.setGravity(Gravity.CENTER);icon.setBackground(shape(BG,10));
-        r.addView(icon,new LinearLayout.LayoutParams(dp(60),dp(76)));
-        LinearLayout words=vertical();words.setPadding(dp(12),0,dp(4),0);
-        TextView label=heading(game.title(),16);label.setMaxLines(2);label.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(label);
-        words.addView(secondary(BuildConfig.EMBEDDED_PSP?"PSP · Internal core (experimental)":"PSP · Native build required"));r.addView(words,new LinearLayout.LayoutParams(0,-2,1));
-        Button star=button(game.favorite?"★":"☆",v->{psp.favorite(game);renderGames();});star.setTextColor(ACCENT);star.setContentDescription(game.favorite?"Remove favorite":"Add favorite");
-        r.addView(star,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        Button info=button("⋯",v->pspOptions(game));info.setContentDescription("Options for "+game.title());r.addView(info,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        tile.addView(r);tile.setOnClickListener(v->launchPsp(game));tile.setOnLongClickListener(v->{pspOptions(game);return true;});
-        return tile;
-    }
     private void pspOptions(PspLinks.Game game){
         new AlertDialog.Builder(this).setTitle(game.title()).setItems(new String[]{"Play in Open Emu","Performance settings","PSP diagnostics","Vulkan diagnostic","Remove library link"},(d,i)->{
             if(i==0)launchPsp(game);
