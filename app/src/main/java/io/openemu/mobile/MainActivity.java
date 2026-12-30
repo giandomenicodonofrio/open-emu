@@ -91,7 +91,8 @@ public final class MainActivity extends Activity {
     private LinearLayout gameList;
     private String query="";
     private TextView countLabel;
-    private File detailsGame, pendingCover;
+    private Object detailsGame,pendingCover;
+    private String refreshPspDetails;
     private int sortMode;
     private long playMillis, previousTick;
     private boolean newSession;
@@ -111,7 +112,7 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         library=new File(getFilesDir(),"roms"); library.mkdirs();
         psp=new PspLinks(this);
-        if(b!=null){String pending=b.getString("cover_target");if(pending!=null){for(ConsoleSystem system:ConsoleSystem.values()){if(!system.enabled)continue;for(File game:games(system))if(gameKey(game).equals(pending))pendingCover=game;}}}
+        if(b!=null){String pending=b.getString("cover_target");if(pending!=null){if(pending.startsWith("psp_"))pendingCover=psp.find(pending.substring(4));else for(ConsoleSystem system:ConsoleSystem.values()){if(!system.enabled)continue;for(File game:games(system))if(gameKey(game).equals(pending))pendingCover=game;}}}
         saves=new File(getFilesDir(),"saves"); saves.mkdirs();
         states=new File(getFilesDir(),"states"); states.mkdirs();
         immersive=getPreferences(0).getBoolean("player_immersive",true);
@@ -170,7 +171,7 @@ public final class MainActivity extends Activity {
         showLibrary();
     }
     @Override protected void onSaveInstanceState(Bundle out){
-        if(pendingCover!=null)out.putString("cover_target",gameKey(pendingCover));
+        if(pendingCover!=null)out.putString("cover_target",browseKey(pendingCover));
         super.onSaveInstanceState(out);
     }
     private void leavePlayer(){
@@ -205,7 +206,7 @@ public final class MainActivity extends Activity {
             add(root,section("Jump back in"),0);
             Object latest=recent.get(0);LinearLayout hero=card();
             LinearLayout featured=row();featured.setGravity(Gravity.CENTER_VERTICAL);
-            View cover=latest instanceof File?coverView((File)latest):consoleCover("PSP",ACCENT);
+            View cover=entryCover(latest);
             featured.addView(cover,new LinearLayout.LayoutParams(dp(90),dp(112)));
             LinearLayout words=vertical();words.setPadding(dp(14),0,0,0);
             String console=latest instanceof File?systemOf((File)latest).label:"PlayStation Portable";
@@ -227,13 +228,13 @@ public final class MainActivity extends Activity {
             add(root,section("Recently played"),0);
             for(int i=1;i<Math.min(4,recent.size());i++){
                 Object entry=recent.get(i);LinearLayout tile=card(),r=row();r.setGravity(Gravity.CENTER_VERTICAL);
-                r.addView(entry instanceof File?coverView((File)entry):consoleCover("PSP",ACCENT),new LinearLayout.LayoutParams(dp(44),dp(54)));
+                r.addView(entryCover(entry),new LinearLayout.LayoutParams(dp(44),dp(54)));
                 LinearLayout words=vertical();words.setPadding(dp(12),0,dp(6),0);
                 TextView name=heading(browseTitle(entry),16);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(words,name,3);
                 add(words,secondary(entry instanceof File?systemOf((File)entry).shortLabel+" · "+LibraryStats.duration(played((File)entry)):"PSP · Last opened"),0);
                 r.addView(words,new LinearLayout.LayoutParams(0,-2,1));r.addView(secondary("›"));tile.addView(r);
                 tile.setBackground(ProductUi.ripple(this,PANEL,DesignTokens.CARD_RADIUS,true));tile.setFocusable(true);
-                tile.setOnClickListener(v->openEntry(entry));tile.setOnLongClickListener(v->{if(entry instanceof File)showDetails((File)entry);else pspOptions((PspLinks.Game)entry);return true;});
+                tile.setOnClickListener(v->openEntry(entry));tile.setOnLongClickListener(v->{showDetails(entry);return true;});
                 add(root,tile,8);
             }
         }
@@ -317,9 +318,16 @@ public final class MainActivity extends Activity {
         if(newSession){e.putInt("sessions_"+key,p.getInt("sessions_"+key,0)+1);newSession=false;}
         e.apply();playMillis=0;
     }
-    private File coverFile(File f){return new File(scoped(new File(getFilesDir(),"covers"),systemOf(f)),id(f)+".jpg");}
-    private View coverView(File f){
-        String key=gameKey(f);File file=coverFile(f);
+    private File coverFile(Object entry){
+        if(entry instanceof File){File f=(File)entry;return new File(scoped(new File(getFilesDir(),"covers"),systemOf(f)),id(f)+".jpg");}
+        PspLinks.Game game=(PspLinks.Game)entry;
+        if(!game.id.matches("[0-9a-f]{64}"))throw new IllegalArgumentException("Invalid PSP identity");
+        File dir=new File(getFilesDir(),"psp-covers");dir.mkdirs();return new File(dir,game.id+".jpg");
+    }
+    private boolean entryExists(Object entry){return entry instanceof File?((File)entry).isFile():entry instanceof PspLinks.Game&&psp.contains((PspLinks.Game)entry);}
+    private boolean isDetail(Object entry){return detailsGame!=null&&entry!=null&&browseKey(detailsGame).equals(browseKey(entry));}
+    private View coverView(Object entry){
+        String key=browseKey(entry);File file=coverFile(entry);
         Bitmap cover=coverCache.get(key);
         if(cover==null&&file.isFile()){
             cover=BitmapFactory.decodeFile(file.getAbsolutePath());
@@ -327,18 +335,18 @@ public final class MainActivity extends Activity {
         }
         if(cover!=null){
             ImageView image=new ImageView(this);image.setImageBitmap(cover);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setBackground(shape(BG,10));image.setClipToOutline(true);image.setContentDescription("Cover for "+displayName(f));return image;
+            image.setBackground(shape(BG,10));image.setClipToOutline(true);image.setContentDescription("Cover for "+browseTitle(entry));return image;
         }
-        TextView icon=heading(systemOf(f).shortLabel,18);icon.setGravity(Gravity.CENTER);icon.setTextColor(systemOf(f).accent);icon.setBackground(shape(BG,10));return icon;
+        return entry instanceof File?consoleCover(systemOf((File)entry).shortLabel,systemOf((File)entry).accent):consoleCover("PSP",ACCENT);
     }
-    private void chooseCover(File f){
-        pendingCover=f;Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+    private void chooseCover(Object entry){
+        pendingCover=entry;Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.setType("image/*");intent.addCategory(Intent.CATEGORY_OPENABLE);
         startActivityForResult(intent,PICK_COVER);
     }
     private void coverResult(int result,Intent data){
-        File f=pendingCover;pendingCover=null;
-        if(f==null||result!=RESULT_OK||data==null||data.getData()==null)return;
+        Object entry=pendingCover;pendingCover=null;
+        if(entry==null||result!=RESULT_OK||data==null||data.getData()==null)return;
         if(backupBusy||coverBusy){toast("Another library operation is running");return;}
         coverBusy=true;
         Uri uri=data.getData();
@@ -362,47 +370,116 @@ public final class MainActivity extends Activity {
                     small=Bitmap.createScaledBitmap(decoded,Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)),true);
                     ByteArrayOutputStream out=new ByteArrayOutputStream();
                     if(!small.compress(Bitmap.CompressFormat.JPEG,88,out))throw new IOException("Image encoding failed");
-                    if(!f.isFile())throw new IOException("Game no longer in library");
-                    atomicWrite(coverFile(f),out.toByteArray());
+                    if(!entryExists(entry))throw new IOException("Game no longer in library");
+                    atomicWrite(coverFile(entry),out.toByteArray());
                 }finally{if(small!=null&&small!=decoded)small.recycle();decoded.recycle();}
-                runOnUiThread(()->{coverBusy=false;if(isDestroyed())return;coverCache.remove(gameKey(f));
-                    if(!playing&&f.equals(detailsGame))showDetails(f);else if(!playing&&!home&&detailsGame==null)renderGames();
+                runOnUiThread(()->{coverBusy=false;if(isDestroyed())return;coverCache.remove(browseKey(entry));
+                    if(!playing&&isDetail(entry))showDetails(entry);else if(!playing&&home)showHome();else if(!playing&&detailsGame==null)renderGames();
                     toast("Cover updated");
                 });
             }catch(Exception e){runOnUiThread(()->{coverBusy=false;if(!isDestroyed())toast("Cover import failed: "+e.getMessage());});}
         },"cover-import").start();
     }
-    private void showDetails(File f){
+    private void showDetails(Object requested){
         rememberBrowse();
-        if(!f.isFile()){returnToBrowse();return;}
-        leavePlayer();home=false;selected=systemOf(f);detailsGame=f;
-        LinearLayout root=page();add(root,button("‹ Back",v->returnToBrowse()),8);
-        LinearLayout hero=card();LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);
-        r.addView(coverView(f),new LinearLayout.LayoutParams(dp(110),dp(138)));
+        final Object entry=requested instanceof PspLinks.Game?psp.find(((PspLinks.Game)requested).id):requested;
+        if(!entryExists(entry)){returnToBrowse();return;}
+        leavePlayer();home=false;settingsPage=false;detailsGame=entry;
+        final boolean portable=entry instanceof PspLinks.Game;
+        final File local=portable?null:(File)entry;
+        final PspLinks.Game game=portable?(PspLinks.Game)entry:null;
+        final ConsoleSystem system=portable?null:systemOf(local);
+        if(!portable)selected=system;
+        final boolean grant=!portable||psp.hasGrant(game.uri);
+        final boolean live=!portable&&loaded&&activeSystem==system&&id(local).equals(gameId);
+        LinearLayout root=page();
+        LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);
+        Button back=button("‹ Back",v->returnToBrowse());top.addView(back,new LinearLayout.LayoutParams(dp(88),dp(48)));
+        TextView topTitle=secondary("Game details");topTitle.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);top.addView(topTitle,new LinearLayout.LayoutParams(0,-2,1));add(root,top,12);
+        // Hero keeps the primary action visible on compact devices.
+        LinearLayout hero=card(),r=row();r.setGravity(Gravity.CENTER_VERTICAL);
+        View cover=new LibraryCoverFrame(this,entryCover(entry));r.addView(cover,new LinearLayout.LayoutParams(dp(104),-2));
         LinearLayout words=vertical();words.setPadding(dp(14),0,0,0);
-        add(words,secondary(selected.label.toUpperCase(Locale.ROOT)),4);
-        add(words,heading(displayName(f),23),8);
-        add(words,secondary(LibraryStats.fileSize(f.length())),2);
-        r.addView(words,new LinearLayout.LayoutParams(0,-2,1));add(hero,r,12);
-        Button play=button(loaded&&activeSystem==systemOf(f)&&id(f).equals(gameId)?"Resume game":"Play game",v->openGame(f));
-        ProductUi.primary(play);add(hero,play,4);
-        add(hero,button(favorite(f)?"★ Remove favorite":"☆ Add favorite",v->{getPreferences(0).edit().putBoolean("favorite_"+gameKey(f),!favorite(f)).apply();showDetails(f);}),0);
-        add(root,hero,10);
+        TextView mark=secondary(portable?"PlayStation Portable":system.label);mark.setTextColor(portable?ACCENT:system.accent);add(words,mark,6);
+        add(words,heading(browseTitle(entry),24),8);
+        add(words,secondary(portable?(grant?"Linked game file":"File permission expired"):LibraryStats.fileSize(local.length())+" · Local ROM"),0);
+        r.addView(words,new LinearLayout.LayoutParams(0,-2,1));add(hero,r,16);
+        LinearLayout actions=row();
+        Button play=button(GameDetailsPolicy.playLabel(portable,live,BuildConfig.EMBEDDED_PSP,grant),v->openEntry(entry));ProductUi.primary(play);
+        play.setEnabled(GameDetailsPolicy.canPlay(portable,BuildConfig.EMBEDDED_PSP,grant));if(!play.isEnabled())play.setAlpha(.55f);
+        actions.addView(play,new LinearLayout.LayoutParams(0,-2,1));
+        Button star=button(entryFavorite(entry)?"★":"☆",v->{
+            if(portable)psp.favorite(game);else getPreferences(0).edit().putBoolean("favorite_"+gameKey(local),!favorite(local)).apply();
+            showDetails(entry);
+        });star.setTextSize(21);star.setTextColor(ACCENT);star.setContentDescription(entryFavorite(entry)?"Remove favorite":"Add favorite");
+        LinearLayout.LayoutParams starLp=new LinearLayout.LayoutParams(dp(48),dp(48));starLp.leftMargin=dp(8);actions.addView(star,starLp);add(hero,actions,0);
+        if(portable&&!grant)add(hero,secondary("Import the original file again to renew access. Your saved data is retained."),0);
+        add(root,hero,8);
         add(root,section("Activity"),0);
-        LinearLayout stats=card();
-        add(stats,heading(LibraryStats.duration(played(f))+" played",21),6);
-        add(stats,secondary(sessions(f)+" sessions  •  "+(lastPlayed(f)>0?"Last played "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT).format(new Date(lastPlayed(f))):"Not played yet")),8);
-        File ram=new File(scoped(saves,systemOf(f)),id(f)+".sav");
-        int slots=0;for(int i=0;i<3;i++)if(new File(scoped(states,systemOf(f)),id(f)+"-"+i+".state").isFile())slots++;
-        add(stats,secondary((ram.isFile()?"Cartridge save stored":"No cartridge save yet")+(selected==ConsoleSystem.NINTENDO_DS?"  •  DS states not yet available":"  •  "+slots+"/3 state slots")),0);
-        add(root,stats,10);
-        add(root,section("Manage game"),0);
-        add(root,button("Rename game",v->renameGame(f)),4);
-        add(root,button("Choose cover image",v->chooseCover(f)),4);
-        if(coverFile(f).isFile())add(root,button("Remove cover",v->{new AtomicFile(coverFile(f)).delete();coverCache.remove(gameKey(f));showDetails(f);}),4);
-        Button remove=button("Remove from library",v->removeGame(f));ProductUi.danger(remove);add(root,remove,4);
-        add(root,secondary("Removing a ROM keeps its saves and play history. Reimport the same ROM to restore the entry."),8);
+        LinearLayout activity=card();
+        long recent=browseRecent(entry);
+        if(GameDetailsPolicy.hasTrackedActivity(portable)){
+            LinearLayout stats=row();
+            stats.addView(detailMetric("Play time",LibraryStats.duration(played(local))),new LinearLayout.LayoutParams(0,-2,1));
+            stats.addView(detailMetric("Sessions",String.valueOf(sessions(local))),new LinearLayout.LayoutParams(0,-2,1));
+            add(activity,stats,12);
+        }
+        add(activity,secondary(recent>0?(portable?"Last opened: ":"Last played: ")+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT).format(new Date(recent)):"Not opened yet"),0);
+        if(portable)add(activity,secondary("Play time and session counts are not tracked for PSP yet."),0);
+        add(root,activity,8);
+        add(root,section("Saved progress"),0);
+        LinearLayout progress=card();
+        if(portable){
+            detailLine(progress,"In-game saves","Managed by PPSSPP");
+            detailLine(progress,"Save states","Not available yet");
+            add(progress,secondary("Use the game's own save menu. PSP saved data is retained when removing a library link."),0);
+        }else{
+            File ram=new File(scoped(saves,system),id(local)+".sav");
+            detailLine(progress,"Cartridge save",ram.isFile()?"Stored":"Not created yet");
+            if(GameDetailsPolicy.hasStates(false,system)){
+                int slots=0;for(int i=0;i<3;i++)if(new File(scoped(states,system),id(local)+"-"+i+".state").isFile())slots++;
+                detailLine(progress,"Save states",slots+" / 3 slots");
+                add(progress,secondary("Manage states from the in-game Saves menu."),0);
+            }else detailLine(progress,"Save states","Not available yet");
+        }
+        add(root,progress,8);
+        add(root,section("Gameplay"),0);
+        LinearLayout gameplay=card();
+        if(portable){
+            int mode=getPreferences(0).getInt("psp_mode_"+game.id,2),scale=getPreferences(0).getInt("psp_scale_"+game.id,1);
+            detailLine(gameplay,"Requested renderer",GameDetailsPolicy.requestedRenderer(mode,scale));
+            add(gameplay,secondary("Actual renderer can fall back for compatibility."),6);
+            add(gameplay,button("Performance settings",v->showPspPerformance(game)),6);
+            add(gameplay,button("PSP diagnostics",v->showPspDiagnostics()),6);
+            if(BuildConfig.EMBEDDED_PSP)add(gameplay,button("Vulkan diagnostic",v->startActivity(new Intent(this,PspVulkanProbeActivity.class))),0);
+        }else{
+            add(gameplay,button("Controller settings",v->showControllerSettings(system)),6);
+            add(gameplay,secondary("Display and touchscreen layouts can be edited in the player."),0);
+        }
+        add(root,gameplay,8);
+        add(root,section("Appearance"),0);
+        LinearLayout appearance=card();
+        if(!portable)add(appearance,button("Rename game",v->renameGame(local)),6);
+        add(appearance,button(coverFile(entry).isFile()?"Change cover image":"Choose cover image",v->chooseCover(entry)),0);
+        if(coverFile(entry).isFile())add(appearance,button("Remove cover",v->{new AtomicFile(coverFile(entry)).delete();coverCache.remove(browseKey(entry));showDetails(entry);}),0);
+        add(root,appearance,8);
+        add(root,section("Library"),0);
+        LinearLayout manage=card();Button remove=button(portable?"Remove library link":"Remove from library",v->{if(portable)removePspGame(game);else removeGame(local);});ProductUi.danger(remove);add(manage,remove,6);
+        add(manage,secondary(portable?"The original game file and PSP saves stay unchanged.":"Removing a local ROM keeps its saves and play history."),0);add(root,manage,8);
         scrollPage(root);
+    }
+    private LinearLayout detailMetric(String label,String value){
+        LinearLayout group=vertical();add(group,secondary(label),4);add(group,heading(value,20),0);return group;
+    }
+    private void detailLine(LinearLayout parent,String label,String value){
+        LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);
+        TextView left=secondary(label),right=heading(value,14);right.setGravity(Gravity.END);
+        line.addView(left,new LinearLayout.LayoutParams(0,-2,1));line.addView(right,new LinearLayout.LayoutParams(0,-2,1));add(parent,line,10);
+    }
+    private void removePspGame(PspLinks.Game game){
+        if(coverBusy||backupBusy||importing){toast("Another library operation is running");return;}
+        new AlertDialog.Builder(this).setTitle("Remove PSP link?").setMessage("Only the Open Emu library entry will be removed. Your original game file, cover and PSP saves stay unchanged.")
+            .setPositiveButton("Remove",(d,w)->{psp.remove(game);returnToBrowse();}).setNegativeButton("Cancel",null).show();
     }
     private void removeGame(File f){
         new AlertDialog.Builder(this).setTitle("Remove game?").setMessage("Remove only the local ROM for "+displayName(f)+"? Saves and metadata will be retained. Any live session will end.")
@@ -503,8 +580,8 @@ public final class MainActivity extends Activity {
     }
     private boolean entryFavorite(Object entry){return entry instanceof File?favorite((File)entry):((PspLinks.Game)entry).favorite;}
     private String entryConsole(Object entry){return entry instanceof File?systemOf((File)entry).shortLabel:"PSP";}
-    private View entryCover(Object entry){return entry instanceof File?coverView((File)entry):consoleCover("PSP",ACCENT);}
-    private void entryDetails(Object entry){if(entry instanceof File)showDetails((File)entry);else pspOptions((PspLinks.Game)entry);}
+    private View entryCover(Object entry){return coverView(entry);}
+    private void entryDetails(Object entry){showDetails(entry);}
     private void toggleEntryFavorite(Object entry){
         if(entry instanceof File){File file=(File)entry;getPreferences(0).edit().putBoolean("favorite_"+gameKey(file),!favorite(file)).apply();}
         else psp.favorite((PspLinks.Game)entry);
@@ -598,16 +675,6 @@ public final class MainActivity extends Activity {
     private String browseKey(Object entry){return entry instanceof File?gameKey((File)entry):"psp_"+((PspLinks.Game)entry).id;}
     private long browseRecent(Object entry){return entry instanceof File?lastPlayed((File)entry):((PspLinks.Game)entry).recent;}
     private long browsePlayed(Object entry){return entry instanceof File?played((File)entry):0;}
-    private void pspOptions(PspLinks.Game game){
-        new AlertDialog.Builder(this).setTitle(game.title()).setItems(new String[]{"Play in Open Emu","Performance settings","PSP diagnostics","Vulkan diagnostic","Remove library link"},(d,i)->{
-            if(i==0)launchPsp(game);
-            else if(i==1)showPspPerformance(game);
-            else if(i==2)showPspDiagnostics();
-            else if(i==3)startActivity(new Intent(this,PspVulkanProbeActivity.class));
-            else new AlertDialog.Builder(this).setTitle("Remove PSP link?").setMessage("Only the Open Emu library entry will be removed. Your original game file and PSP saves stay unchanged.")
-                .setPositiveButton("Remove",(x,y)->{psp.remove(game);renderGames();}).setNegativeButton("Cancel",null).show();
-        }).setNegativeButton("Cancel",null).show();
-    }
     private void showPspPerformance(PspLinks.Game game){
         LinearLayout form=vertical();form.setPadding(dp(18),dp(10),dp(18),dp(10));form.setBackgroundColor(BG);
         add(form,secondary("Settings apply next launch. OpenGL uses the GPU; JIT accelerates PSP CPU execution. Compatibility uses the previous software interpreter. After an interrupted session the next launch can fall back to a safer mode."),10);
@@ -618,7 +685,7 @@ public final class MainActivity extends Activity {
         add(form,secondary("Frame skipping can improve emulation speed but reduces visual smoothness. Try hardware mode first."),8);
         new AlertDialog.Builder(this).setTitle("PSP performance").setView(form).setPositiveButton("Apply",(d,w)->{
             getPreferences(0).edit().putInt("psp_mode_"+game.id,mode.getSelectedItemPosition()).putInt("psp_skip_"+game.id,skip.getSelectedItemPosition()).putInt("psp_scale_"+game.id,scale.getSelectedItemPosition()+1).apply();
-            toast("PSP settings saved");
+            toast("PSP settings saved");if(isDetail(game))showDetails(game);
         }).setNegativeButton("Cancel",null).show();
     }
     private void showPspDiagnostics(){
@@ -645,7 +712,7 @@ public final class MainActivity extends Activity {
             intent.putExtra("pspSkip",getPreferences(0).getInt("psp_skip_"+game.id,0));
             intent.putExtra("pspScale",getPreferences(0).getInt("psp_scale_"+game.id,1));
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(intent);psp.launched(game);refreshHomeAfterPsp=home;renderGames();
+            startActivity(intent);psp.launched(game);refreshHomeAfterPsp=home;refreshPspDetails=isDetail(game)?game.id:null;renderGames();
         }catch(Exception e){toast("Cannot open PSP player: "+e.getMessage());}
     }
     private void renameGame(File f){
@@ -1332,7 +1399,7 @@ public final class MainActivity extends Activity {
         if(now-lastSave>5_000_000_000L){saveGame();recordPlay();lastSave=now;}
         Choreographer.getInstance().postFrameCallback(tick);
     }
-    @Override protected void onResume(){super.onResume();foreground=true;if(refreshHomeAfterPsp){refreshHomeAfterPsp=false;if(home)showHome();}syncLoop();}
+    @Override protected void onResume(){super.onResume();foreground=true;if(refreshHomeAfterPsp){refreshHomeAfterPsp=false;if(home)showHome();}if(refreshPspDetails!=null){String id=refreshPspDetails;refreshPspDetails=null;if(detailsGame instanceof PspLinks.Game&&((PspLinks.Game)detailsGame).id.equals(id))showDetails(detailsGame);}syncLoop();}
     @Override protected void onPause(){foreground=false;clearInput();stopLoop();saveGame();super.onPause();}
     @Override protected void onDestroy(){if(controllers!=null)controllers.close();stopLoop();core.close();super.onDestroy();}
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(playing){if(has)applyPlayerInsets();syncLoop();}else if(!has)clearInput();}

@@ -43,6 +43,8 @@ final class PspLinks {
         }
         return games;
     }
+    Game find(String id){for(Game game:games())if(game.id.equals(id))return game;return null;}
+    boolean contains(Game game){return game!=null&&game.uri.toString().equals(prefs.getString("uri_"+game.id,null));}
     void favorite(Game game){prefs.edit().putBoolean("favorite_"+game.id,!game.favorite).apply();}
     void remove(Game game){
         prefs.edit().remove("uri_"+game.id).remove("name_"+game.id).remove("favorite_"+game.id).remove("recent_"+game.id).apply();

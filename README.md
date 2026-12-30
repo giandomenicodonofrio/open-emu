@@ -1,4 +1,4 @@
-# Open Emu • v0.13.4
+# Open Emu • v0.13.5
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -219,3 +219,6 @@ Dark semantic design tokens, native reusable UI components and an application th
 
 ## v0.13.4 — Library Redesign
 Persistent grid/list switch, responsive 1–5 columns, 3:4 cover frames, unified retro/PSP game tiles, console filter chips, search and compact sort. Favorites and query remain active when switching console filters. Initial result rendering is bounded to 48 entries with explicit Show more; searching and sorting reset this limit. Existing local retro artwork is retained, PSP and missing artwork use system labels. No automatic artwork download or PSP cover import yet. No core/save changes. Host tests check layout policy and unified query; actual Android layout and input still need device tests.
+
+## v0.13.5 — Universal game details
+Shared detail page for PSP and all retro consoles, accessible via library options/long press. Hero shows cover, title, console, primary Play/Resume and favorite. Activity shows measured retro time/counts or PSP last-opened only. Saved progress shows retro save presence/state slots where supported; PSP uses in-game saves, no save states. Gameplay groups supported controller or PSP performance settings and diagnostics, including requested (not guaranteed actual) renderer. Manual PSP cover import reuses bounded local image processing and displays in home/library/details; stored under psp-covers by URI hash, excluded from current backup. Removing PSP link keeps cover and game saves. No ROM/save/core format changes. No PSP rename yet. Host tests validate capability policy; device UI and image picker need validation.
