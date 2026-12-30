@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.0. Code implementation is not device validation.
+Updated for v0.13.1. Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -20,8 +20,8 @@ Updated for v0.13.0. Code implementation is not device validation.
 - [x] v0.12.1: per-game 1x–4x internal rendering resolution, GPU downscale fallback (CI verified; device tests required)
 - [ ] Vulkan feasibility and implementation if stable — v0.12.2 diagnostic + v0.12.3 opt-in PPSSPP Vulkan v1/v5 bridge implemented; CI verified; device validation pending, not marked stable
 - [x] v0.12.4: Nintendo DS raw framebuffer, latest-frame presentation and asynchronous 48 kHz audio (CI verified; device tests required)
-- [x] v0.12.5: unified seven-core performance monitor, input-to-sample proxy, thermal state, bounded local report (code; CI/device tests required)
-- [ ] v0.12.6: extended host fixtures, JSON benchmark artifacts, session aggregates and compatibility protocol implemented; physical-device tests pending
+- [x] v0.12.5: unified seven-core performance monitor, input-to-sample proxy, thermal state, bounded local report (CI verified; device tests required)
+- [ ] v0.12.6: extended host fixtures, JSON benchmark artifacts, session aggregates and compatibility protocol (CI verified); physical-device tests pending
 
 Implementation: all six workstreams have code or test infrastructure. Vulkan and real-device stability are not certified. See [COMPATIBILITY.md](COMPATIBILITY.md).
 
@@ -29,7 +29,7 @@ Release gate: build succeeds, existing console regression tests pass, actual dev
 
 ## v0.13 checklist
 - [x] v0.13.0: shared player chrome, menu/action model, capability filtering and lifecycle policy (code; CI/device tests required)
-- [ ] Advanced common layout editor
+- [x] v0.13.1: shared advanced layout toolbar, gestures, grid, alignment, undo/redo and reset (code; CI/device tests required)
 - [ ] Per-game touchscreen profiles
 - [ ] Configurable turbo and combinations
 - [ ] PSP physical controller profiles and mapping

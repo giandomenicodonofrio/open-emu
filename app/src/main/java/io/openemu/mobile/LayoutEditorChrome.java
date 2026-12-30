@@ -1,0 +1,66 @@
+package io.openemu.mobile;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.res.ColorStateList;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+
+/** Shared editor tools, independent of stored layout format and renderer. */
+final class LayoutEditorChrome {
+    interface Target {
+        String[] names();
+        void select(int i);
+        void resize(float factor);
+        void align(int axis,int alignment);
+        boolean snap();
+        void snap(boolean enabled);
+        void undo();void redo();void reset();
+        void finish(boolean save);
+    }
+    private static int dp(Activity a,int v){return Math.round(v*a.getResources().getDisplayMetrics().density);}
+    private static Button button(Activity a,String label,String description,View.OnClickListener click){
+        Button b=new Button(a);b.setText(label);b.setContentDescription(description);b.setTextSize(12);b.setAllCaps(false);
+        b.setMinWidth(0);b.setMinimumWidth(0);b.setMinHeight(0);b.setMinimumHeight(0);b.setPadding(dp(a,8),0,dp(a,8),0);
+        b.setTextColor(0xfff3f6fc);b.setBackgroundTintList(ColorStateList.valueOf(0xff253044));b.setOnClickListener(click);return b;
+    }
+    static LinearLayout attach(Activity a,FrameLayout root,Target target){
+        LinearLayout bar=new LinearLayout(a);bar.setOrientation(LinearLayout.HORIZONTAL);bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(0xea161e2a);bar.setPadding(dp(a,3),dp(a,2),dp(a,3),dp(a,2));
+        LinearLayout tools=new LinearLayout(a);
+        HorizontalScrollView scroll=new HorizontalScrollView(a);scroll.setHorizontalScrollBarEnabled(true);scroll.addView(tools);
+        bar.addView(scroll,new LinearLayout.LayoutParams(0,dp(a,48),1));
+        tools.addView(button(a,"Select","Select layout element",v->new AlertDialog.Builder(a).setTitle("Select layout element").setItems(target.names(),(d,i)->target.select(i)).show()));
+        tools.addView(button(a,"−","Decrease selected size",v->target.resize(1/1.1f)));
+        tools.addView(button(a,"+","Increase selected size",v->target.resize(1.1f)));
+        Button grid=button(a,target.snap()?"Grid on":"Grid off","Toggle snap grid",v->{target.snap(!target.snap());((Button)v).setText(target.snap()?"Grid on":"Grid off");});
+        tools.addView(grid);
+        tools.addView(button(a,"Align","Align selected element",v->new AlertDialog.Builder(a).setTitle("Align selected element")
+            .setItems(new String[]{"Left","Horizontal center","Right","Top","Vertical center","Bottom","Center both"},(d,i)->{
+                if(i==6)target.align(2,0);else target.align(i/3,i%3-1);
+            }).show()));
+        tools.addView(button(a,"Undo","Undo layout change",v->target.undo()));
+        tools.addView(button(a,"Redo","Redo layout change",v->target.redo()));
+        tools.addView(button(a,"Reset","Restore default layout",v->new AlertDialog.Builder(a).setTitle("Restore default layout?").setMessage("You can undo this change before saving.").setPositiveButton("Reset",(d,w)->target.reset()).setNegativeButton("Cancel",null).show()));
+        bar.addView(button(a,"Cancel","Discard layout changes",v->target.finish(false)),new LinearLayout.LayoutParams(dp(a,64),dp(a,48)));
+        Button done=button(a,"Done","Save layout changes",v->target.finish(true));done.setTextColor(0xff101720);done.setBackgroundTintList(ColorStateList.valueOf(0xffa9c7ff));
+        bar.addView(done,new LinearLayout.LayoutParams(dp(a,58),dp(a,48)));
+        root.addView(bar,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
+        return bar;
+    }
+    static void grid(Canvas canvas,Paint paint,int w,int h,boolean enabled,float cx,float cy){
+        paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1);
+        if(enabled){
+            paint.setColor(0x387fa7d9);
+            for(int i=1;i<LayoutEditModel.GRID;i++){float x=(float)w*i/LayoutEditModel.GRID,y=(float)h*i/LayoutEditModel.GRID;canvas.drawLine(x,0,x,h,paint);canvas.drawLine(0,y,w,y,paint);}
+        }
+        if(cx>=0&&cy>=0){paint.setColor(0x99a9c7ff);canvas.drawLine(cx,0,cx,h,paint);canvas.drawLine(0,cy,w,cy,paint);}
+        paint.setStyle(Paint.Style.FILL);
+    }
+}

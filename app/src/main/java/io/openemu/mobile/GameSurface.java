@@ -24,14 +24,23 @@ final class GameSurface extends View {
     private GameLayout layout;
     private boolean running,editing,hidden;
     private String before;
-    private int keys,stylusId=-1,dragId=-1;
+    private int keys,stylusId=-1;
     private GameLayout.Element selected;
-    private float dragX,dragY,pinchDistance;
-    private int pinchA=-1,pinchB=-1;
+    private boolean snap;
+    private final LayoutEditModel.History history=new LayoutEditModel.History();
+    private final LayoutGesture gesture=new LayoutGesture(new LayoutGesture.Target(){
+        public boolean select(float x,float y){return selectAt(x,y);}
+        public float centerX(){return box(selected).cx();}
+        public float centerY(){return box(selected).cy();}
+        public void move(float x,float y){moveSelected(x,y);}
+        public void resize(float factor){layout.resize(selected,factor,getWidth(),getHeight());invalidate();}
+        public String snapshot(){return layout.encode();}
+        public void commit(String old){history.commit(old,layout.encode());}
+    });
     private Stylus stylus;
     GameSurface(Context context,ConsoleSystem system,Bitmap frame,PlayerProfile profile,SharedPreferences prefs,Input input){
         super(context);this.system=system;this.frame=frame;this.profile=profile;this.prefs=prefs;this.input=input;
-        hidden=prefs.getBoolean("hide_controls_"+system.id,false);
+        hidden=prefs.getBoolean("hide_controls_"+system.id,false);snap=prefs.getBoolean("layout_snap_"+system.id,true);
         setBackgroundColor(0xff000000);setClickable(true);
         setContentDescription("Game display and touch controls. Player menu at upper right.");
         setProfile(profile);
@@ -43,7 +52,7 @@ final class GameSurface extends View {
         super.onSizeChanged(w,h,ow,oh);
         boolean land=w>h;
         if(layout==null||layout.landscape!=land){
-            layout=GameLayout.decode(system,land,profile,prefs.getString(key(),null),w,h);
+            gesture.finish();history.clear();layout=GameLayout.decode(system,land,profile,prefs.getString(key(),null),w,h);
             if(editing){before=layout.encode();selected=layout.find(GameLayout.DISPLAY);}
         }
         reset();invalidate();
@@ -59,25 +68,35 @@ final class GameSurface extends View {
     boolean isEditing(){return editing;}
     void beginEdit(){
         if(layout==null)return;
-        before=layout.encode();editing=true;selected=layout.find(GameLayout.DISPLAY);reset();
+        before=layout.encode();history.clear();editing=true;selected=layout.find(GameLayout.DISPLAY);reset();
     }
     void finishEdit(boolean save){
         if(!editing)return;
-        if(save)prefs.edit().putString(key(),layout.encode()).apply();
+        gesture.finish();if(save)prefs.edit().putString(key(),layout.encode()).putBoolean("layout_snap_"+system.id,snap).apply();
         else layout=GameLayout.decode(system,landscape(),profile,before,getWidth(),getHeight());
-        editing=false;selected=null;before=null;reset();
+        if(!save)snap=prefs.getBoolean("layout_snap_"+system.id,true);
+        editing=false;selected=null;before=null;history.clear();reset();
     }
     void resetLayout(){
         if(!editing)return;
-        layout=GameLayout.decode(system,landscape(),profile,null,getWidth(),getHeight());selected=layout.find(GameLayout.DISPLAY);invalidate();
+        gesture.finish();String old=layout.encode();layout=GameLayout.decode(system,landscape(),profile,null,getWidth(),getHeight());selected=layout.find(GameLayout.DISPLAY);history.commit(old,layout.encode());invalidate();
     }
     String[] elementNames(){
         if(layout==null)return new String[0];
         String[] n=new String[layout.elements.size()];for(int i=0;i<n.length;i++)n[i]=layout.elements.get(i).label;return n;
     }
     void selectElement(int i){if(editing&&i>=0&&i<layout.elements.size()){selected=layout.elements.get(i);invalidate();}}
-    void resizeSelected(float factor){if(editing&&selected!=null){layout.resize(selected,factor,getWidth(),getHeight());invalidate();}}
-    void reset(){keys=0;stylusId=-1;dragId=-1;pinchA=pinchB=-1;input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
+    void resizeSelected(float factor){if(editing&&selected!=null){gesture.finish();String old=layout.encode();layout.resize(selected,factor,getWidth(),getHeight());history.commit(old,layout.encode());invalidate();}}
+    boolean snap(){return snap;}
+    void snap(boolean enabled){snap=enabled;invalidate();}
+    private void moveSelected(float x,float y){GameLayout.Box b=box(selected);layout.move(selected,LayoutEditModel.position(x,getWidth(),b.w,snap),LayoutEditModel.position(y,getHeight(),b.h,snap),getWidth(),getHeight());invalidate();}
+    void alignSelected(int axis,int alignment){
+        if(!editing||selected==null)return;gesture.finish();String old=layout.encode();GameLayout.Box b=box(selected);
+        float x=axis==1?b.cx():LayoutEditModel.align(alignment,getWidth(),b.w),y=axis==0?b.cy():LayoutEditModel.align(alignment,getHeight(),b.h);
+        layout.move(selected,x,y,getWidth(),getHeight());history.commit(old,layout.encode());invalidate();
+    }
+    void undoLayout(boolean redo){if(!editing)return;gesture.finish();int id=selected==null?GameLayout.DISPLAY:selected.id;String data=redo?history.redo(layout.encode()):history.undo(layout.encode());layout=GameLayout.decode(system,landscape(),profile,data,getWidth(),getHeight());selected=layout.find(id);invalidate();}
+    void reset(){keys=0;stylusId=-1;gesture.finish();input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
     private void rect(Canvas c,float x,float y,float w,float h,float rad,int color){
         p.setColor(color);p.setStyle(Paint.Style.FILL);dst.set(x,y,x+w,y+h);c.drawRoundRect(dst,rad,rad,p);
     }
@@ -122,6 +141,8 @@ final class GameSurface extends View {
         for(GameLayout.Element e:layout.elements)if(e.display())video(c,e);
         if(!hidden||editing)for(GameLayout.Element e:layout.elements)if(!e.display())control(c,e);
         if(editing){
+            GameLayout.Box selectedBox=selected==null?null:box(selected);
+            LayoutEditorChrome.grid(c,p,getWidth(),getHeight(),snap,selectedBox==null?-1:selectedBox.cx(),selectedBox==null?-1:selectedBox.cy());
             for(GameLayout.Element e:layout.elements){
                 GameLayout.Box b=box(e);
                 p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(e==selected?3:1);
@@ -135,37 +156,16 @@ final class GameSurface extends View {
             label(c,"Paused",getWidth()/2,22*d,12*d,0xfff4f6fb);
         }
     }
-    private float distance(MotionEvent e,int a,int b){
-        return (float)Math.hypot(e.getX(a)-e.getX(b),e.getY(a)-e.getY(b));
-    }
-    private boolean editTouch(MotionEvent e){
-        int action=e.getActionMasked(),i=e.getActionIndex();
-        if(action==MotionEvent.ACTION_DOWN){
-            float x=e.getX(),y=e.getY();pinchA=pinchB=-1;
-            // Directly tapping an overlaid button selects it before the underlying video.
-            GameLayout.Element hit=layout.controlAt(x,y,getWidth(),getHeight());
-            if(hit==null&&selected!=null&&box(selected).has(x,y))hit=selected;
-            if(hit==null)for(int j=layout.elements.size()-1;j>=0;j--){GameLayout.Element item=layout.elements.get(j);if(item.display()&&box(item).has(x,y)){hit=item;break;}}
-            if(hit!=null){selected=hit;GameLayout.Box b=box(hit);dragId=e.getPointerId(i);dragX=b.cx()-x;dragY=b.cy()-y;}
-            invalidate();
-        }else if(action==MotionEvent.ACTION_POINTER_DOWN&&selected!=null&&e.getPointerCount()==2){
-            pinchA=e.getPointerId(0);pinchB=e.getPointerId(1);pinchDistance=distance(e,0,1);dragId=-1;
-        }else if(action==MotionEvent.ACTION_MOVE&&selected!=null){
-            int a=e.findPointerIndex(pinchA),b=e.findPointerIndex(pinchB);
-            if(a>=0&&b>=0&&pinchDistance>1){
-                float next=distance(e,a,b);
-                if(next>1){layout.resize(selected,next/pinchDistance,getWidth(),getHeight());pinchDistance=next;invalidate();}
-            }else if(dragId>=0){
-                int index=e.findPointerIndex(dragId);
-                if(index>=0){layout.move(selected,e.getX(index)+dragX,e.getY(index)+dragY,getWidth(),getHeight());invalidate();}
-            }
-        }else if(action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){
-            dragId=-1;pinchA=pinchB=-1;
-        }
-        return true;
+    private boolean selectAt(float x,float y){
+        if(layout==null)return false;
+        GameLayout.Element hit=layout.controlAt(x,y,getWidth(),getHeight());
+        if(hit==null&&selected!=null&&box(selected).has(x,y))hit=selected;
+        if(hit==null)for(int j=layout.elements.size()-1;j>=0;j--){GameLayout.Element item=layout.elements.get(j);if(item.display()&&box(item).has(x,y)){hit=item;break;}}
+        if(hit==null)return false;
+        selected=hit;invalidate();return true;
     }
     @Override public boolean onTouchEvent(MotionEvent e){
-        if(layout==null)return false;if(editing)return editTouch(e);
+        if(layout==null)return false;if(editing)return gesture.handle(e);
         int action=e.getActionMasked(),index=e.getActionIndex();
         int skip=action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP?index:-1;
         if(action==MotionEvent.ACTION_CANCEL){reset();return true;}

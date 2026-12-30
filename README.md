@@ -1,4 +1,4 @@
-# Open Emu • v0.13.0
+# Open Emu • v0.13.1
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -207,3 +207,6 @@ Extended synthetic tests exercise all six native cores (600 extra frames each ex
 
 ## v0.13.0 — Universal Player Foundation
 Shared player menu model, Android menu button and modal menu for PSP and all six retro cores. Common actions have the same ordering and labels; unsupported features are omitted (PSP save states/speed, Vulkan video toggle). Opening the menu pauses gameplay and clears input; closing restores prior pause state unless explicitly changed. Settings, reports and layout editor preserve previous pause state; Back cancels editing or opens the player menu. Both players use the same readiness/foreground/focus/pause lifecycle policy. Retro core remains UI-thread-owned; PSP remains in its private process and native worker. No changes to native renderers, saves, speed or input mapping. UI/device lifecycle validation remains required; host tests cover capability filtering and all lifecycle flag combinations.
+
+## v0.13.1 — Advanced universal layout editor
+PSP and all six retro players share a toolbar and pointer-ID gesture engine: select, drag, pinch, +/- resize, optional 5% normalized snap grid, center guides, left/right/top/bottom/center alignment, bounded 24-action undo/redo, reset, cancel and done. One drag/pinch is one history transaction; switching from pinch to remaining finger continues the gesture. Scroll the tool strip to reveal extra tools; Cancel and Done stay visible. PSP video surface follows display moves/resizes, and DS screens remain independently editable. Existing persisted layouts and their formats remain compatible. Grid preference saves only on Done; Cancel restores previous layout. The Android touch paths and direct video resizing still require device tests; host tests validate geometry and history.

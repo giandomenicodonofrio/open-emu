@@ -40,6 +40,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     private PadView view;private TextView status;private Button menu;
     private AlertDialog activePlayerMenu;
     private boolean pausedBeforeEdit;
+    private LinearLayout editorBar;
     private TextureView videoView;
     private final Object surfaceLock=new Object();
     private Surface videoSurface;
@@ -251,7 +252,9 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     }
     private void finishEditor(boolean save){
         if(view==null||!view.editing)return;
-        view.endEdit(save);menu.setText("⋯");menu.setContentDescription("Player menu");
+        view.endEdit(save);
+        if(editorBar!=null){((FrameLayout)view.getParent()).removeView(editorBar);editorBar=null;}
+        menu.setVisibility(View.VISIBLE);
         paused=pausedBeforeEdit;PerformanceTelemetry.display(performanceOverlay,showStats,telemetry.overlay());immersive();
     }
     private void showMenu(){
@@ -266,7 +269,20 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             paused=PlayerMenuModel.restorePaused(wasPaused,action);
             switch(action){
                 case RESUME:case PAUSE:case CANCEL:break;
-                case EDIT:pausedBeforeEdit=wasPaused;paused=true;view.beginEdit();menu.setText("Done");menu.setContentDescription("Save layout");PerformanceTelemetry.display(performanceOverlay,false,"");break;
+                case EDIT:
+                    pausedBeforeEdit=wasPaused;paused=true;view.beginEdit();menu.setVisibility(View.GONE);PerformanceTelemetry.display(performanceOverlay,false,"");
+                    editorBar=LayoutEditorChrome.attach(this,(FrameLayout)view.getParent(),new LayoutEditorChrome.Target(){
+                        public String[] names(){return view.elementNames();}
+                        public void select(int i){view.selectElement(i);}
+                        public void resize(float factor){view.resizeSelected(factor);}
+                        public void align(int axis,int alignment){view.alignSelected(axis,alignment);}
+                        public boolean snap(){return view.snap;}
+                        public void snap(boolean enabled){view.snap=enabled;view.invalidate();}
+                        public void undo(){view.undoLayout(false);}
+                        public void redo(){view.undoLayout(true);}
+                        public void reset(){view.resetLayout();}
+                        public void finish(boolean save){finishEditor(save);}
+                    });break;
                 case SETTINGS:paused=true;showAnalogSettings(wasPaused);break;
                 case TOUCH:hideControls=!hideControls;clearInput();view.invalidate();break;
                 case AUDIO:muted=!muted;break;
@@ -393,8 +409,19 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG),pixel=new Paint(Paint.FILTER_BITMAP_FLAG);
         final ArrayList<Control> controls=new ArrayList<>();
         final PspAnalogInput.Touch analogTouch=new PspAnalogInput.Touch();
-        boolean editing;Control selected;int drag=-1;float dx,dy;String before;
+        boolean editing;Control selected;String before;
         final android.content.SharedPreferences prefs=getSharedPreferences("psp_layout_v1",MODE_PRIVATE);
+        boolean snap=prefs.getBoolean("layout_snap",true);
+        final LayoutEditModel.History history=new LayoutEditModel.History();
+        final LayoutGesture gesture=new LayoutGesture(new LayoutGesture.Target(){
+            public boolean select(float x,float y){Control item=hit(x,y,true);if(item==null)return false;selected=item;invalidate();return true;}
+            public float centerX(){return selected.box().centerX();}
+            public float centerY(){return selected.box().centerY();}
+            public void move(float x,float y){moveSelected(x,y,true);}
+            public void resize(float factor){resizeRaw(factor);}
+            public String snapshot(){return encode();}
+            public void commit(String old){history.commit(old,encode());}
+        });
         final class Control {
             final int id;final String label;final float ratio;float x,y,size;
             Control(int id,String label,float ratio,float x,float y,float size){this.id=id;this.label=label;this.ratio=ratio;this.x=x;this.y=y;this.size=size;}
@@ -427,10 +454,35 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 }
             }catch(RuntimeException ignored){defaults();}
         }
-        void beginEdit(){before=encode();editing=true;selected=controls.get(0);clear();invalidate();
-            Toast.makeText(PspPlayerActivity.this,"Drag controls. Tap the size buttons to resize. Done saves; Back cancels.",Toast.LENGTH_LONG).show();}
-        void endEdit(boolean save){if(save)prefs.edit().putString("layout",encode()).apply();else{defaults();decode(before);}editing=false;selected=null;drag=-1;updateVideoBounds();invalidate();}
-        void clear(){drag=-1;analogTouch.clear();touchMask=0;touchStick=0;invalidate();}
+        void beginEdit(){before=encode();history.clear();editing=true;selected=controls.get(0);clear();
+            Toast.makeText(PspPlayerActivity.this,"Drag or pinch. Swipe the toolbar for grid, alignment, undo and reset.",Toast.LENGTH_LONG).show();}
+        void endEdit(boolean save){
+            gesture.finish();
+            if(save)prefs.edit().putString("layout",encode()).putBoolean("layout_snap",snap).apply();
+            else{defaults();decode(before);snap=prefs.getBoolean("layout_snap",true);}
+            editing=false;selected=null;before=null;history.clear();updateVideoBounds();invalidate();
+        }
+        String[] elementNames(){String[] names=new String[controls.size()];for(int i=0;i<names.length;i++)names[i]=controls.get(i).label;return names;}
+        void selectElement(int i){if(editing&&i>=0&&i<controls.size()){gesture.finish();selected=controls.get(i);invalidate();}}
+        void moveSelected(float x,float y,boolean useSnap){
+            if(selected==null)return;RectF r=selected.box();
+            selected.x=LayoutEditModel.position(x,getWidth(),r.width(),useSnap&&snap)/Math.max(1,getWidth());
+            selected.y=LayoutEditModel.position(y,getHeight(),r.height(),useSnap&&snap)/Math.max(1,getHeight());
+            updateVideoBounds();invalidate();
+        }
+        void resizeRaw(float factor){
+            if(selected==null)return;selected.size=LayoutEditModel.clamp(selected.size*factor,.08f,selected.id==SCREEN?1:.65f);
+            moveSelected(selected.x*getWidth(),selected.y*getHeight(),false);
+        }
+        void resizeSelected(float factor){if(editing&&selected!=null){gesture.finish();String old=encode();resizeRaw(factor);history.commit(old,encode());}}
+        void alignSelected(int axis,int alignment){
+            if(!editing||selected==null)return;gesture.finish();String old=encode();RectF r=selected.box();
+            moveSelected(axis==1?r.centerX():LayoutEditModel.align(alignment,getWidth(),r.width()),axis==0?r.centerY():LayoutEditModel.align(alignment,getHeight(),r.height()),false);
+            history.commit(old,encode());
+        }
+        void resetLayout(){if(!editing)return;gesture.finish();String old=encode();defaults();selected=controls.get(0);history.commit(old,encode());updateVideoBounds();invalidate();}
+        void undoLayout(boolean redo){if(!editing)return;gesture.finish();int id=selected==null?SCREEN:selected.id;String data=redo?history.redo(encode()):history.undo(encode());defaults();decode(data);selected=controls.get(0);for(Control item:controls)if(item.id==id)selected=item;updateVideoBounds();invalidate();}
+        void clear(){gesture.finish();analogTouch.clear();touchMask=0;touchStick=0;invalidate();}
         @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){super.onSizeChanged(w,h,oldW,oldH);clear();post(()->updateVideoBounds());}
         Control stickControl(){for(Control c:controls)if(c.id==STICK)return c;return null;}
         float stickTravel(RectF r){return Math.max(1,r.width()*.34f);}
@@ -448,7 +500,6 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(dp(1),knob*.10f));paint.setColor(0xbde2e8f0);c.drawCircle(x,y,knob-paint.getStrokeWidth()/2,paint);
             paint.setStyle(Paint.Style.FILL);
         }
-        RectF sizeBox(boolean plus){float w=getWidth()/2f;return new RectF(w+(plus?dp(12):-dp(64)),dp(4),w+(plus?dp(64):-dp(12)),dp(48));}
         void round(Canvas c,RectF r,int color){paint.setColor(color);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(r,Math.min(r.width(),r.height())*.26f,Math.min(r.width(),r.height())*.26f,paint);}
         void label(Canvas c,String s,RectF r,float size){paint.setColor(Color.WHITE);paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);c.drawText(s,r.centerX(),r.centerY()-(paint.ascent()+paint.descent())/2,paint);}
         @Override protected void onDraw(Canvas c){
@@ -462,8 +513,9 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 else{round(c,r,color);label(c,item.label,r,Math.min(r.height()*.39f,r.width()/(item.label.length()+.5f)));}
             }
             if(editing){
+                RectF r=selected==null?null:selected.box();LayoutEditorChrome.grid(c,paint,getWidth(),getHeight(),snap,r==null?-1:r.centerX(),r==null?-1:r.centerY());
                 for(Control item:controls){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(item==selected?3:1);paint.setColor(item==selected?0xffa9c7ff:0x99ffffff);c.drawRect(item.box(),paint);}
-                round(c,sizeBox(false),0xdd26364e);round(c,sizeBox(true),0xdd26364e);label(c,"−",sizeBox(false),dp(24));label(c,"+",sizeBox(true),dp(24));
+                paint.setStyle(Paint.Style.FILL);
             }
         }
         Control hit(float x,float y,boolean includeScreen){
@@ -471,19 +523,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         }
         @Override public boolean onTouchEvent(MotionEvent e){
             int a=e.getActionMasked(),i=e.getActionIndex();
-            if(editing){
-                if(a==MotionEvent.ACTION_DOWN){
-                    if(selected!=null&&(sizeBox(true).contains(e.getX(),e.getY())||sizeBox(false).contains(e.getX(),e.getY()))){
-                        boolean plus=sizeBox(true).contains(e.getX(),e.getY());
-                        selected.size=Math.max(.08f,Math.min(selected.id==SCREEN?1:.65f,selected.size*(plus?1.1f:1/1.1f)));updateVideoBounds();invalidate();return true;
-                    }
-                    selected=hit(e.getX(),e.getY(),true);
-                    if(selected!=null){drag=e.getPointerId(0);RectF r=selected.box();dx=r.centerX()-e.getX();dy=r.centerY()-e.getY();invalidate();}
-                }else if(a==MotionEvent.ACTION_MOVE&&selected!=null&&drag>=0){
-                    int p=e.findPointerIndex(drag);if(p>=0){selected.x=Math.max(0,Math.min(1,(e.getX(p)+dx)/getWidth()));selected.y=Math.max(0,Math.min(1,(e.getY(p)+dy)/getHeight()));updateVideoBounds();invalidate();}
-                }else if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL||a==MotionEvent.ACTION_POINTER_UP)drag=-1;
-                return true;
-            }
+            if(editing)return gesture.handle(e);
             if(a==MotionEvent.ACTION_CANCEL||hideControls||!PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)){clear();return true;}
             Control stick=stickControl();RectF stickBox=stick==null?null:stick.box();
             if(a==MotionEvent.ACTION_DOWN)analogTouch.clear();

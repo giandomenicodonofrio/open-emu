@@ -593,27 +593,19 @@ public final class MainActivity extends Activity {
         if(!screen.isEditing()){paused=!resumeAfterEdit;syncLoop();return;}
         playerMenu.setVisibility(View.GONE);
         PerformanceTelemetry.display(performanceOverlay,false,"");
-        editorBar=row();editorBar.setBackgroundColor(0xea161e2a);editorBar.setPadding(dp(3),dp(2),dp(3),dp(2));
-        String[] labels={"Select","−","+","Reset","Cancel","Done"};
-        for(int i=0;i<labels.length;i++){
-            final int action=i;
-            Button b=button(labels[i],v->{
-                switch(action){
-                    case 0:new AlertDialog.Builder(this).setTitle("Select layout element").setItems(screen.elementNames(),(d,n)->screen.selectElement(n)).show();break;
-                    case 1:screen.resizeSelected(1/1.10f);break;
-                    case 2:screen.resizeSelected(1.10f);break;
-                    case 3:screen.resetLayout();break;
-                    case 4:finishLayout(false);break;
-                    case 5:finishLayout(true);break;
-                }
-            });
-            b.setTextSize(12);b.setMinHeight(dp(48));
-            if(i==5){b.setTextColor(BG);b.setBackgroundTintList(ColorStateList.valueOf(ACCENT));}
-            editorBar.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));
-        }
-        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);
-        playerRoot.addView(editorBar,lp);
-        toast("Select or tap an element, drag to move, pinch or use + / − to resize. Done saves this orientation.");
+        editorBar=LayoutEditorChrome.attach(this,playerRoot,new LayoutEditorChrome.Target(){
+            public String[] names(){return screen.elementNames();}
+            public void select(int i){screen.selectElement(i);}
+            public void resize(float factor){screen.resizeSelected(factor);}
+            public void align(int axis,int alignment){screen.alignSelected(axis,alignment);}
+            public boolean snap(){return screen.snap();}
+            public void snap(boolean enabled){screen.snap(enabled);}
+            public void undo(){screen.undoLayout(false);}
+            public void redo(){screen.undoLayout(true);}
+            public void reset(){screen.resetLayout();}
+            public void finish(boolean save){finishLayout(save);}
+        });
+        toast("Drag or pinch a selected control. Swipe the toolbar for grid, alignment, undo and reset.");
     }
     private void finishLayout(boolean save){
         if(screen==null||!screen.isEditing())return;
