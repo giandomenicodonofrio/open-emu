@@ -63,6 +63,10 @@ public final class MainActivity extends Activity {
     private byte[] lastRam=new byte[0];
     private AudioTrack audio;
     private PspAudioOutput dsAudio;
+    private PerformanceTelemetry telemetry;
+    private TextView performanceOverlay;
+    private boolean showPerformance;
+    private long audioShortWrites,audioDroppedSamples;
     private String playerTitle;
     private GameSurface screen;
     private FrameLayout playerRoot;
@@ -94,6 +98,8 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
+        telemetry=new PerformanceTelemetry(this);
+        showPerformance=getPreferences(0).getBoolean("show_performance",false);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setStatusBarColor(BG);
@@ -564,13 +570,15 @@ public final class MainActivity extends Activity {
             final EmulationCore dsCore=core;
             screen.setStylus(new GameSurface.Stylus(){
                 public void changed(int x,int y,boolean down){
-                    if(playing&&loaded&&foreground&&!paused&&hasWindowFocus()&&core==dsCore)dsCore.touch(x,y,down);
+                    if(playing&&loaded&&foreground&&!paused&&hasWindowFocus()&&core==dsCore){dsCore.touch(x,y,down);telemetry.input();}
                     else dsCore.resetTouch();
                 }
                 public void cancelled(){dsCore.resetTouch();}
             });
         }
         playerRoot.addView(screen,new FrameLayout.LayoutParams(-1,-1));
+        performanceOverlay=PerformanceTelemetry.attach(this,playerRoot);
+        PerformanceTelemetry.display(performanceOverlay,showPerformance,telemetry.overlay());
         playerMenu=button("⋯",v->showPlayerMenu(v));
         playerMenu.setContentDescription("Player menu: pause, saves and settings");
         playerMenu.setTextSize(25);playerMenu.setBackgroundTintList(ColorStateList.valueOf(0xbb253044));
@@ -588,6 +596,7 @@ public final class MainActivity extends Activity {
         resumeAfterEdit=!paused;paused=true;saveGame();syncLoop();screen.beginEdit();
         if(!screen.isEditing()){paused=!resumeAfterEdit;syncLoop();return;}
         playerMenu.setVisibility(View.GONE);
+        PerformanceTelemetry.display(performanceOverlay,false,"");
         editorBar=row();editorBar.setBackgroundColor(0xea161e2a);editorBar.setPadding(dp(3),dp(2),dp(3),dp(2));
         String[] labels={"Select","−","+","Reset","Cancel","Done"};
         for(int i=0;i<labels.length;i++){
@@ -615,6 +624,7 @@ public final class MainActivity extends Activity {
         screen.finishEdit(save);
         if(editorBar!=null){playerRoot.removeView(editorBar);editorBar=null;}
         playerMenu.setVisibility(View.VISIBLE);
+        PerformanceTelemetry.display(performanceOverlay,showPerformance,telemetry.overlay());
         paused=!resumeAfterEdit;syncLoop();
     }
     // Legacy immersive flags intentionally used for API 23+ compatibility.
@@ -640,7 +650,9 @@ public final class MainActivity extends Activity {
         menu.getMenu().add(0,5,8,landscapePreferred()?"Switch to portrait":"Switch to landscape");
         menu.getMenu().add(0,4,9,"Controls help");
         menu.getMenu().add(0,12,10,"Physical controller settings");
-        menu.getMenu().add(0,11,11,"Return to library");
+        menu.getMenu().add(0,13,11,showPerformance?"Hide performance stats":"Show performance stats");
+        menu.getMenu().add(0,14,12,"Performance report");
+        menu.getMenu().add(0,11,13,"Return to library");
         menu.setOnMenuItemClickListener(item->{
             switch(item.getItemId()){
                 case 6:togglePause();break;
@@ -650,6 +662,8 @@ public final class MainActivity extends Activity {
                 case 10:clearInput();screen.toggleControls();break;
                 case 11:returnToBrowse();break;
                 case 12:showControllerSettings(activeSystem);break;
+                case 13:showPerformance=!showPerformance;getPreferences(0).edit().putBoolean("show_performance",showPerformance).apply();PerformanceTelemetry.display(performanceOverlay,showPerformance,telemetry.overlay());break;
+                case 14:paused=true;syncLoop();PerformanceTelemetry.reportDialog(this,telemetry.report()).show();break;
                 case 1:showPlayerSettings();break;
                 case 2:muted=!muted;syncLoop();break;
                 case 3:immersive=!immersive;getPreferences(0).edit().putBoolean("player_immersive",immersive).apply();applyPlayerInsets();break;
@@ -1031,6 +1045,7 @@ public final class MainActivity extends Activity {
             int result=openCore(f,bytes,saved);
             if(result!=0){core.close();throw new IOException("Unsupported or damaged ROM ("+result+")");}
             loaded=true;paused=false;clearInput();lastRam=core.save();newSession=true;
+            telemetry.session(activeSystem.label);audioShortWrites=audioDroppedSamples=0;
             bitmap.eraseColor(0xffe6efba);
             getPreferences(0).edit().putString("last",gameId).putString("last_system",activeSystem.id).apply();showPlayer(f);
         }catch(Exception e){if(!loaded)returnToBrowse();toast("Cannot start game: "+e.getMessage());}
@@ -1187,7 +1202,7 @@ public final class MainActivity extends Activity {
         }catch(RuntimeException e){releaseAudio();}
     }
     private void releaseAudio(){if(dsAudio!=null){dsAudio.close();dsAudio=null;}if(audio!=null){try{audio.pause();audio.flush();}catch(RuntimeException ignored){}audio.release();audio=null;}}
-    private void stopLoop(){Choreographer.getInstance().removeFrameCallback(tick);releaseAudio();nextFrame=0;previousTick=0;recordPlay();}
+    private void stopLoop(){Choreographer.getInstance().removeFrameCallback(tick);releaseAudio();nextFrame=0;previousTick=0;if(telemetry!=null)telemetry.pause(System.nanoTime());recordPlay();}
     private void syncLoop(){
         stopLoop();clearInput();
         if(screen!=null){screen.reset();screen.setRunning(playing&&loaded&&foreground&&!paused);}
@@ -1205,17 +1220,23 @@ public final class MainActivity extends Activity {
         while(now>=nextFrame&&n<limit){
             n++;
             int keys=inputLatch.nextFrame();
+            long callStart=System.nanoTime();telemetry.sampleInput(callStart);
             if(!(ds==null?core.frame(keys,frame,sound):ds.step(keys,sound))){
                 stopLoop();core.close();loaded=false;toast("Emulation stopped: core error");screen.invalidate();return;
             }
+            telemetry.step(core.framePeriod(),System.nanoTime()-callStart);
             if(dsAudio!=null)dsAudio.offer(sound,core.audioProduced());
-            if(audio!=null){try{if(audio.write(sound,0,core.audioProduced(),AudioTrack.WRITE_NON_BLOCKING)<0)releaseAudio();}catch(RuntimeException e){releaseAudio();}}
+            if(audio!=null){try{int count=core.audioProduced();int written=audio.write(sound,0,count,AudioTrack.WRITE_NON_BLOCKING);if(written<0)releaseAudio();else if(written<count){audioShortWrites++;audioDroppedSamples+=count-written;}}catch(RuntimeException e){releaseAudio();}}
             nextFrame+=period;
         }
         if(n>0){
             if(ds==null)bitmap.setPixels(frame,0,core.width(),0,0,core.width(),core.height());
             else if(!ds.present(bitmap,frame)){stopLoop();core.close();loaded=false;toast("DS video transfer failed");screen.invalidate();return;}
-            screen.postInvalidateOnAnimation();
+            telemetry.output();screen.postInvalidateOnAnimation();
+        }
+        if(telemetry.due(System.nanoTime())){
+        String audioStats=muted||speed!=1?"Audio muted / speed != 1x":dsAudio!=null?dsAudio.stats():audio==null?"Audio unavailable":"Audio partial writes "+audioShortWrites+" / dropped PCM shorts "+audioDroppedSamples+(android.os.Build.VERSION.SDK_INT>=24?" / device underruns "+audio.getUnderrunCount():"");
+        if(telemetry.update(System.nanoTime(),activeSystem.label+" · target "+speed+"x",audioStats)&&showPerformance)PerformanceTelemetry.display(performanceOverlay,true,telemetry.overlay());
         }
         if(now-lastSave>5_000_000_000L){saveGame();recordPlay();lastSave=now;}
         Choreographer.getInstance().postFrameCallback(tick);
@@ -1225,7 +1246,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy(){if(controllers!=null)controllers.close();stopLoop();core.close();super.onDestroy();}
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(!has){clearInput();if(screen!=null)screen.reset();}else if(playing)applyPlayerInsets();}
     private void clearInput(){touchKeys=gamepadKeys=0;if(controllers!=null)controllers.clear();inputLatch.reset();core.resetTouch();}
-    private void updateInput(){if(playing&&loaded&&foreground&&!paused&&hasWindowFocus())inputLatch.update(touchKeys|gamepadKeys);else inputLatch.reset();}
+    private void updateInput(){if(playing&&loaded&&foreground&&!paused&&hasWindowFocus()){inputLatch.update(touchKeys|gamepadKeys);telemetry.input();}else inputLatch.reset();}
     private int map(int k){switch(k){
         case KeyEvent.KEYCODE_BUTTON_A:case KeyEvent.KEYCODE_Z:return 1;
         case KeyEvent.KEYCODE_BUTTON_B:case KeyEvent.KEYCODE_X:return 2;

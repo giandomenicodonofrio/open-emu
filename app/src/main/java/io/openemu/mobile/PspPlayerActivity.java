@@ -48,13 +48,15 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     private volatile int actualScale=1;
     private volatile int actualMode;
     private volatile boolean showStats;
-    private volatile String performanceText="Starting…";
+    private PerformanceTelemetry telemetry;
+    private TextView performanceOverlay;
     private static String modeName(int mode){return mode==3?"Vulkan + JIT (experimental)":mode==2?"OpenGL + JIT":mode==1?"Software + JIT":"Compatibility";}
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         if(!BuildConfig.EMBEDDED_PSP){finish();return;}
         Uri uri=getIntent().getData();String name=getIntent().getStringExtra("name");
         if(uri==null||name==null||!"content".equals(uri.getScheme())||!PspFormat.supported(name)){finish();return;}
+        telemetry=new PerformanceTelemetry(this);telemetry.session("PSP");
         title=name;gameKey=getIntent().getStringExtra("gameKey");if(gameKey==null)gameKey="unknown";
         requestedMode=Math.max(0,Math.min(3,getIntent().getIntExtra("pspMode",2)));
         skip=Math.max(0,Math.min(2,getIntent().getIntExtra("pspSkip",0)));
@@ -70,6 +72,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         getWindow().setVolumeControlStream(AudioManager.STREAM_MUSIC);
         FrameLayout root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);
         directPreferred=analogPrefs.getBoolean("direct_video",true);
+        showStats=analogPrefs.getBoolean("show_performance",false);
         videoView=new TextureView(this);videoView.setOpaque(true);videoView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         videoView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener(){
             public void onSurfaceTextureAvailable(SurfaceTexture texture,int w,int h){
@@ -81,6 +84,8 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         });
         root.addView(videoView,new FrameLayout.LayoutParams(1,1));
         view=new PadView();root.addView(view,new FrameLayout.LayoutParams(-1,-1));
+        performanceOverlay=PerformanceTelemetry.attach(this,root);
+        PerformanceTelemetry.display(performanceOverlay,showStats,telemetry.overlay());
         status=new TextView(this);status.setTextColor(Color.WHITE);status.setTextSize(15);status.setGravity(Gravity.CENTER);
         status.setText("Preparing PSP game…");status.setBackgroundColor(0xbb101820);
         FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER);status.setPadding(dp(20),dp(12),dp(20),dp(12));root.addView(status,sp);
@@ -189,7 +194,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             PspDiagnostics.phase(this,"Native load accepted · "+modeName(actualMode)+" · "+actualScale+"x");
             audio=new PspAudioOutput();
             int[] pixels=new int[480*272];short[] pcm=new short[16384];
-            long statsStart=System.nanoTime(),statsGuest=nativeGuestTime(),lastGuest=statsGuest;int rendered=0;
+            long lastGuest=nativeGuestTime();telemetry.pause(System.nanoTime());
             ready=true;updateStatus("");boolean first=true;
             if(actualMode!=requestedMode||actualScale!=requestedScale)runOnUiThread(()->Toast.makeText(this,"PSP fallback: "+modeName(actualMode)+" · "+actualScale+"x",Toast.LENGTH_LONG).show());
             int seenSurface=-1;
@@ -199,11 +204,12 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 }else seenSurface=syncSurface(seenSurface);
                 if(!foreground||!focused||paused){
                     audio.active(false);
-                    Thread.sleep(25);statsStart=System.nanoTime();statsGuest=lastGuest=nativeGuestTime();rendered=0;continue;
+                    Thread.sleep(25);telemetry.pause(System.nanoTime());lastGuest=nativeGuestTime();continue;
                 }
                 audio.active(!muted);
                 int analog=PspAnalogInput.select(touchStick,padAnalog);
                 if(first)PspDiagnostics.phase(this,"Entering first emulated frame");
+                long callStart=System.nanoTime();telemetry.sampleInput(callStart);
                 int resultFrame=nativeFrame(touchMask|physicalMask,(short)(analog>>>16),(short)analog,pixels,pcm);
                 if(resultFrame<0)throw new IOException("PSP core stopped ("+resultFrame+")"+(actualMode==3?". Reopen to recover with OpenGL.":""));
                 int count=resultFrame&65535;boolean fresh=(resultFrame&65536)!=0;
@@ -212,17 +218,17 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                     boolean direct=(resultFrame&131072)!=0;
                     if(!direct){synchronized(frameLock){bitmap.setPixels(pixels,0,480,0,0,480,272);}}
                     boolean changed=directVideo!=direct;directVideo=direct;
-                    if(changed||!direct||showStats)view.postInvalidateOnAnimation();
-                    rendered++;
+                    if(changed||!direct)view.postInvalidateOnAnimation();
+                    telemetry.output();
                 }
                 if(count>0&&!muted)audio.offer(pcm,count);
                 long guest=nativeGuestTime();
-                long now=System.nanoTime(),elapsed=now-statsStart;
-                if(elapsed>=1000000000L){
-                    double seconds=elapsed/1e9;
-                    String speed=guest==0?"Booting":String.format(java.util.Locale.ROOT,"%.0f%%",100000.0*Math.max(0,guest-statsGuest)/elapsed);
-                    performanceText=String.format(java.util.Locale.ROOT,"%s · %s · %.1f FPS",(directVideo?(actualMode==3?"Vulkan direct":"GPU direct"):modeName(actualMode))+" "+actualScale+"x",speed,rendered/seconds)+"\n"+audio.stats();
-                    rendered=0;statsGuest=guest;statsStart=now;if(showStats)view.postInvalidateOnAnimation();
+                long now=System.nanoTime();
+                telemetry.step(Math.max(0,guest-lastGuest)*1000,now-callStart);
+                if(telemetry.due(now)){
+                String backend=(directVideo?(actualMode==3?"Vulkan direct":"GPU direct"):modeName(actualMode))+" "+actualScale+"x";
+                if(telemetry.update(now,backend,muted?"Audio muted":audio.stats())&&showStats)
+                    runOnUiThread(()->{if(!isDestroyed()&&showStats&&!view.editing)PerformanceTelemetry.display(performanceOverlay,true,telemetry.overlay());});
                 }
                 // The native guest clock is the only speed limiter. Do not
                 // pace by video callback count; the render thread can finish
@@ -243,23 +249,24 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         }
     }
     private void showMenu(){
-        if(view.editing){view.endEdit(true);menu.setText("⋯");paused=false;return;}
+        if(view.editing){view.endEdit(true);menu.setText("⋯");paused=false;PerformanceTelemetry.display(performanceOverlay,showStats,telemetry.overlay());return;}
         paused=true;clearInput();
-        String[] labels={"Resume","Edit screen & controls","Analog settings",hideControls?"Show touch controls":"Hide touch controls",muted?"Unmute":"Mute",showStats?"Hide performance stats":"Show performance stats",actualMode==3?"Vulkan video (restart to change)":directPreferred?"Use compatibility video":"Use direct GPU video","Return to library"};
+        String[] labels={"Resume","Edit screen & controls","Analog settings",hideControls?"Show touch controls":"Hide touch controls",muted?"Unmute":"Mute",showStats?"Hide performance stats":"Show performance stats",actualMode==3?"Vulkan video (restart to change)":directPreferred?"Use compatibility video":"Use direct GPU video","Performance report","Return to library"};
         final boolean[] nested={false};
         AlertDialog d=new AlertDialog.Builder(this).setTitle(title).setItems(labels,(dialog,i)->{
-            if(i==1){view.beginEdit();menu.setText("Done");}
+            if(i==1){view.beginEdit();menu.setText("Done");PerformanceTelemetry.display(performanceOverlay,false,"");}
             else if(i==2){nested[0]=true;showAnalogSettings();}
             else if(i==3){hideControls=!hideControls;view.invalidate();}
             else if(i==4)muted=!muted;
-            else if(i==5){showStats=!showStats;view.invalidate();}
+            else if(i==5){showStats=!showStats;getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putBoolean("show_performance",showStats).apply();PerformanceTelemetry.display(performanceOverlay,showStats,telemetry.overlay());}
             else if(i==6){
                 if(actualMode==3){Toast.makeText(this,"Select OpenGL in the library to change video path.",Toast.LENGTH_LONG).show();return;}
                 directPreferred=!directPreferred;
                 getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putBoolean("direct_video",directPreferred).apply();
                 synchronized(surfaceLock){surfaceGeneration++;}
             }
-            else if(i==7)finish();
+            else if(i==7){nested[0]=true;AlertDialog report=PerformanceTelemetry.reportDialog(this,telemetry.report());report.setOnDismissListener(x->{paused=false;immersive();});report.show();}
+            else if(i==8)finish();
         }).create();
         d.setOnDismissListener(x->{if(!view.editing&&!nested[0])paused=false;immersive();});d.show();
     }
@@ -325,8 +332,9 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         }
     }
     private void publishPhysical(){
+        int oldMask=physicalMask,oldAnalog=padAnalog;
         int mask=0;for(int bit:padHats.values())mask|=bit;for(int bit:heldKeys.values())mask|=bit;physicalMask=mask;
-        int analog=0;for(int value:padSticks.values())if(value!=0)analog=value;padAnalog=analog;
+        int analog=0;for(int value:padSticks.values())if(value!=0)analog=value;padAnalog=analog;if(oldMask!=mask||oldAnalog!=analog)telemetry.input();
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int bit=button(e.getKeyCode());
@@ -435,13 +443,6 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 }else if(item.id==STICK)drawStick(c,r);
                 else{round(c,r,color);label(c,item.label,r,Math.min(r.height()*.39f,r.width()/(item.label.length()+.5f)));}
             }
-            if(showStats&&!editing){
-                RectF stats=new RectF(dp(6),dp(6),Math.min(getWidth()-dp(55),dp(320)),dp(46));
-                round(c,stats,0xc0101820);
-                String[] lines=performanceText.split("\\n",2);
-                label(c,lines[0],new RectF(stats.left,stats.top,stats.right,stats.top+dp(20)),dp(10));
-                if(lines.length>1)label(c,lines[1],new RectF(stats.left,stats.top+dp(20),stats.right,stats.bottom),dp(10));
-            }
             if(editing){
                 for(Control item:controls){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(item==selected?3:1);paint.setColor(item==selected?0xffa9c7ff:0x99ffffff);c.drawRect(item.box(),paint);}
                 round(c,sizeBox(false),0xdd26364e);round(c,sizeBox(true),0xdd26364e);label(c,"−",sizeBox(false),dp(24));label(c,"+",sizeBox(true),dp(24));
@@ -495,7 +496,8 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 else mask|=item.id;
             }
             if((mask&48)==48)mask&=~48;if((mask&192)==192)mask&=~192;
-            touchMask=mask;touchStick=analogTouch.snapshot();invalidate();return true;
+            long stickState=analogTouch.snapshot();boolean changed=touchMask!=mask||touchStick!=stickState;
+            touchMask=mask;touchStick=stickState;if(changed)telemetry.input();invalidate();return true;
         }
     }
 }

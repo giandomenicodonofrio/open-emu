@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.12.4. Code implementation is not device validation.
+Updated for v0.12.5. Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -20,7 +20,7 @@ Updated for v0.12.4. Code implementation is not device validation.
 - [x] v0.12.1: per-game 1x–4x internal rendering resolution, GPU downscale fallback (CI verified; device tests required)
 - [ ] Vulkan feasibility and implementation if stable — v0.12.2 diagnostic + v0.12.3 opt-in PPSSPP Vulkan v1/v5 bridge implemented; CI verified; device validation pending, not marked stable
 - [x] v0.12.4: Nintendo DS raw framebuffer, latest-frame presentation and asynchronous 48 kHz audio (code; CI/device tests required)
-- [ ] Performance telemetry including latency and thermal state
+- [x] v0.12.5: unified seven-core performance monitor, input-to-sample proxy, thermal state, bounded local report (code; CI/device tests required)
 - [ ] Compatibility and extended real-device testing
 
 Release gate: build succeeds, existing console regression tests pass, actual device validates video orientation, surface recreation, controls, speed and audio. No performance gain is asserted without measurements.

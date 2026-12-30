@@ -1,4 +1,4 @@
-# Open Emu • v0.12.4
+# Open Emu • v0.12.5
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -198,3 +198,6 @@ Adds an opt-in Vulkan + JIT profile at 1x, using pinned PPSSPP v1 negotiation/v5
 
 ## v0.12.4 Nintendo DS performance
 The pinned SkyEmu v5 DS callback now exposes private RGBA data directly to Open Emu; no intermediate XRGB conversion. Core stepping and presentation are separate, so catch-up frames still emulate video/audio and input, but only the last frame is copied into the Android Bitmap (with stride-aware native write and Java ARGB fallback). Both screens are transferred together. DS uses a dedicated 48 kHz PCM consumer with 80 ms prefill, bounded buffering and fades. Normal-speed catch-up is limited to two steps per display callback; core timing remains unchanged. Existing layouts, touch, saves and other cores remain compatible. The DS core still steps on the UI thread; dedicated emulation worker and device benchmarks are future work. Host tests verify RGBA/ARGB parity, row padding, both screens, and synthetic core load/frame/touch. No measured performance gain is asserted.
+
+## v0.12.5 — Unified performance monitor
+All seven players expose Show performance stats and Performance report (copy to clipboard). Measures output submissions/s, frontend calls/s, guest-time speed, mean and approximate p95 call duration, latest input publication-to-frontend-sample delay, Java/native heap allocation and Android thermal severity (API 29+). Audio diagnostics include buffered PCM gaps/drops for DS and PSP and short writes for other cores. Last 60 completed measurement windows retained in RAM per game session; no automatic upload or ROM names/paths. Pause resets the current window without clearing history. Output FPS is not actual display refresh; input sampling is not end-to-end input latency; call duration includes native pacing/waits on PSP. Heap numbers exclude mapped ROM/GPU memory. Thermal status is not a degree measurement. No changes to emulation timing or renderers. Tests cover counters, percent speed, p95, pause, input timestamp rollover. Actual on-device telemetry and performance validation pending.

@@ -96,3 +96,6 @@ The Vulkan diagnostic runs independently in :vulkan_probe, using libvulkan.so on
 
 ## Experimental Vulkan rendering bridge (v0.12.3)
 Opt-in per-game Experimental (Vulkan + JIT, 1x). The frontend loads Vulkan, creates a real Android surface and calls the pinned negotiation interface's create_device. The v5 interface provides virtual sync indices, image exchange, queue locking and synchronous GPU blit into a real swapchain. Only the pinned core's same-family shader-read images are supported; no deferred command buffers. One in-flight transfer prioritizes correctness over performance. The source ABI is generated from the pinned upstream licensed header. Surface recreation or runtime error requires restarting the game; recovery tries GLES. Native resolution only. Device testing is required before promotion. OpenGL remains default.
+
+## Unified performance report (v0.12.5)
+PSP player menu > Show performance stats / Performance report. Uses actual guest microseconds for speed, counts fresh output submissions, measures native call wall time including pacing, and reports input publication-to-sample delay, heap allocation, Android thermal status and audio queue diagnostics. Last 60 windows in memory, copied manually. No actual display latency or GPU temperature measurement; no automatic upload. The old PSP-only FPS overlay is replaced by the shared monitor.
