@@ -44,8 +44,11 @@ final class UniversalPlayerChrome {
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(a,4);content.addView(item,lp);
             }
         }
+        // Animate only dialog content, never the underlying game surface.
+        if(dialog.getWindow()!=null)dialog.getWindow().setWindowAnimations(0);
+        dialog.setOnShowListener(d->MotionUi.panel(a,content));
         // Dispatch after dismissal, preserving the previous pause state on cancellation.
-        dialog.setOnDismissListener(d->{if(!a.isFinishing()&&!a.isDestroyed())selection.selected(action[0]);});
+        dialog.setOnDismissListener(d->{MotionUi.finish(content);if(!a.isFinishing()&&!a.isDestroyed())selection.selected(action[0]);});
         return dialog;
     }
 }

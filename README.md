@@ -225,3 +225,6 @@ Shared detail page for PSP and all retro consoles, accessible via library option
 
 ## v0.13.6 — Player & Settings Redesign
 Grouped scrollable pause panel, primary Resume action, consistent settings rows, shared control palette and pressed feedback, PSP opacity setting (45–100%, console-wide), scrollable PSP performance/analog forms. Existing touch geometry, input mapping, analog response and core ownership retained. Fixes v0.13.3 theme lint failure by placing windowLightNavigationBar in API 27 resources; minSdk23 and lint remain unchanged. Device validation pending.
+
+## v0.13.7 — Motion Design
+Short UI-only page entrances (180 ms), pause/editor panel entrances (160 ms), grid/list and explicit console-filter result transitions (120 ms). No per-keystroke search animation, same-route replay, or player-frame animation. Reduce motion setting persists and is passed explicitly to the isolated PSP activity at launch. System animator and transition scales of zero disable custom motion. Native ripple feedback remains available. Navigation, input, lifecycle and emulation do not depend on animation completion. Host policy tests added; device smoothness and APK verification pending.

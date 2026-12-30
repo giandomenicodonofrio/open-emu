@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.6. Code implementation is not device validation.
+Updated for v0.13.7. Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -10,7 +10,7 @@ Updated for v0.13.6. Code implementation is not device validation.
 | v0.14 | Save states, quick saves, resume, rewind | Planned |
 | v0.15 | Library 2.0 | Planned |
 | v0.16 | Data portability and PSP backups | Planned |
-| v0.17 | Product design, localization, accessibility | In progress early (v0.13.3–0.13.6) |
+| v0.17 | Product design, localization, accessibility | In progress early (v0.13.3–0.13.7) |
 | v0.18 | Distribution, signing, updates | Planned |
 | v0.19 | Public beta and compatibility testing | Planned |
 | v1.0 | Stable public release | Planned |
@@ -30,7 +30,7 @@ Release gate: build succeeds, existing console regression tests pass, actual dev
 ## v0.13 checklist
 - [x] v0.13.0: shared player chrome, menu/action model, capability filtering and lifecycle policy (CI verified; device tests required)
 - [x] v0.13.1: shared advanced layout toolbar, gestures, grid, alignment, undo/redo and reset (CI verified; device tests required)
-- [x] v0.13.2: per-game touchscreen geometry and grid overrides, inherited console defaults, scope selection and retro backup (code; CI/device tests required)
+- [x] v0.13.2: per-game touchscreen geometry and grid overrides, inherited console defaults, scope selection and retro backup (CI verified; device tests required)
 - [ ] Configurable turbo and combinations
 - [ ] PSP physical controller profiles and mapping
 - [ ] Touch opacity and size controls
@@ -43,7 +43,7 @@ Separate native player ownership and PSP process isolation are intentional; full
 - [x] Library redesign: persistent grid/list, cover tiles, console chips, search/sort and bounded initial results (v0.13.4 code; CI/device verification pending)
 - [x] Universal game detail redesign including PSP, capability-aware activity and saved progress, local PSP cover import (v0.13.5 code; CI/device verification pending)
 - [x] Player and settings redesign: grouped pause panel, settings rows, shared control appearance and PSP opacity (v0.13.6 code; CI/device verification pending)
-- [ ] Motion and transitions
+- [x] Motion and transitions: bounded UI entrances, explicit filter/mode feedback, reduced motion and system-scale guards (v0.13.7 code; CI/device verification pending)
 - [ ] Light/dark/system themes
 - [ ] Italian/English localization
 - [ ] Accessibility and controller navigation

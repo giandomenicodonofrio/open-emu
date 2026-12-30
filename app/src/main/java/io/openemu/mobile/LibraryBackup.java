@@ -45,7 +45,7 @@ final class LibraryBackup {
         if(k.matches("sessions_"+SYSTEM+"_"+HASH)||k.matches("profile_"+SYSTEM+"_(?:theme|size|opacity|filter)")||k.equals("library_sort")||k.equals("display_style_gb"))return 3;
         if(k.matches("favorite_"+SYSTEM+"_"+HASH)||k.matches("profile_"+SYSTEM+"_(?:left|haptics|ab|xy)")||
            k.matches(SYSTEM+"_landscape")||k.matches("hide_controls_"+SYSTEM)||k.matches("layout_snap_"+SYSTEM)||
-           k.matches("layout_game_snap_v1_"+SYSTEM+"_"+HASH+"_(?:portrait|landscape)")||k.equals("player_immersive")||k.equals("library_grid"))return 4;
+           k.matches("layout_game_snap_v1_"+SYSTEM+"_"+HASH+"_(?:portrait|landscape)")||k.equals("player_immersive")||k.equals("library_grid")||k.equals("reduce_motion"))return 4;
         return 0;
     }
     private static boolean validPreference(String key,Object value){

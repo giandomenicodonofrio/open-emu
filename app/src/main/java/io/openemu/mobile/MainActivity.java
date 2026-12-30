@@ -80,6 +80,8 @@ public final class MainActivity extends Activity {
     private ConsoleSystem selected=DMG;
     private boolean playing,home=true,favoritesOnly;
     private boolean returnHome=true,settingsPage,refreshHomeAfterPsp;
+    private String motionRoute;
+    private View motionView;
     private ConsoleSystem libraryFilter;
     private boolean pspOnly;
     private PspLinks psp;
@@ -140,7 +142,15 @@ public final class MainActivity extends Activity {
     private TextView section(String label){TextView t=heading(label,DesignTokens.HEADING);t.setPadding(0,dp(DesignTokens.GROUP),0,dp(DesignTokens.GAP));return t;}
     private void scrollPage(LinearLayout body){
         ScrollView sv=new ScrollView(this);sv.setFillViewport(true);sv.setBackgroundColor(BG);sv.addView(body);setContentView(sv);
+        navigateMotion(detailsGame==null?"details":"details:"+browseKey(detailsGame),sv);
     }
+    private void navigateMotion(String route,View content){
+        MotionUi.finish(motionView);motionView=content;
+        boolean changed=MotionPolicy.routeChanged(motionRoute,route);motionRoute=route;
+        if(changed)MotionUi.page(this,content);
+    }
+    private void finishMotion(){MotionUi.finish(motionView);motionView=null;MotionUi.finish(gameList);}
+
     private void browsePage(LinearLayout body,int activeTab){
         LinearLayout shell=vertical();shell.setBackgroundColor(BG);
         ScrollView sv=new ScrollView(this);sv.setFillViewport(true);sv.setBackgroundColor(BG);sv.addView(body);
@@ -154,6 +164,7 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(2);lp.rightMargin=dp(2);item.setMinimumHeight(dp(56));nav.addView(item,lp);
         }
         shell.addView(nav,new LinearLayout.LayoutParams(-1,-2));setContentView(shell);
+        navigateMotion(names[activeTab],sv);
         libraryScroll=activeTab==1||activeTab==2?sv:null;
         if(libraryScroll!=null){final int y=libraryScrollY;sv.post(()->sv.scrollTo(0,y));}
     }
@@ -268,6 +279,11 @@ public final class MainActivity extends Activity {
         leavePlayer();detailsGame=null;home=false;settingsPage=true;gameList=null;libraryScroll=null;
         LinearLayout root=page();add(root,heading("Settings",DesignTokens.TITLE),4);
         add(root,secondary("Manage your controls, data and app."),16);
+        add(root,section("Appearance"),0);
+        LinearLayout appearance=card();
+        android.widget.Switch reduced=new android.widget.Switch(this);reduced.setText("Reduce motion");reduced.setTextColor(FG);reduced.setMinHeight(dp(48));reduced.setChecked(getPreferences(0).getBoolean(MotionUi.PREFERENCE,false));
+        reduced.setOnCheckedChangeListener((v,checked)->{getPreferences(0).edit().putBoolean(MotionUi.PREFERENCE,checked).apply();if(checked)finishMotion();});
+        add(appearance,reduced,4);add(appearance,secondary("Disable Open Emu transitions. Android animation settings are always respected."),0);add(root,appearance,8);
         add(root,section("Gameplay"),0);
         LinearLayout gameplay=card();add(gameplay,SettingsUi.row(this,"Controller settings","Physical controller mapping for retro systems",v->chooseControllerConsole()),0);add(root,gameplay,8);
         add(root,section("Storage"),0);
@@ -525,7 +541,7 @@ public final class MainActivity extends Activity {
             }).setNegativeButton("Cancel",null).show());
         librarySortButton.setContentDescription("Sort games");tools.addView(librarySortButton,new LinearLayout.LayoutParams(-2,dp(48)));
         libraryModeButton=button(libraryGrid?"List":"Grid",v->{
-            libraryGrid=!libraryGrid;getPreferences(0).edit().putBoolean("library_grid",libraryGrid).apply();updateModeButton();resetLibraryResults();
+            libraryGrid=!libraryGrid;getPreferences(0).edit().putBoolean("library_grid",libraryGrid).apply();updateModeButton();resetLibraryResults();MotionUi.results(this,gameList);
         });
         updateModeButton();LinearLayout.LayoutParams modeLp=new LinearLayout.LayoutParams(dp(64),dp(48));modeLp.leftMargin=dp(8);tools.addView(libraryModeButton,modeLp);add(root,tools,8);
         gameList=vertical();root.addView(gameList);
@@ -566,7 +582,7 @@ public final class MainActivity extends Activity {
                 item.setSelected(selected);item.setTextColor(selected?DesignTokens.ON_ACCENT:SUB);
                 item.setBackground(ProductUi.ripple(this,selected?ACCENT:PANEL,DesignTokens.CONTROL_RADIUS,!selected));
             }
-            resetLibraryResults();
+            resetLibraryResults();MotionUi.results(this,gameList);
         });
         chip.setSelected(active);chip.setTextColor(active?DesignTokens.ON_ACCENT:SUB);
         chip.setBackground(ProductUi.ripple(this,active?ACCENT:PANEL,DesignTokens.CONTROL_RADIUS,!active));
@@ -627,7 +643,7 @@ public final class MainActivity extends Activity {
     }
     private void renderGames(){
         if(gameList==null||home||settingsPage||playing||detailsGame!=null)return;
-        gameList.removeAllViews();
+        MotionUi.finish(gameList);gameList.removeAllViews();
         ArrayList<Object> entries=new ArrayList<>(libraryFiles());
         if(libraryFilter==null)entries.addAll(psp.games());
         ArrayList<Object> matches=new ArrayList<>();
@@ -712,6 +728,7 @@ public final class MainActivity extends Activity {
             intent.putExtra("pspMode",getPreferences(0).getInt("psp_mode_"+game.id,2));
             intent.putExtra("pspSkip",getPreferences(0).getInt("psp_skip_"+game.id,0));
             intent.putExtra("pspScale",getPreferences(0).getInt("psp_scale_"+game.id,1));
+            intent.putExtra(MotionUi.PREFERENCE,getPreferences(0).getBoolean(MotionUi.PREFERENCE,false));
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(intent);psp.launched(game);refreshHomeAfterPsp=home;refreshPspDetails=isDetail(game)?game.id:null;renderGames();
         }catch(Exception e){toast("Cannot open PSP player: "+e.getMessage());}
@@ -746,7 +763,7 @@ public final class MainActivity extends Activity {
         performanceOverlay=PerformanceTelemetry.attach(this,playerRoot);
         PerformanceTelemetry.display(performanceOverlay,showPerformance,telemetry.overlay());
         playerMenu=UniversalPlayerChrome.attachMenu(this,playerRoot,v->showPlayerMenu(v));editorBar=null;
-        setContentView(playerRoot);syncLoop();
+        finishMotion();motionRoute="player";setContentView(playerRoot);syncLoop();
     }
     private void togglePause(){
         if(!loaded)return;
@@ -1404,8 +1421,8 @@ public final class MainActivity extends Activity {
         Choreographer.getInstance().postFrameCallback(tick);
     }
     @Override protected void onResume(){super.onResume();foreground=true;if(refreshHomeAfterPsp){refreshHomeAfterPsp=false;if(home)showHome();}if(refreshPspDetails!=null){String id=refreshPspDetails;refreshPspDetails=null;if(detailsGame instanceof PspLinks.Game&&((PspLinks.Game)detailsGame).id.equals(id))showDetails(detailsGame);}syncLoop();}
-    @Override protected void onPause(){foreground=false;clearInput();stopLoop();saveGame();super.onPause();}
-    @Override protected void onDestroy(){if(controllers!=null)controllers.close();stopLoop();core.close();super.onDestroy();}
+    @Override protected void onPause(){foreground=false;finishMotion();clearInput();stopLoop();saveGame();super.onPause();}
+    @Override protected void onDestroy(){finishMotion();if(controllers!=null)controllers.close();stopLoop();core.close();super.onDestroy();}
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(playing){if(has)applyPlayerInsets();syncLoop();}else if(!has)clearInput();}
     private void clearInput(){touchKeys=gamepadKeys=0;if(controllers!=null)controllers.clear();inputLatch.reset();core.resetTouch();}
     private void updateInput(){if(playing&&loaded&&foreground&&!paused&&hasWindowFocus()){inputLatch.update(touchKeys|gamepadKeys);telemetry.input();}else inputLatch.reset();}

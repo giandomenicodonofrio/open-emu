@@ -54,6 +54,7 @@ final class LayoutEditorChrome {
         Button done=button(a,"Done","Save layout changes",v->chooseScope(a,target));ProductUi.primary(done);
         bar.addView(done,new LinearLayout.LayoutParams(dp(a,58),dp(a,48)));
         root.addView(bar,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
+        MotionUi.panel(a,bar);
         return bar;
     }
     private static void chooseScope(Activity a,Target target){
