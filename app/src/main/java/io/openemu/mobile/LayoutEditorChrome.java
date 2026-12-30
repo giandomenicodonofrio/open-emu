@@ -22,7 +22,8 @@ final class LayoutEditorChrome {
         boolean snap();
         void snap(boolean enabled);
         void undo();void redo();void reset();
-        void finish(boolean save);
+        boolean gameProfileAvailable();boolean customLayout();
+        void finish(LayoutProfile.Scope scope);
     }
     private static int dp(Activity a,int v){return Math.round(v*a.getResources().getDisplayMetrics().density);}
     private static Button button(Activity a,String label,String description,View.OnClickListener click){
@@ -36,6 +37,7 @@ final class LayoutEditorChrome {
         LinearLayout tools=new LinearLayout(a);
         HorizontalScrollView scroll=new HorizontalScrollView(a);scroll.setHorizontalScrollBarEnabled(true);scroll.addView(tools);
         bar.addView(scroll,new LinearLayout.LayoutParams(0,dp(a,48),1));
+        tools.addView(button(a,target.customLayout()?"Game layout":"Console layout","Current layout source",v->new AlertDialog.Builder(a).setTitle("Layout profile").setMessage(target.customLayout()?"This game has a custom layout. Done lets you keep the override, change the console default or return to inheritance.":"This game inherits the console layout. Done lets you save a game-only override or change the default.").setPositiveButton("OK",null).show()));
         tools.addView(button(a,"Select","Select layout element",v->new AlertDialog.Builder(a).setTitle("Select layout element").setItems(target.names(),(d,i)->target.select(i)).show()));
         tools.addView(button(a,"−","Decrease selected size",v->target.resize(1/1.1f)));
         tools.addView(button(a,"+","Increase selected size",v->target.resize(1.1f)));
@@ -48,11 +50,24 @@ final class LayoutEditorChrome {
         tools.addView(button(a,"Undo","Undo layout change",v->target.undo()));
         tools.addView(button(a,"Redo","Redo layout change",v->target.redo()));
         tools.addView(button(a,"Reset","Restore default layout",v->new AlertDialog.Builder(a).setTitle("Restore default layout?").setMessage("You can undo this change before saving.").setPositiveButton("Reset",(d,w)->target.reset()).setNegativeButton("Cancel",null).show()));
-        bar.addView(button(a,"Cancel","Discard layout changes",v->target.finish(false)),new LinearLayout.LayoutParams(dp(a,64),dp(a,48)));
-        Button done=button(a,"Done","Save layout changes",v->target.finish(true));done.setTextColor(0xff101720);done.setBackgroundTintList(ColorStateList.valueOf(0xffa9c7ff));
+        bar.addView(button(a,"Cancel","Discard layout changes",v->target.finish(LayoutProfile.Scope.CANCEL)),new LinearLayout.LayoutParams(dp(a,64),dp(a,48)));
+        Button done=button(a,"Done","Save layout changes",v->chooseScope(a,target));done.setTextColor(0xff101720);done.setBackgroundTintList(ColorStateList.valueOf(0xffa9c7ff));
         bar.addView(done,new LinearLayout.LayoutParams(dp(a,58),dp(a,48)));
         root.addView(bar,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         return bar;
+    }
+    private static void chooseScope(Activity a,Target target){
+        if(!target.gameProfileAvailable()){target.finish(LayoutProfile.Scope.CONSOLE);return;}
+        new AlertDialog.Builder(a).setTitle("Save layout")
+            .setItems(new String[]{"This game only","Console default · use for this game too","Use console default · discard edits"},(d,i)->{
+                if(i==0)target.finish(LayoutProfile.Scope.GAME);
+                else if(i==1)new AlertDialog.Builder(a).setTitle("Change console default?")
+                    .setMessage("Games without their own layout will inherit this layout. This game's override will be removed; other games' overrides are kept.")
+                    .setPositiveButton("Save default",(x,y)->target.finish(LayoutProfile.Scope.CONSOLE)).setNegativeButton("Cancel",null).show();
+                else new AlertDialog.Builder(a).setTitle("Use console default?")
+                    .setMessage("Discard current edits and remove this game's layout override. Other games and the console default are unchanged.")
+                    .setPositiveButton("Use default",(x,y)->target.finish(LayoutProfile.Scope.INHERIT)).setNegativeButton("Cancel",null).show();
+            }).setNegativeButton("Keep editing",null).show();
     }
     static void grid(Canvas canvas,Paint paint,int w,int h,boolean enabled,float cx,float cy){
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1);

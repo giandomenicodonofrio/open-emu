@@ -39,11 +39,13 @@ final class LibraryBackup {
     }
     private static int preferenceType(String k){
         if(k.matches("name_"+HASH)||k.matches("layout_v1_"+SYSTEM+"_(?:portrait|landscape)")||
+           k.matches("layout_game_v1_"+SYSTEM+"_"+HASH+"_(?:portrait|landscape)")||
            k.matches("controller_v1_"+SYSTEM+"_.{1,1024}")||k.equals("last")||k.equals("last_system"))return 1;
         if(k.matches("(?:played|recent)_"+SYSTEM+"_"+HASH))return 2;
         if(k.matches("sessions_"+SYSTEM+"_"+HASH)||k.matches("profile_"+SYSTEM+"_(?:theme|size|opacity|filter)")||k.equals("library_sort")||k.equals("display_style_gb"))return 3;
         if(k.matches("favorite_"+SYSTEM+"_"+HASH)||k.matches("profile_"+SYSTEM+"_(?:left|haptics|ab|xy)")||
-           k.matches(SYSTEM+"_landscape")||k.matches("hide_controls_"+SYSTEM)||k.equals("player_immersive"))return 4;
+           k.matches(SYSTEM+"_landscape")||k.matches("hide_controls_"+SYSTEM)||k.matches("layout_snap_"+SYSTEM)||
+           k.matches("layout_game_snap_v1_"+SYSTEM+"_"+HASH+"_(?:portrait|landscape)")||k.equals("player_immersive"))return 4;
         return 0;
     }
     private static boolean validPreference(String key,Object value){

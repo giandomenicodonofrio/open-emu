@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.1. Code implementation is not device validation.
+Updated for v0.13.2. Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -28,9 +28,9 @@ Implementation: all six workstreams have code or test infrastructure. Vulkan and
 Release gate: build succeeds, existing console regression tests pass, actual device validates video orientation, surface recreation, controls, speed and audio. No performance gain is asserted without measurements.
 
 ## v0.13 checklist
-- [x] v0.13.0: shared player chrome, menu/action model, capability filtering and lifecycle policy (code; CI/device tests required)
+- [x] v0.13.0: shared player chrome, menu/action model, capability filtering and lifecycle policy (CI verified; device tests required)
 - [x] v0.13.1: shared advanced layout toolbar, gestures, grid, alignment, undo/redo and reset (code; CI/device tests required)
-- [ ] Per-game touchscreen profiles
+- [x] v0.13.2: per-game touchscreen geometry and grid overrides, inherited console defaults, scope selection and retro backup (code; CI/device tests required)
 - [ ] Configurable turbo and combinations
 - [ ] PSP physical controller profiles and mapping
 - [ ] Touch opacity and size controls

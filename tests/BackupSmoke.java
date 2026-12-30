@@ -22,12 +22,15 @@ public final class BackupSmoke {
             String path="roms/nes/"+hash+".nes",save="saves/nes/"+hash+".sav";
             write(root,path,rom);write(root,save,new byte[]{1,2,3});
             Map<String,Object> prefs=new HashMap<>();prefs.put("name_"+hash,"My game");prefs.put("played_nes_"+hash,123L);prefs.put("private_token","not exported");
+            String layoutKey="layout_game_v1_nes_"+hash+"_landscape",snapKey="layout_game_snap_v1_nes_"+hash+"_landscape";
+            prefs.put(layoutKey,"1;0,0.5,0.5,1.0");prefs.put(snapKey,false);prefs.put("layout_game_v1_nes_invalid_landscape","reject");
             ByteArrayOutputStream out=new ByteArrayOutputStream();
             check(LibraryBackup.exportArchive(root,prefs,true,out,null)==2,"export count");
             byte[] archive=out.toByteArray();
             write(dst,save,new byte[]{9});
             try(LibraryBackup.Staged data=LibraryBackup.stage(new ByteArrayInputStream(archive),stage,null,null)){
-                check(data.count()==2&&data.preferences.size()==2,"metadata");
+                check(data.count()==2&&data.preferences.size()==4,"metadata");
+                check(prefs.get(layoutKey).equals(data.preferences.get(layoutKey))&&Boolean.FALSE.equals(data.preferences.get(snapKey)),"game layout backup");
                 LibraryBackup.Result r=data.install(dst);
                 check(r.restored==1&&r.skipped==1,"merge");
                 check(Arrays.equals(read(dst,path),rom)&&read(dst,save)[0]==9,"no overwrite");

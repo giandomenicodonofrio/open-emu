@@ -566,7 +566,7 @@ public final class MainActivity extends Activity {
         applyPlayerInsets();
         profile=loadProfile(activeSystem);
         playerRoot=new FrameLayout(this);playerRoot.setBackgroundColor(0xff000000);
-        screen=new GameSurface(this,activeSystem,bitmap,profile,getPreferences(0),mask->{touchKeys=mask;updateInput();});
+        screen=new GameSurface(this,activeSystem,bitmap,profile,getPreferences(0),gameId,mask->{touchKeys=mask;updateInput();});
         if(activeSystem==ConsoleSystem.NINTENDO_DS){
             final EmulationCore dsCore=core;
             screen.setStylus(new GameSurface.Stylus(){
@@ -603,13 +603,15 @@ public final class MainActivity extends Activity {
             public void undo(){screen.undoLayout(false);}
             public void redo(){screen.undoLayout(true);}
             public void reset(){screen.resetLayout();}
-            public void finish(boolean save){finishLayout(save);}
+            public boolean gameProfileAvailable(){return screen.gameProfileAvailable();}
+            public boolean customLayout(){return screen.customLayout();}
+            public void finish(LayoutProfile.Scope scope){finishLayout(scope);}
         });
         toast("Drag or pinch a selected control. Swipe the toolbar for grid, alignment, undo and reset.");
     }
-    private void finishLayout(boolean save){
+    private void finishLayout(LayoutProfile.Scope scope){
         if(screen==null||!screen.isEditing())return;
-        screen.finishEdit(save);
+        screen.finishEdit(scope);
         if(editorBar!=null){playerRoot.removeView(editorBar);editorBar=null;}
         playerMenu.setVisibility(View.VISIBLE);
         PerformanceTelemetry.display(performanceOverlay,showPerformance,telemetry.overlay());
@@ -807,7 +809,7 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
     @Override public void onBackPressed(){
-        if(playing&&screen!=null&&screen.isEditing()){finishLayout(false);return;}
+        if(playing&&screen!=null&&screen.isEditing()){finishLayout(LayoutProfile.Scope.CANCEL);return;}
         if(playing){showPlayerMenu(playerMenu);return;}
         if(detailsGame!=null){returnToBrowse();return;}
         if(!home){showHome();return;}

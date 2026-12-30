@@ -250,16 +250,16 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             if(staged!=null)staged.delete();
         }
     }
-    private void finishEditor(boolean save){
+    private void finishEditor(LayoutProfile.Scope scope){
         if(view==null||!view.editing)return;
-        view.endEdit(save);
+        view.endEdit(scope);
         if(editorBar!=null){((FrameLayout)view.getParent()).removeView(editorBar);editorBar=null;}
         menu.setVisibility(View.VISIBLE);
         paused=pausedBeforeEdit;PerformanceTelemetry.display(performanceOverlay,showStats,telemetry.overlay());immersive();
     }
     private void showMenu(){
         if(view==null){finish();return;}
-        if(view.editing){finishEditor(true);return;}
+        if(view.editing)return;
         if(activePlayerMenu!=null||isFinishing())return;
         final boolean wasPaused=paused;
         PlayerMenuModel.State state=new PlayerMenuModel.State(true,ready,wasPaused,hideControls,muted,showStats,true,true,1,actualMode,directPreferred);
@@ -281,7 +281,9 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                         public void undo(){view.undoLayout(false);}
                         public void redo(){view.undoLayout(true);}
                         public void reset(){view.resetLayout();}
-                        public void finish(boolean save){finishEditor(save);}
+                        public boolean gameProfileAvailable(){return view.store().supportsGame();}
+                        public boolean customLayout(){return view.store().hasOverride();}
+                        public void finish(LayoutProfile.Scope scope){finishEditor(scope);}
                     });break;
                 case SETTINGS:paused=true;showAnalogSettings(wasPaused);break;
                 case TOUCH:hideControls=!hideControls;clearInput();view.invalidate();break;
@@ -347,7 +349,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     @Override protected void onPause(){foreground=false;clearInput();super.onPause();}
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);focused=has;if(!has)clearInput();else immersive();}
     @Override protected void onDestroy(){stopping=true;replaceSurface(null);if(inputManager!=null)inputManager.unregisterInputDeviceListener(this);clearInput();super.onDestroy();}
-    @Override public void onBackPressed(){if(view!=null&&view.editing)finishEditor(false);else showMenu();}
+    @Override public void onBackPressed(){if(view!=null&&view.editing)finishEditor(LayoutProfile.Scope.CANCEL);else showMenu();}
     private static int button(int key){
         switch(key){
             case KeyEvent.KEYCODE_BUTTON_A:return 2; // Cross
@@ -411,7 +413,8 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         final PspAnalogInput.Touch analogTouch=new PspAnalogInput.Touch();
         boolean editing;Control selected;String before;
         final android.content.SharedPreferences prefs=getSharedPreferences("psp_layout_v1",MODE_PRIVATE);
-        boolean snap=prefs.getBoolean("layout_snap",true);
+        LayoutProfileStore store(){return new LayoutProfileStore(prefs,new LayoutProfile("psp",gameKey,true));}
+        boolean snap=store().snap();
         final LayoutEditModel.History history=new LayoutEditModel.History();
         final LayoutGesture gesture=new LayoutGesture(new LayoutGesture.Target(){
             public boolean select(float x,float y){Control item=hit(x,y,true);if(item==null)return false;selected=item;invalidate();return true;}
@@ -432,7 +435,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 return new RectF(cx-cw/2,cy-ch/2,cx+cw/2,cy+ch/2);
             }
         }
-        PadView(){super(PspPlayerActivity.this);setFocusable(true);defaults();decode(prefs.getString("layout",""));}
+        PadView(){super(PspPlayerActivity.this);setFocusable(true);defaults();decode(store().load());}
         void add(int id,String label,float ratio,float x,float y,float size){controls.add(new Control(id,label,ratio,x,y,size));}
         void defaults(){
             controls.clear();add(SCREEN,"Screen",480f/272,.5f,.5f,1);
@@ -456,10 +459,9 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         }
         void beginEdit(){before=encode();history.clear();editing=true;selected=controls.get(0);clear();
             Toast.makeText(PspPlayerActivity.this,"Drag or pinch. Swipe the toolbar for grid, alignment, undo and reset.",Toast.LENGTH_LONG).show();}
-        void endEdit(boolean save){
-            gesture.finish();
-            if(save)prefs.edit().putString("layout",encode()).putBoolean("layout_snap",snap).apply();
-            else{defaults();decode(before);snap=prefs.getBoolean("layout_snap",true);}
+        void endEdit(LayoutProfile.Scope scope){
+            gesture.finish();LayoutProfileStore source=store();source.save(scope,encode(),snap);
+            defaults();decode(source.load());snap=source.snap();
             editing=false;selected=null;before=null;history.clear();updateVideoBounds();invalidate();
         }
         String[] elementNames(){String[] names=new String[controls.size()];for(int i=0;i<names.length;i++)names[i]=controls.get(i).label;return names;}

@@ -1,4 +1,4 @@
-# Open Emu • v0.13.1
+# Open Emu • v0.13.2
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -210,3 +210,6 @@ Shared player menu model, Android menu button and modal menu for PSP and all six
 
 ## v0.13.1 — Advanced universal layout editor
 PSP and all six retro players share a toolbar and pointer-ID gesture engine: select, drag, pinch, +/- resize, optional 5% normalized snap grid, center guides, left/right/top/bottom/center alignment, bounded 24-action undo/redo, reset, cancel and done. One drag/pinch is one history transaction; switching from pinch to remaining finger continues the gesture. Scroll the tool strip to reveal extra tools; Cancel and Done stay visible. PSP video surface follows display moves/resizes, and DS screens remain independently editable. Existing persisted layouts and their formats remain compatible. Grid preference saves only on Done; Cancel restores previous layout. The Android touch paths and direct video resizing still require device tests; host tests validate geometry and history.
+
+## v0.13.2 — Per-game touchscreen layout profiles
+The universal editor now shows the active layout source. Done offers This game only, Console default (also clears this game's override), or Use console default (discard edits and remove only this game's override). All seven consoles inherit legacy console layouts until customized. Retro identity is the ROM hash, PSP identity is the persistent URI hash; PSP layouts remain landscape. Retro game overrides are orientation-specific, including snap preference. Existing console layouts and geometry encodings are preserved. Retro layout overrides and snap settings are included in library backups; PSP preferences remain private to its existing process/store and are not exported yet. This feature covers geometry and grid settings, not analog calibration, physical bindings, opacity or turbo; those are separate roadmap items. Host tests verify scope policy, namespacing and backup allowlist. Device verification remains required.

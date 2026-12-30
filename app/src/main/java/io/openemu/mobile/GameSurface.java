@@ -15,6 +15,7 @@ final class GameSurface extends View {
     private final Bitmap frame;
     private final Input input;
     private final SharedPreferences prefs;
+    private final String gameId;
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG),pixel=new Paint();
     private final Rect src=new Rect();
     private final RectF dst=new RectF();
@@ -38,21 +39,23 @@ final class GameSurface extends View {
         public void commit(String old){history.commit(old,layout.encode());}
     });
     private Stylus stylus;
-    GameSurface(Context context,ConsoleSystem system,Bitmap frame,PlayerProfile profile,SharedPreferences prefs,Input input){
-        super(context);this.system=system;this.frame=frame;this.profile=profile;this.prefs=prefs;this.input=input;
-        hidden=prefs.getBoolean("hide_controls_"+system.id,false);snap=prefs.getBoolean("layout_snap_"+system.id,true);
+    GameSurface(Context context,ConsoleSystem system,Bitmap frame,PlayerProfile profile,SharedPreferences prefs,String gameId,Input input){
+        super(context);this.system=system;this.frame=frame;this.profile=profile;this.prefs=prefs;this.gameId=gameId;this.input=input;
+        hidden=prefs.getBoolean("hide_controls_"+system.id,false);
         setBackgroundColor(0xff000000);setClickable(true);
         setContentDescription("Game display and touch controls. Player menu at upper right.");
         setProfile(profile);
     }
     void setStylus(Stylus s){stylus=s;}
     private boolean landscape(){return getWidth()>getHeight();}
-    private String key(){return "layout_v1_"+system.id+"_"+(landscape()?"landscape":"portrait");}
+    private LayoutProfileStore store(){return new LayoutProfileStore(prefs,new LayoutProfile(system.id,gameId,landscape()));}
+    boolean gameProfileAvailable(){return store().supportsGame();}
+    boolean customLayout(){return store().hasOverride();}
     @Override protected void onSizeChanged(int w,int h,int ow,int oh){
         super.onSizeChanged(w,h,ow,oh);
         boolean land=w>h;
         if(layout==null||layout.landscape!=land){
-            gesture.finish();history.clear();layout=GameLayout.decode(system,land,profile,prefs.getString(key(),null),w,h);
+            gesture.finish();history.clear();LayoutProfileStore source=store();layout=GameLayout.decode(system,land,profile,source.load(),w,h);snap=source.snap();
             if(editing){before=layout.encode();selected=layout.find(GameLayout.DISPLAY);}
         }
         reset();invalidate();
@@ -70,11 +73,11 @@ final class GameSurface extends View {
         if(layout==null)return;
         before=layout.encode();history.clear();editing=true;selected=layout.find(GameLayout.DISPLAY);reset();
     }
-    void finishEdit(boolean save){
+    void finishEdit(LayoutProfile.Scope scope){
         if(!editing)return;
-        gesture.finish();if(save)prefs.edit().putString(key(),layout.encode()).putBoolean("layout_snap_"+system.id,snap).apply();
-        else layout=GameLayout.decode(system,landscape(),profile,before,getWidth(),getHeight());
-        if(!save)snap=prefs.getBoolean("layout_snap_"+system.id,true);
+        gesture.finish();LayoutProfileStore source=store();
+        source.save(scope,layout.encode(),snap);
+        layout=GameLayout.decode(system,landscape(),profile,source.load(),getWidth(),getHeight());snap=source.snap();
         editing=false;selected=null;before=null;history.clear();reset();
     }
     void resetLayout(){

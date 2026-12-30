@@ -105,3 +105,6 @@ PSP uses the shared menu and lifecycle policy with retro cores, retaining its de
 
 ## Advanced layout editor (v0.13.1)
 The shared editor toolbar replaces PSP's old on-screen size buttons. Select or tap an element, drag or pinch; optionally snap to the 5% grid, align to screen edges/center, undo/redo, reset defaults or Cancel/Done. Swipe the toolbar for extra tools. PSP screen changes update its TextureView bounds; existing layout serialization and analog gameplay input remain unchanged. Device validation required.
+
+## Per-game layout profiles (v0.13.2)
+Done in the editor opens a save-scope chooser. PSP games use the stable SAF URI hash; relinking the same content under a different URI may create a different profile. Existing PSP global layout is the inherited default. Choose This game only for a custom geometry/grid or Use console default to remove it. Saving a console default changes inherited layouts only and clears the current game's override. PSP preferences are not included in library backups yet.
