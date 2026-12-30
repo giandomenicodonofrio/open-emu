@@ -119,8 +119,10 @@ final class GameSurface extends View {
         }
     }
     private int color(boolean pressed){
-        int alpha=editing?210:Math.round(255*profile.opacity/100f);
-        return (alpha<<24)|(pressed?0x0078a6ef:0x00232a36);
+        return ControlAppearance.fill(pressed,editing?85:profile.opacity);
+    }
+    private void controlOutline(Canvas c,float x,float y,float w,float h,float radius,boolean pressed){
+        dst.set(x,y,x+w,y+h);p.setColor(ControlAppearance.stroke(pressed,editing?85:profile.opacity));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(getResources().getDisplayMetrics().density);c.drawRoundRect(dst,radius,radius,p);p.setStyle(Paint.Style.FILL);
     }
     private void control(Canvas c,GameLayout.Element e){
         GameLayout.Box b=box(e);float x=b.left,y=b.top,w=b.w,h=b.h;
@@ -130,12 +132,12 @@ final class GameSurface extends View {
             if((keys&128)!=0)rect(c,x+w/3,y+2*h/3,w/3,h/3,w*.06f,color(true));
             if((keys&32)!=0)rect(c,x,y+h/3,w/3,h/3,w*.06f,color(true));
             if((keys&16)!=0)rect(c,x+2*w/3,y+h/3,w/3,h/3,w*.06f,color(true));
-            int white=0xeef4f7ff;
-            label(c,"▲",x+w/2,y+h/6,w*.12f,white);label(c,"▼",x+w/2,y+5*h/6,w*.12f,white);
-            label(c,"◀",x+w/6,y+h/2,w*.12f,white);label(c,"▶",x+5*w/6,y+h/2,w*.12f,white);
+            label(c,"▲",x+w/2,y+h/6,w*.12f,ControlAppearance.label((keys&64)!=0));label(c,"▼",x+w/2,y+5*h/6,w*.12f,ControlAppearance.label((keys&128)!=0));
+            label(c,"◀",x+w/6,y+h/2,w*.12f,ControlAppearance.label((keys&32)!=0));label(c,"▶",x+5*w/6,y+h/2,w*.12f,ControlAppearance.label((keys&16)!=0));
         }else{
-            rect(c,x,y,w,h,Math.min(w,h)/2,color((keys&e.id)!=0));
-            label(c,e.label,b.cx(),b.cy(),Math.min(h*.43f,w/(e.label.length()+.3f)),0xfff5f7fb);
+            boolean pressed=(keys&e.id)!=0;float radius=Math.min(w,h)*.32f;
+            rect(c,x,y,w,h,radius,color(pressed));controlOutline(c,x,y,w,h,radius,pressed);
+            label(c,e.label,b.cx(),b.cy(),Math.min(h*.43f,w/(e.label.length()+.3f)),ControlAppearance.label(pressed));
         }
     }
     @Override protected void onDraw(Canvas c){

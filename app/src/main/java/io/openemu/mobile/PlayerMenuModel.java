@@ -28,7 +28,7 @@ final class PlayerMenuModel {
             if(!s.psp)add(entries,Action.SAVES,"Saves");
             add(entries,Action.EDIT,"Edit screen & controls");
             add(entries,Action.TOUCH,s.hidden?"Show touch controls":"Hide touch controls");
-            add(entries,Action.SETTINGS,s.psp?"Analog settings":"Display & input settings");
+            add(entries,Action.SETTINGS,s.psp?"Controls & appearance":"Display & input settings");
             if(!s.psp)add(entries,Action.CONTROLLER,"Physical controller settings");
             add(entries,Action.AUDIO,s.muted?"Unmute audio":"Mute audio");
             add(entries,Action.STATS,s.stats?"Hide performance stats":"Show performance stats");
@@ -44,6 +44,17 @@ final class PlayerMenuModel {
         }
         add(entries,Action.EXIT,"Return to library");
         return entries;
+    }
+    enum Group { SESSION, CONTROLS, AUDIO_VIDEO, DIAGNOSTICS, LIBRARY }
+    static Group group(Action a){
+        switch(a){
+            case RESUME:case PAUSE:case SAVES:case SPEED:return Group.SESSION;
+            case EDIT:case TOUCH:case SETTINGS:case CONTROLLER:case HELP:return Group.CONTROLS;
+            case AUDIO:case VIDEO:case FULLSCREEN:case ORIENTATION:return Group.AUDIO_VIDEO;
+            case STATS:case REPORT:return Group.DIAGNOSTICS;
+            case EXIT:case CANCEL:return Group.LIBRARY;
+            default:throw new AssertionError(a);
+        }
     }
     static boolean restorePaused(boolean wasPaused,Action action){
         if(action==Action.RESUME)return false;

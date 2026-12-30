@@ -27,6 +27,12 @@ public final class PlayerMenuSmoke {
         check(PlayerMenuModel.restorePaused(false,PlayerMenuModel.Action.PAUSE)&&PlayerMenuModel.restorePaused(false,PlayerMenuModel.Action.SAVES),"explicit pause");
         check(PlayerMenuModel.restorePaused(true,PlayerMenuModel.Action.EDIT)&&!PlayerMenuModel.restorePaused(false,PlayerMenuModel.Action.EDIT),"editor prior state");
         for(int i=0;i<32;i++)check(PlayerMenuModel.canRun((i&1)!=0,(i&2)!=0,(i&4)!=0,(i&8)!=0,(i&16)!=0)==(i==7),"lifecycle flags "+i);
-        System.out.println("Universal player menu capabilities and lifecycle policy passed");
+        check(PlayerMenuModel.group(PlayerMenuModel.Action.RESUME)==PlayerMenuModel.Group.SESSION,"resume group");
+        check(PlayerMenuModel.group(PlayerMenuModel.Action.EDIT)==PlayerMenuModel.Group.CONTROLS,"edit group");
+        check(PlayerMenuModel.group(PlayerMenuModel.Action.VIDEO)==PlayerMenuModel.Group.AUDIO_VIDEO,"video group");
+        check(PlayerMenuModel.group(PlayerMenuModel.Action.REPORT)==PlayerMenuModel.Group.DIAGNOSTICS,"report group");
+        check(PlayerMenuModel.group(PlayerMenuModel.Action.EXIT)==PlayerMenuModel.Group.LIBRARY,"exit group");
+        for(PlayerMenuModel.Action a:PlayerMenuModel.Action.values())check(PlayerMenuModel.group(a)!=null,"group for "+a);
+        System.out.println("Universal player menu capabilities, groups and lifecycle policy passed");
     }
 }

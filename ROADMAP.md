@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.5. Code implementation is not device validation.
+Updated for v0.13.6. Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -10,7 +10,7 @@ Updated for v0.13.5. Code implementation is not device validation.
 | v0.14 | Save states, quick saves, resume, rewind | Planned |
 | v0.15 | Library 2.0 | Planned |
 | v0.16 | Data portability and PSP backups | Planned |
-| v0.17 | Product design, localization, accessibility | In progress early (v0.13.3–0.13.5) |
+| v0.17 | Product design, localization, accessibility | In progress early (v0.13.3–0.13.6) |
 | v0.18 | Distribution, signing, updates | Planned |
 | v0.19 | Public beta and compatibility testing | Planned |
 | v1.0 | Stable public release | Planned |
@@ -42,7 +42,7 @@ Separate native player ownership and PSP process isolation are intentional; full
 - [x] Home redesign and four-destination navigation (v0.13.3 code; CI/device verification pending)
 - [x] Library redesign: persistent grid/list, cover tiles, console chips, search/sort and bounded initial results (v0.13.4 code; CI/device verification pending)
 - [x] Universal game detail redesign including PSP, capability-aware activity and saved progress, local PSP cover import (v0.13.5 code; CI/device verification pending)
-- [ ] Player and settings redesign (initial shared chrome/settings landing in v0.13.3)
+- [x] Player and settings redesign: grouped pause panel, settings rows, shared control appearance and PSP opacity (v0.13.6 code; CI/device verification pending)
 - [ ] Motion and transitions
 - [ ] Light/dark/system themes
 - [ ] Italian/English localization
@@ -50,3 +50,5 @@ Separate native player ownership and PSP process isolation are intentional; full
 - [ ] Tablet/foldable layouts
 
 Product Design is intentionally pulled forward at the user's request. Universal Player remains 3/6 implemented; turbo, physical controller profiles and touch appearance are deferred, not abandoned. The previously proposed v0.13.3 turbo number is superseded by this monotonic product-design release. Future numbers follow actual release order. See [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
+
+Build correction: v0.13.3 lint rejected the API 27 navigation-bar theme attribute in base resources. v0.13.6 uses version-qualified resources, without disabling lint or raising minSdk. Earlier design APKs require build verification.

@@ -29,6 +29,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     private volatile int touchMask,physicalMask,padAnalog;
     private volatile long touchStick;
     private int touchDead=8,padDead=15;
+    private int controlOpacity=65;
     private boolean precision;
     private InputManager inputManager;
     private volatile boolean muted,hideControls;
@@ -68,6 +69,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         touchDead=Math.max(0,Math.min(35,analogPrefs.getInt("analog_touch_dead",8)));
         padDead=Math.max(0,Math.min(40,analogPrefs.getInt("analog_pad_dead",15)));
         precision=analogPrefs.getBoolean("analog_precision",false);
+        controlOpacity=Math.max(45,Math.min(100,analogPrefs.getInt("control_opacity",65)));
         inputManager=(InputManager)getSystemService(INPUT_SERVICE);
         if(inputManager!=null)inputManager.registerInputDeviceListener(this,null);
         PspDiagnostics.trace(this).delete();PspDiagnostics.phase(this,"Player activity created");
@@ -317,20 +319,25 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         });return slider;
     }
     private void showAnalogSettings(boolean wasPaused){
-        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(20),dp(12),dp(20),dp(8));form.setBackgroundColor(0xff141b24);
-        TextView detail=new TextView(this);detail.setTextColor(0xffc7d0de);
+        LinearLayout form=SettingsUi.form(this);
+        SettingsUi.section(form,"Analog response");
+        TextView detail=ProductUi.text(this,"",13,DesignTokens.SECONDARY,false);
         detail.setText("Adjust the central dead zone. Precision mode gives finer control at small deflections. Full stick travel is always available.");
         form.addView(detail);
         SeekBar touch=deadZoneControl(form,"Touch dead zone",touchDead,35);
         SeekBar pad=deadZoneControl(form,"Controller dead zone",padDead,40);
         Switch fine=new Switch(this);fine.setText("Precision response");fine.setTextColor(Color.WHITE);fine.setChecked(precision);form.addView(fine);
-        AlertDialog d=new AlertDialog.Builder(this).setTitle("Analog settings").setView(form)
-            .setNeutralButton("Reset defaults",(x,y)->applyAnalog(8,15,false))
+        SettingsUi.section(form,"Touch appearance");
+        TextView opacityLabel=ProductUi.text(this,"Control opacity · "+controlOpacity+"%",15,DesignTokens.TEXT,true);form.addView(opacityLabel);
+        SeekBar opacity=new SeekBar(this);opacity.setMax(55);opacity.setProgress(controlOpacity-45);opacity.setContentDescription("Control opacity");form.addView(opacity,new LinearLayout.LayoutParams(-1,dp(48)));
+        opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int n,boolean user){opacityLabel.setText("Control opacity · "+(45+n)+"%");}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Controls & appearance").setView(SettingsUi.scroll(form))
+            .setNeutralButton("Reset defaults",(x,y)->{applyAnalog(8,15,false);applyOpacity(65);})
             .setNegativeButton("Cancel",null)
-            .setPositiveButton("Apply",(x,y)->applyAnalog(touch.getProgress(),pad.getProgress(),fine.isChecked())).create();
+            .setPositiveButton("Apply",(x,y)->{applyAnalog(touch.getProgress(),pad.getProgress(),fine.isChecked());applyOpacity(45+opacity.getProgress());}).create();
         d.setOnDismissListener(x->{paused=wasPaused;immersive();});d.show();
     }
+    private void applyOpacity(int value){controlOpacity=Math.max(45,Math.min(100,value));getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putInt("control_opacity",controlOpacity).apply();if(view!=null)view.invalidate();}
     private void applyAnalog(int touch,int pad,boolean fine){
         touchDead=touch;padDead=pad;precision=fine;clearInput();
         getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putInt("analog_touch_dead",touch).putInt("analog_pad_dead",pad).putBoolean("analog_precision",fine).apply();
@@ -493,26 +500,30 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             float cx=r.centerX(),cy=r.centerY(),radius=r.width()/2,knob=radius*.32f,travel=stickTravel(r);
             int value=editing?0:PspAnalogInput.select(touchStick,padAnalog);
             boolean held=!editing&&(PspAnalogInput.active(touchStick)||value!=0);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(0x9b101820);c.drawCircle(cx,cy,radius,paint);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(dp(1),radius*.055f));paint.setColor(held?0xc0a9c7ff:0x809ba9b9);c.drawCircle(cx,cy,radius-paint.getStrokeWidth()/2,paint);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(ControlAppearance.alpha(DesignTokens.BACKGROUND,editing?85:controlOpacity));c.drawCircle(cx,cy,radius,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(dp(1),radius*.055f));paint.setColor(ControlAppearance.stroke(held,editing?85:controlOpacity));c.drawCircle(cx,cy,radius-paint.getStrokeWidth()/2,paint);
             paint.setStrokeWidth(dp(1));paint.setColor(0x457a8aa0);c.drawCircle(cx,cy,travel,paint);
             float x=cx+PspAnalogInput.x(value)*travel,y=cy+PspAnalogInput.y(value)*travel;
             paint.setStyle(Paint.Style.FILL);paint.setColor(0x90202936);c.drawCircle(x,y+dp(1),knob+dp(1),paint);
-            paint.setColor(held?0xd9a9c7ff:0xbe76869a);c.drawCircle(x,y,knob,paint);
+            paint.setColor(ControlAppearance.alpha(held?DesignTokens.ACCENT:DesignTokens.SECONDARY,held?95:Math.max(60,controlOpacity)));c.drawCircle(x,y,knob,paint);
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(dp(1),knob*.10f));paint.setColor(0xbde2e8f0);c.drawCircle(x,y,knob-paint.getStrokeWidth()/2,paint);
             paint.setStyle(Paint.Style.FILL);
         }
-        void round(Canvas c,RectF r,int color){paint.setColor(color);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(r,Math.min(r.width(),r.height())*.26f,Math.min(r.width(),r.height())*.26f,paint);}
-        void label(Canvas c,String s,RectF r,float size){paint.setColor(Color.WHITE);paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);c.drawText(s,r.centerX(),r.centerY()-(paint.ascent()+paint.descent())/2,paint);}
+        void round(Canvas c,RectF r,boolean pressed){float radius=Math.min(r.width(),r.height())*.32f;int opacity=editing?85:controlOpacity;paint.setColor(ControlAppearance.fill(pressed,opacity));paint.setStyle(Paint.Style.FILL);c.drawRoundRect(r,radius,radius,paint);paint.setColor(ControlAppearance.stroke(pressed,opacity));paint.setStrokeWidth(dp(1));paint.setStyle(Paint.Style.STROKE);c.drawRoundRect(r,radius,radius,paint);paint.setStyle(Paint.Style.FILL);}
+        void label(Canvas c,String s,RectF r,float size,boolean pressed){paint.setColor(ControlAppearance.label(pressed));paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);c.drawText(s,r.centerX(),r.centerY()-(paint.ascent()+paint.descent())/2,paint);}
         @Override protected void onDraw(Canvas c){
             if(!directVideo){c.drawColor(Color.BLACK);synchronized(frameLock){c.drawBitmap(bitmap,null,controls.get(0).box(),pixel);}}
             if(!hideControls||editing)for(Control item:controls)if(item.id!=SCREEN){
-                RectF r=item.box();int color=(item.id>0&&(touchMask&item.id)!=0)?0xaa739ddd:0x99232c3a;
+                RectF r=item.box();int mask=touchMask|physicalMask;boolean pressed=item.id>0&&(mask&item.id)!=0;
                 if(item.id==DPAD){
-                    round(c,new RectF(r.left+r.width()/3,r.top,r.right-r.width()/3,r.bottom),color);
-                    round(c,new RectF(r.left,r.top+r.height()/3,r.right,r.bottom-r.height()/3),color);
+                    float w=r.width()/3,h=r.height()/3;
+                    round(c,new RectF(r.left+w,r.top,r.right-w,r.bottom),false);
+                    round(c,new RectF(r.left,r.top+h,r.right,r.bottom-h),false);
+                    RectF[] dirs={new RectF(r.left+w,r.top,r.right-w,r.top+h),new RectF(r.left+w,r.bottom-h,r.right-w,r.bottom),new RectF(r.left,r.top+h,r.left+w,r.bottom-h),new RectF(r.right-w,r.top+h,r.right,r.bottom-h)};
+                    int[] bits={64,128,32,16};String[] arrows={"▲","▼","◀","▶"};
+                    for(int i=0;i<4;i++){boolean on=(mask&bits[i])!=0;if(on)round(c,dirs[i],true);label(c,arrows[i],dirs[i],w*.37f,on);}
                 }else if(item.id==STICK)drawStick(c,r);
-                else{round(c,r,color);label(c,item.label,r,Math.min(r.height()*.39f,r.width()/(item.label.length()+.5f)));}
+                else{round(c,r,pressed);label(c,item.label,r,Math.min(r.height()*.39f,r.width()/(item.label.length()+.5f)),pressed);}
             }
             if(editing){
                 RectF r=selected==null?null:selected.box();LayoutEditorChrome.grid(c,paint,getWidth(),getHeight(),snap,r==null?-1:r.centerX(),r==null?-1:r.centerY());

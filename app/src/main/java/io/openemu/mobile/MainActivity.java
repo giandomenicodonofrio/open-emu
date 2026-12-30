@@ -269,12 +269,12 @@ public final class MainActivity extends Activity {
         LinearLayout root=page();add(root,heading("Settings",DesignTokens.TITLE),4);
         add(root,secondary("Manage your controls, data and app."),16);
         add(root,section("Gameplay"),0);
-        LinearLayout gameplay=card();add(gameplay,button("Controller settings",v->chooseControllerConsole()),4);add(gameplay,secondary("Configure physical controllers for supported consoles."),0);add(root,gameplay,8);
+        LinearLayout gameplay=card();add(gameplay,SettingsUi.row(this,"Controller settings","Physical controller mapping for retro systems",v->chooseControllerConsole()),0);add(root,gameplay,8);
         add(root,section("Storage"),0);
-        LinearLayout data=card();add(data,button("Backup & restore",v->showBackupMenu()),4);add(data,secondary("Export or restore supported library files and settings."),0);add(root,data,8);
+        LinearLayout data=card();add(data,SettingsUi.row(this,"Backup & restore","Export or restore supported library data",v->showBackupMenu()),0);add(root,data,8);
         add(root,section("Diagnostics"),0);
-        LinearLayout diagnostic=card();add(diagnostic,button("PSP diagnostics",v->showPspDiagnostics()),6);
-        if(BuildConfig.EMBEDDED_PSP)add(diagnostic,button("Vulkan diagnostic",v->startActivity(new Intent(this,PspVulkanProbeActivity.class))),0);
+        LinearLayout diagnostic=card();add(diagnostic,SettingsUi.row(this,"PSP diagnostics","View native startup and session information",v->showPspDiagnostics()),6);
+        if(BuildConfig.EMBEDDED_PSP)add(diagnostic,SettingsUi.row(this,"Vulkan diagnostic","Test the device graphics driver",v->startActivity(new Intent(this,PspVulkanProbeActivity.class))),0);
         add(root,diagnostic,8);
         add(root,section("About"),0);
         LinearLayout about=card();add(about,heading("Open Emu "+BuildConfig.VERSION_NAME,17),6);
@@ -676,14 +676,15 @@ public final class MainActivity extends Activity {
     private long browseRecent(Object entry){return entry instanceof File?lastPlayed((File)entry):((PspLinks.Game)entry).recent;}
     private long browsePlayed(Object entry){return entry instanceof File?played((File)entry):0;}
     private void showPspPerformance(PspLinks.Game game){
-        LinearLayout form=vertical();form.setPadding(dp(18),dp(10),dp(18),dp(10));form.setBackgroundColor(BG);
+        LinearLayout form=SettingsUi.form(this);
         add(form,secondary("Settings apply next launch. OpenGL uses the GPU; JIT accelerates PSP CPU execution. Compatibility uses the previous software interpreter. After an interrupted session the next launch can fall back to a safer mode."),10);
+        SettingsUi.section(form,"Rendering");
         Spinner mode=profileChoice(form,"Emulation mode",new String[]{"Compatibility (software + interpreter)","Fast CPU (software + JIT)","Hardware (OpenGL + JIT)","Experimental (Vulkan + JIT, 1×)"},Math.max(0,Math.min(3,getPreferences(0).getInt("psp_mode_"+game.id,2))));
         Spinner skip=profileChoice(form,"Frame skipping",new String[]{"Off (recommended)","Skip 1 frame","Skip 2 frames"},Math.max(0,Math.min(2,getPreferences(0).getInt("psp_skip_"+game.id,0))));
         Spinner scale=profileChoice(form,"Internal resolution",new String[]{"1× · 480 × 272 (native)","2× · 960 × 544","3× · 1440 × 816","4× · 1920 × 1088"},Math.max(0,Math.min(3,getPreferences(0).getInt("psp_scale_"+game.id,1)-1)));
         add(form,secondary("OpenGL supports 1×–4×. Vulkan is experimental, uses 1× and may require reopening after a surface change or driver error. Run Vulkan diagnostic first. Software uses 1×. Changes apply on reopening."),8);
         add(form,secondary("Frame skipping can improve emulation speed but reduces visual smoothness. Try hardware mode first."),8);
-        new AlertDialog.Builder(this).setTitle("PSP performance").setView(form).setPositiveButton("Apply",(d,w)->{
+        new AlertDialog.Builder(this).setTitle("PSP performance").setView(SettingsUi.scroll(form)).setPositiveButton("Apply",(d,w)->{
             getPreferences(0).edit().putInt("psp_mode_"+game.id,mode.getSelectedItemPosition()).putInt("psp_skip_"+game.id,skip.getSelectedItemPosition()).putInt("psp_scale_"+game.id,scale.getSelectedItemPosition()+1).apply();
             toast("PSP settings saved");if(isDetail(game))showDetails(game);
         }).setNegativeButton("Cancel",null).show();
@@ -954,11 +955,14 @@ public final class MainActivity extends Activity {
     private void showPlayerSettings(){
         final boolean wasRunning=!paused;final ConsoleSystem system=activeSystem;
         paused=true;syncLoop();
-        LinearLayout form=vertical();form.setPadding(dp(20),dp(8),dp(20),dp(12));form.setBackgroundColor(BG);
-        add(form,secondary("Settings apply only to "+system.label+". Use Edit screen & controls to arrange your layout."),12);
+        LinearLayout form=SettingsUi.form(this);
+        add(form,secondary("Settings apply only to "+system.label+". Use Edit screen & controls to arrange your layout."),4);
+        SettingsUi.section(form,"Display");
         Spinner filter=profileChoice(form,"Video filter",new String[]{"Original pixels","Grayscale","Amber","Smooth","Scanlines"},profile.filter);
+        SettingsUi.section(form,"Touch controls");
         SeekBar opacity=profileSlider(form,"Control opacity",45,100,profile.opacity);
         CheckBox vibration=profileCheck(form,"Haptic feedback",profile.haptics);
+        SettingsUi.section(form,"Physical controller");
         CheckBox ab=profileCheck(form,"Swap A/B in default controller mapping",profile.swapAB);
         CheckBox xy=profileCheck(form,"Swap X/Y in default controller mapping",profile.swapXY);
         xy.setVisibility(system==ConsoleSystem.NINTENDO_DS||system==ConsoleSystem.SNES?View.VISIBLE:View.GONE);
