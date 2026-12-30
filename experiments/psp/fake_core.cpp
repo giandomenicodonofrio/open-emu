@@ -34,7 +34,7 @@ void retro_init(){
     v.key="ppsspp_analog_is_circular";assert(env(RETRO_ENVIRONMENT_GET_VARIABLE,&v)&&!strcmp(v.value,"disabled"));
 }
 void retro_deinit(){}
-bool retro_load_game(const retro_game_info *i){return i&&i->path;}
+bool retro_load_game(const retro_game_info *i){calls=0;return i&&i->path;}
 void retro_unload_game(){}
 void retro_run(){
     poll();

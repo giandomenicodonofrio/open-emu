@@ -19,6 +19,14 @@ public final class PerformanceSmoke {
         w.markInput(t+12_900_000_000L);w.poll(t+13_000_000_000L);
         w.sampleInput(t+13_010_000_000L);s=w.poll(t+14_000_000_000L);
         near(s.meanInputMs,110);
-        System.out.println("Performance windows: FPS, guest speed, p95, input sampling, pause and rollover passed");
+        PerformanceSession session=new PerformanceSession();
+        w.reset(t);w.step(1_000_000_000L,10_000_000L);w.output();session.add(w.poll(t+1_000_000_000L));
+        w.step(1_000_000_000L,30_000_000L);w.output();session.add(w.poll(t+3_000_000_000L));
+        near(session.seconds(),3);near(session.speed(),200.0/3);near(session.outputFps(),2.0/3);near(session.meanCallMs(),20);
+        for(int i=0;i<3600;i++){w.reset(t);w.step(1_000_000_000L,1_000_000L);session.add(w.poll(t+1_000_000_000L));}
+        check(session.windows()==3602&&session.seconds()==3603,"long session aggregate");
+        check(session.summary().contains("Time below 95%: 2.0 s"),"slow duration");
+        session.reset();check(session.windows()==0&&session.speed()==0,"new session reset");
+        System.out.println("Performance windows and extended session aggregation passed");
     }
 }

@@ -22,13 +22,14 @@ import java.util.Locale;
 final class PerformanceTelemetry {
     private final Context context;
     private final PerformanceWindow window=new PerformanceWindow();
+    private final PerformanceSession aggregate=new PerformanceSession();
     private final ArrayDeque<String> recent=new ArrayDeque<>();
     private String system="Unknown",resources="Memory / thermal pending";
     private long resourceAt;
     private volatile String overlay="Collecting performance data…";
     PerformanceTelemetry(Context c){context=c.getApplicationContext();window.reset(System.nanoTime());}
     synchronized void session(String name){
-        system=name;recent.clear();resourceAt=0;resources="Memory / thermal pending";
+        system=name;recent.clear();aggregate.reset();resourceAt=0;resources="Memory / thermal pending";
         overlay="Collecting performance data…";window.reset(System.nanoTime());
     }
     void pause(long now){window.reset(now);}
@@ -47,6 +48,7 @@ final class PerformanceTelemetry {
         String text=s.line()+"\n"+s.timing()+"\n"+resources;
         overlay=backend+"\n"+text+"\n"+audio;
         synchronized(this){
+            aggregate.add(s);
             if(recent.size()==60)recent.removeFirst();
             recent.addLast(String.format(Locale.ROOT,"[%d ms] %s | %s | %s | %s | %s",s.elapsed/1_000_000,backend,s.line(),s.timing(),resources,audio));
         }
@@ -72,6 +74,7 @@ final class PerformanceTelemetry {
         StringBuilder b=new StringBuilder("Open Emu "+BuildConfig.VERSION_NAME+" — Performance report\n");
         b.append("System: ").append(system).append("\nAndroid API ").append(Build.VERSION.SDK_INT).append(" | ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL);
         b.append("\n\nOutput FPS = frames submitted by player, not measured display refresh. Calls/s = emulation frontend calls. Speed = guest time / wall time (100% = normal). Call time includes waits/pacing on PSP. P95 is bucketed at 1 ms. Input sample = last UI input publication to next frontend sample, not input-to-photon. Java/native allocated heap excludes GPU, mapped ROM and other process memory. Thermal severity is Android's status, not a temperature. Audio diagnostics vary by core.\n\n");
+        b.append(aggregate.summary()).append("\n\nLast 60 measurement windows:\n");
         if(recent.isEmpty())b.append("No completed measurement window. Resume the game.\n");
         for(String line:recent)b.append(line).append('\n');
         return b.toString();

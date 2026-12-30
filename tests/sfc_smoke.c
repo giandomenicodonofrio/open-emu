@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include "stress_frames.h"
 #include <string.h>
 #include "../app/src/main/cpp/sfc_adapter.h"
 int main(void){
@@ -19,5 +20,8 @@ int main(void){
     sfc_test_write(0x700000,0);assert(sfc_restore(state,z));free(state);
     uint8_t* restored=NULL;assert(sfc_save(&restored)==n&&restored[0]==0x5a);free(restored);
     sfc_close();assert(sfc_open(rom,sizeof rom,save,n)==0);free(save);
-    assert(sfc_frame(0));sfc_close();puts("SNES frame/audio/controller/battery/state smoke passed");
+    assert(sfc_frame(0));
+    int stress=oe_stress_frames();clock_t begin=clock();
+    for(int i=0;i<stress;i++){assert(sfc_frame(i%2?1:0));assert(sfc_audio_count()>0);}
+    oe_stress_result(stress,begin);sfc_close();puts("SNES frame/audio/controller/battery/state smoke passed");
 }

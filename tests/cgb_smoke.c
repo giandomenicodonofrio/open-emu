@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
+#include "stress_frames.h"
 #include <stdlib.h>
 #include <string.h>
 #include "../app/src/main/cpp/sameboy_adapter.h"
@@ -32,5 +33,8 @@ int main(void){
     size_t s=cgb_state_size();assert(s>0);uint8_t *state=malloc(s);assert(state&&cgb_state(state,s));
     assert(cgb_frame(0));assert(cgb_restore(state,s));assert(!cgb_restore(state,7));
     cgb_close();assert(cgb_open(rom,sizeof(rom),save,n)==0);assert(cgb_frame(0));
+    int stress=oe_stress_frames();clock_t begin=clock();
+    for(int i=0;i<stress;i++){assert(cgb_frame(i%2?1:0));assert(cgb_audio_count()>=0);}
+    oe_stress_result(stress,begin);
     cgb_close();free(save);free(state);puts("SameBoy CGB/RTC battery/state smoke passed");
 }

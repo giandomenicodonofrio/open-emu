@@ -1,4 +1,4 @@
-# Open Emu • v0.12.5
+# Open Emu • v0.12.6
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -201,3 +201,6 @@ The pinned SkyEmu v5 DS callback now exposes private RGBA data directly to Open 
 
 ## v0.12.5 — Unified performance monitor
 All seven players expose Show performance stats and Performance report (copy to clipboard). Measures output submissions/s, frontend calls/s, guest-time speed, mean and approximate p95 call duration, latest input publication-to-frontend-sample delay, Java/native heap allocation and Android thermal severity (API 29+). Audio diagnostics include buffered PCM gaps/drops for DS and PSP and short writes for other cores. Last 60 completed measurement windows retained in RAM per game session; no automatic upload or ROM names/paths. Pause resets the current window without clearing history. Output FPS is not actual display refresh; input sampling is not end-to-end input latency; call duration includes native pacing/waits on PSP. Heap numbers exclude mapped ROM/GPU memory. Thermal status is not a degree measurement. No changes to emulation timing or renderers. Tests cover counters, percent speed, p95, pause, input timestamp rollover. Actual on-device telemetry and performance validation pending.
+
+## v0.12.6 — Stability and compatibility
+Extended synthetic tests exercise all six native cores (600 extra frames each except DS 180) and a 3600-call three-session PSP fake-core bridge test. CI produces per-fixture JSON benchmark artifacts, with bounded timeouts, revision, completed frame count, CPU/wall time and peak host RSS. These are not game benchmarks. In-app performance reports now include weighted whole-session aggregates for completed measurement windows alongside the last 60 windows. The [compatibility matrix](COMPATIBILITY.md) and device protocol separate CI evidence from physical-device results. No emulator behavior or save format changed. Device validation remains an explicit release gate.

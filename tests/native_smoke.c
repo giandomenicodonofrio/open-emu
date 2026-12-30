@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
+#include "stress_frames.h"
 #include "../app/src/main/cpp/bridge.c"
 int main(void) {
     rom_size=32768; rom=calloc(rom_size,1); assert(rom);
@@ -37,6 +38,9 @@ int main(void) {
     ram[123]=0xab;state_write(snapshot);ram[123]=0;
     assert(state_read(snapshot,len)&&ram[123]==0xab);
     free(snapshot);
+    int stress=oe_stress_frames();clock_t begin=clock();
+    for(int i=0;i<stress;i++){gb.direct.joypad=(uint8_t)(i%2?0xfe:0xff);gb_run_frame(&gb);minigb_apu_audio_callback(&apu,samples);assert(gb.cpu_reg.pc.reg==0x150);}
+    oe_stress_result(stress,begin);
     close_core();
     puts("Native core smoke test passed");
     return 0;

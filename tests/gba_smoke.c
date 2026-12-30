@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include "stress_frames.h"
 #include <string.h>
 #include "../app/src/main/cpp/gba_adapter.h"
 int main(void){
@@ -21,5 +22,8 @@ int main(void){
     assert(gba_frame(0));assert(gba_restore(state,len));assert(!gba_restore(state,7));free(state);
     uint8_t* save=NULL;size_t size=gba_save(&save);assert(size<=131072);
     gba_close();assert(gba_open(rom,n,save,size)==0);assert(gba_frame(0));
+    int stress=oe_stress_frames();clock_t begin=clock();
+    for(int i=0;i<stress;i++){assert(gba_frame(i%2?1:0));assert(gba_audio_count()>=0);}
+    oe_stress_result(stress,begin);
     gba_close();free(save);free(rom);puts("GBA frame/audio/keys/state/battery smoke passed");
 }

@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
+#include "stress_frames.h"
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -22,6 +23,14 @@ int main(void){
         for(int x=0;x<256;x++){const uint8_t *p=rgba+y*stride+x*4;uint32_t expected=0xff000000u|((uint32_t)p[0]<<16)|((uint32_t)p[1]<<8)|p[2];assert(p[3]==255&&argb[y*256+x]==expected);}
         for(size_t x=256*4;x<stride;x++)assert(rgba[y*stride+x]==0x5a);
     }
-    free(rgba);
-    nds_close();unlink(path);puts("DS native load/frame/touch smoke passed");
+    int stress=oe_stress_frames();clock_t begin=clock();
+    for(int i=0;i<stress;i++){
+        nds_touch(i%256,i%192,i%3!=0);assert(nds_frame(i%2?1:0));
+        assert(nds_audio_count()>=0&&nds_audio_count()<=8192&&nds_audio_count()%2==0);
+        assert(nds_copy_rgba(rgba,stride));
+    }
+    oe_stress_result(stress,begin);
+    nds_close();assert(!nds_frame(0));assert(!nds_copy_rgba(rgba,stride));
+    assert(nds_open_file(path,NULL,0)==0);assert(nds_frame(0));assert(nds_copy_rgba(rgba,stride));
+    nds_close();free(rgba);unlink(path);puts("DS native load/frame/touch smoke passed");
 }

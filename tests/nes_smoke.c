@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include "stress_frames.h"
 #include <string.h>
 #include "../app/src/main/cpp/nes_adapter.h"
 int main(void){
@@ -17,5 +18,8 @@ int main(void){
     uint8_t* state=NULL;size_t size=nes_snapshot(&state);assert(state&&size>0);
     assert(nes_frame(0));assert(nes_restore(state,size));assert(!nes_restore(state,7));free(state);
     nes_close();assert(nes_open(rom,sizeof rom,save,n)==0);free(save);
-    assert(nes_frame(0));nes_close();puts("NES frame, audio, input, battery and state smoke passed");
+    assert(nes_frame(0));
+    int stress=oe_stress_frames();clock_t begin=clock();
+    for(int i=0;i<stress;i++){assert(nes_frame(i%2?1:0));assert(nes_audio_count()>=0);}
+    oe_stress_result(stress,begin);nes_close();puts("NES frame, audio, input, battery and state smoke passed");
 }
