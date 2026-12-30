@@ -1,4 +1,4 @@
-# Open Emu • v0.13.9
+# Open Emu • v0.13.10
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -234,3 +234,6 @@ CI distinguishes temporary DEV APKs from persistently signed development APKs. S
 
 ## v0.13.9 — Player Focus
 Compact shared pause dashboard with fixed Resume and Library actions, Quick/Controls/Audio-video/Advanced tabs and scrollable options. PSP defaults to adaptive separated controls, preserving 480:272 aspect ratio and reserving side rails for touch controls; video and hit testing use the same geometry. Hide touch controls expands the separated screen without covering the pause button. Existing custom layouts are retained, available through Use custom / overlay layout; Use separate controls switches back without deleting them. Editing starts from the active separated geometry; saving a custom layout can intentionally overlap video. The mode preference is console-wide. Host tests check layout bounds, control separation and aspect ratio. Device validation and PSP data backup remain open.
+
+## v0.13.10 — PSP touch precision
+Separated PSP controls are approximately 7–12% larger in their limiting dimensions, with no change to the screen geometry. An invisible touch margin of up to 6dp (capped to 25% of the smaller button dimension) accepts near misses for digital buttons and initial analog capture. Exact hits take priority, then nearest visible shape and center; each pointer selects at most one control, preserving multitouch and D-pad diagonals. The separated video and pause area reject hits. Saved custom geometry is unchanged but gains touch tolerance; editor selection remains exact. Hardware ergonomics remain to be tested.

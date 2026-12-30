@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.9. Code implementation is not device validation.
+Updated for v0.13.10. Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -56,7 +56,7 @@ Build correction: v0.13.3 lint rejected the API 27 navigation-bar theme attribut
 ## Engineering Foundation (priority track after v0.13.7 review)
 - [x] v0.13.8: signing preflight, certificate pinning, DEV labelling, signature metadata and regression tests (code; CI pending)
 - [ ] Owner configures persistent key/secrets and public certificate pin; verify two successive APKs and safe migration from prior debug installs
-- [x] v0.13.9: user-prioritized pause dashboard and non-overlapping PSP default layout (code; CI/device pending)
+- [x] v0.13.9: user-prioritized pause dashboard and non-overlapping PSP default layout (CI verified; device pending)
 - [ ] Next: complete PSP backup and migration
 - [ ] Subsequent: fast CI and Android instrumented tests
 - [ ] Subsequent: incremental MainActivity refactor
@@ -65,3 +65,5 @@ Build correction: v0.13.3 lint rejected the API 27 navigation-bar theme attribut
 - [ ] Resume product design and remaining player work after consolidation
 
 The persistent signing gate remains open until the owner configures the key and upgrade compatibility is tested. Never uninstall an existing app before backing up and verifying PSP and retro data. Earlier debug APKs have different signing certificates.
+
+- [x] v0.13.10: larger PSP separated controls and forgiving touch targets with nearest-control resolution (code; CI/device pending)

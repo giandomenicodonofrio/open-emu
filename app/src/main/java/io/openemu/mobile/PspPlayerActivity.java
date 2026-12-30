@@ -515,7 +515,16 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){super.onSizeChanged(w,h,oldW,oldH);clear();separated=null;post(()->updateVideoBounds());}
         Control stickControl(){for(Control c:controls)if(c.id==STICK)return c;return null;}
         float stickTravel(RectF r){return Math.max(1,r.width()*.34f);}
-        boolean stickHit(RectF r,float x,float y){return Math.hypot(x-r.centerX(),y-r.centerY())<=r.width()/2;}
+        PspSeparatedLayout.Rect[] touchBoxes(){
+            if(separatedControls)return geometry(false);
+            PspSeparatedLayout.Rect[] boxes=new PspSeparatedLayout.Rect[controls.size()];
+            for(Control item:controls){RectF r=item.box();boxes[item.index]=new PspSeparatedLayout.Rect(r.centerX(),r.centerY(),r.width(),r.height());}
+            return boxes;
+        }
+        Control touchHit(PspSeparatedLayout.Rect[] boxes,float x,float y){
+            int index=PspTouchTargets.pick(boxes,x,y,dp(6),separatedControls,getWidth(),getHeight(),dp(56));
+            return index<0?null:controls.get(index);
+        }
         void drawStick(Canvas c,RectF r){
             float cx=r.centerX(),cy=r.centerY(),radius=r.width()/2,knob=radius*.32f,travel=stickTravel(r);
             int value=editing?0:PspAnalogInput.select(touchStick,padAnalog);
@@ -562,11 +571,12 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             int a=e.getActionMasked(),i=e.getActionIndex();
             if(editing)return gesture.handle(e);
             if(a==MotionEvent.ACTION_CANCEL||hideControls||!PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)){clear();return true;}
+            PspSeparatedLayout.Rect[] boxes=touchBoxes();
             Control stick=stickControl();RectF stickBox=stick==null?null:stick.box();
             if(a==MotionEvent.ACTION_DOWN)analogTouch.clear();
-            // The stick can only be claimed by a new down inside its circle.
+            // A new down may claim the stick within its expanded target, never steal an existing owner.
             if((a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN)&&stickBox!=null
-                    &&stickHit(stickBox,e.getX(i),e.getY(i))&&hit(e.getX(i),e.getY(i),false)==stick){
+                    &&touchHit(boxes,e.getX(i),e.getY(i))==stick){
                 analogTouch.capture(e.getPointerId(i));
             }
             int skip=a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP?i:-1,mask=0;
@@ -585,7 +595,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 }
             }
             for(int k=0;k<e.getPointerCount();k++)if(k!=skip&&!analogTouch.owns(e.getPointerId(k))){
-                float x=e.getX(k),y=e.getY(k);Control item=hit(x,y,false);if(item==null||item.id==STICK)continue;RectF r=item.box();
+                float x=e.getX(k),y=e.getY(k);Control item=touchHit(boxes,x,y);if(item==null||item.id==STICK)continue;RectF r=item.box();
                 float nx=(x-r.centerX())/(r.width()/2),ny=(y-r.centerY())/(r.height()/2);
                 if(item.id==DPAD){if(Math.abs(nx)>.20f&&Math.abs(nx)>=Math.abs(ny)*.72f)mask|=nx>0?16:32;if(Math.abs(ny)>.20f&&Math.abs(ny)>=Math.abs(nx)*.72f)mask|=ny>0?128:64;}
                 else mask|=item.id;
