@@ -1,13 +1,13 @@
-# Open Emu • v0.11.2
+# Open Emu • v0.11.4
 
-Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games are linked in the library; the experimental ARM64 embedded build runs them internally. No external PSP application is launched. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
+Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
 ## Install
 
 1. Open Actions → Android APK in this repository.
 2. Select a successful main run and download the open-emu-android artifact.
-3. Extract app-debug.apk, transfer it to Android 6.0+ and allow installation from the chosen file manager if prompted.
-4. Import a legally obtained, Game Boy or Game Boy Color ROM (.gb, .gbc, .gba or single-game .zip) using the system file picker. No game ROM or proprietary BIOS is included.
+3. Extract OpenEmu-0.11.4-PSP-arm64.apk, transfer it to an ARM64 Android 6.0+ device and allow installation from the chosen file manager if prompted.
+4. Import a legally obtained game file (.gb, .gbc, .gba, .nds, .nes, .sfc, .smc, .iso, .cso, .pbp or a supported single-game .zip) using the system file picker. No game ROM or proprietary BIOS is included.
 
 ## Features
 - Offline ROM import and persistent local library, deduplicated by SHA-256.
@@ -151,3 +151,8 @@ See [native PSP experiment](experiments/psp/README.md). A separate ARM64 PPSSPP/
 
 ## v0.11.3 — PSP APK distribution fix
 The integrated ARM64 APK is built successfully by the previous workflow, but was not uploaded. The standard artifact is now clearly named `open-emu-android-no-psp`. The integrated workflow provides an explicit rights-holder authorization input for publishing the combined GPL-compatible distribution with corresponding source, checksum and signed APK. See [PSP build instructions](experiments/psp/README.md). No repository-wide relicensing is performed automatically.
+
+## v0.11.4 — One default APK with integrated PSP
+- Supersedes the previous separate PSP experiment and no-PSP artifacts. The Android APK workflow publishes the combined ARM64 APK automatically after bridge tests, existing console regression tests, package checks and corresponding source upload.
+- Download `open-emu-android` from the successful main run. All seven cores are packaged; no separate PSP app or manual distribution switch. The corresponding source and checksum artifacts are available from the same run. See [distribution terms](DISTRIBUTION.md).
+- PSP still uses experimental software rendering and interpreter; game compatibility and performance need device validation. The default APK is ARM64 only.

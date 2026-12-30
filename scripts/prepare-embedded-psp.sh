@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the development-only ARM64 PSP bundle locally. Not a public release.
+# Build the ARM64 PSP bundle for the default combined APK.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -12,10 +12,17 @@ out="$root/.openemu-psp"
 source_dir="${PPSSPP_SOURCE:-$out/source}"
 build_dir="${PPSSPP_BUILD:-$out/build}"
 mkdir -p "$out"
-if [ ! -d "$source_dir/.git" ]; then
-  git clone --depth 1 --branch v1.19.3 --recurse-submodules --shallow-submodules https://github.com/hrydgard/ppsspp.git "$source_dir"
+if [ -f "$source_dir/.openemu-source-revision" ] && [ ! -e "$source_dir/.git" ]; then
+  revision="$(cat "$source_dir/.openemu-source-revision")"
+  [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+  test -f "$source_dir/libretro/libretro.h"
+else
+  if [ ! -d "$source_dir/.git" ]; then
+    git clone --depth 1 --branch v1.19.3 --recurse-submodules --shallow-submodules https://github.com/hrydgard/ppsspp.git "$source_dir"
+  fi
+  test "$(git -C "$source_dir" describe --tags --exact-match HEAD)" = v1.19.3
+  revision="$(git -C "$source_dir" rev-parse HEAD)"
 fi
-test "$(git -C "$source_dir" describe --tags --exact-match HEAD)" = v1.19.3
 if [ -z "${PPSSPP_BUILD:-}" ]; then
   "$cmake" -S "$source_dir" -B "$build_dir" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
@@ -45,5 +52,7 @@ find "$assets" -name .git -type f -delete
 for license in COPYING LICENSE.TXT; do
   test ! -f "$source_dir/$license" || cp "$source_dir/$license" "$assets/"
 done
-git -C "$source_dir" rev-parse HEAD > "$assets/UPSTREAM_COMMIT.txt"
+printf '%s\n' "$revision" > "$assets/UPSTREAM_COMMIT.txt"
+cp "$source_dir/LICENSE.TXT" "$out/assets/OPENEMU-GPL-COPYING.txt"
+cp "$root/DISTRIBUTION.md" "$out/assets/OPENEMU-DISTRIBUTION-LICENSE.md"
 echo "Prepared ARM64 internal PSP bundle in $out"

@@ -1,9 +1,9 @@
 # Experimental internal PSP player
 
-Open Emu has a development-only **single-APK ARM64** variant. The native
+Open Emu now builds a **single-APK ARM64** variant by default. The native
 PPSSPP libretro core is packaged together with the JNI bridge and required
 assets. It runs in a private app process, not another installed application.
-The normal APK does not contain the core and never launches external PPSSPP.
+The default APK contains the PSP core and never launches external PPSSPP.
 
 ## Build locally (Linux, Android SDK, Java 17, Gradle 8.9)
 
@@ -18,7 +18,7 @@ bash scripts/prepare-skyemu.sh
 bash scripts/prepare-binjnes.sh
 bash scripts/prepare-lakesnes.sh
 bash scripts/prepare-embedded-psp.sh
-gradle --no-daemon -PembeddedPsp=true :app:assembleDebug
+gradle --no-daemon :app:assembleDebug
 ```
 
 Install app/build/outputs/apk/debug/app-debug.apk on an ARM64 Android device
@@ -43,17 +43,29 @@ ARM64 core, cross-compiles JNI, and verifies the APK contains the expected
 libraries/assets. Cross compilation and packaging are not runtime validation.
 Test a legal homebrew on a real device before claiming playable games.
 
-## Distribution
+## Distribution and download
 
-PPSSPP is GPL-2.0-or-later; see its COPYING and LICENSE.TXT. The public
-repository does not currently have an explicit license for all Open Emu
-code. This workflow deliberately does not upload the experimental APK:
-before distribution, the rights holder must determine the compatible
-license and provide exact corresponding source and third-party notices.
-No change to the project license is made by this experiment.
+The **Android APK** workflow (.github/workflows/android.yml) builds, tests
+and publishes the combined ARM64 APK automatically on every push to main
+and on manual dispatch. The standard artifact is `open-emu-android` and
+contains a single installable APK. The same run provides
+`open-emu-corresponding-source` and `open-emu-checksums`.
+
+The combined distribution uses GPL-2.0-or-later for original Open Emu code
+included in that distribution, with separate upstream notices. See
+[DISTRIBUTION.md](../../DISTRIBUTION.md) and PPSSPP LICENSE.TXT.
+
+For building from the corresponding source archive, extract it, build RGBDS
+from the included RGBDS directory and put its tools on PATH. From OpenEmu,
+run the preparation commands above with
+`PPSSPP_SOURCE="$(cd ../PPSSPP && pwd)" bash scripts/prepare-embedded-psp.sh`
+in place of the ordinary PSP preparation command. The source archive includes
+the pinned revision marker and submodule contents, so no fresh clone of PPSSPP
+is required. Standard Android SDK/NDK and Gradle dependencies are needed.
+
+Use the same signing key as the previously installed APK. Back up your game
+data before uninstalling any differently signed version. This default build
+supports ARM64 devices only; the explicit local option -PembeddedPsp=false
+is available for development but is not published by CI.
 
 Upstream: https://github.com/hrydgard/ppsspp/tree/v1.19.3
-
-## Download the integrated Android APK from GitHub Actions
-
-The standard Android workflow publishes `open-emu-android-no-psp` and cannot play PSP games. For a downloadable integrated ARM64 APK, use Actions > Android APK with integrated PSP (ARM64) > Run workflow. Only the rights holder, after verifying the applicable third-party licenses, may enable `publish_gpl_apk`: this explicitly authorizes GPL-2.0-or-later distribution of the combined build. The workflow packages the license notice, corresponding source and APK together. Automatic push runs validate the combined package without distributing it. The APK uses the same optional signing secrets as the standard build. Without persistent signing, updating an existing APK may fail; back up before uninstalling. Install the `.apk` only; no external emulator app is needed. Native PSP runtime performance remains unverified.

@@ -1,4 +1,4 @@
-name: Android APK (without PSP)
+name: Android APK
 on:
   push:
     branches: [main]
@@ -6,30 +6,91 @@ on:
 permissions:
   contents: read
 jobs:
+  bridge-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned libretro header
+        run: |
+          mkdir -p /tmp/ppsspp-header/libretro
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/hrydgard/ppsspp/v1.19.3/libretro/libretro.h -o /tmp/ppsspp-header/libretro/libretro.h
+      - name: Test callback bridge with synthetic fixture
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -I/tmp/ppsspp-header -shared -fPIC experiments/psp/fake_core.cpp -o /tmp/fake-psp.so
+          c++ -std=c++17 -Wall -Wextra -Werror -I/tmp/ppsspp-header experiments/psp/psp_bridge.cpp experiments/psp/probe.cpp -ldl -pthread -o /tmp/psp-probe
+          mkdir -p /tmp/psp-system /tmp/psp-saves
+          /tmp/psp-probe /tmp/fake-psp.so /tmp/psp-system /tmp/psp-saves fixture.elf
   build:
-    runs-on: ubuntu-latest
+    needs: bridge-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Prepare SameBoy and open boot ROM
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bison flex libpng-dev pkg-config
+          sudo apt-get install -y ninja-build pkg-config
+      - name: Install Android NDK and CMake
+        run: |
+          set -eu
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          fi
+          test -x "$SDKMANAGER" || { echo "::error::Android SDK command-line tools unavailable"; exit 1; }
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          test -f "$SDK_ROOT/ndk/28.2.13676358/build/cmake/android.toolchain.cmake"
+          test -x "$SDK_ROOT/cmake/3.22.1/bin/cmake"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+      - name: Fetch PPSSPP and pinned submodules
+        run: |
+          git clone --depth 1 --branch v1.19.3 --recurse-submodules --shallow-submodules https://github.com/hrydgard/ppsspp.git "$RUNNER_TEMP/ppsspp"
+          git -C "$RUNNER_TEMP/ppsspp" rev-parse HEAD
+      - name: Build ARM64 libretro core
+        run: |
+          NDK="$ANDROID_HOME/ndk/28.2.13676358"
+          CMAKE="$ANDROID_HOME/cmake/3.22.1/bin/cmake"
+          "$CMAKE" -S "$RUNNER_TEMP/ppsspp" -B "$RUNNER_TEMP/psp-build" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-23 \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DLIBRETRO=ON -DHEADLESS=OFF -DUNITTEST=OFF \
+            -DUSE_DISCORD=OFF -DUSE_ARMIPS=OFF -DUSE_MINIUPNPC=OFF \
+            -DUSE_SYSTEM_LIBPNG=OFF -DUSE_SYSTEM_FFMPEG=OFF
+          "$CMAKE" --build "$RUNNER_TEMP/psp-build" --target ppsspp_libretro -j2
+      - name: Cross compile bridge probe and verify ELF architecture
+        run: |
+          BIN="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$BIN/aarch64-linux-android23-clang++" -std=c++17 -Wall -Wextra -Werror \
+            -I"$RUNNER_TEMP/ppsspp" experiments/psp/psp_bridge.cpp experiments/psp/probe.cpp -ldl -o "$RUNNER_TEMP/psp-probe"
+          core="$(find "$RUNNER_TEMP/psp-build" -name 'ppsspp_libretro_android.so' -print -quit)"
+          test -n "$core"
+          "$BIN/llvm-readelf" -h "$core" | grep AArch64
+          "$BIN/llvm-readelf" -h "$RUNNER_TEMP/psp-probe" | grep AArch64
+          "$BIN/llvm-readelf" --dyn-syms "$core" | grep 'retro_load_game'
+      - name: Prepare embedded PSP native libraries and assets
+        run: |
+          PPSSPP_SOURCE="$RUNNER_TEMP/ppsspp" PPSSPP_BUILD="$RUNNER_TEMP/psp-build" bash scripts/prepare-embedded-psp.sh
+      - name: Prepare existing six cores
+        run: |
+          sudo apt-get install -y bison flex libpng-dev
           git clone --depth 1 --branch v1.0.1 https://github.com/gbdev/rgbds.git "$RUNNER_TEMP/rgbds"
           make -C "$RUNNER_TEMP/rgbds" -j2
           export PATH="$RUNNER_TEMP/rgbds:$PATH"
           bash scripts/prepare-sameboy.sh
-      - name: Prepare mGBA
-        run: bash scripts/prepare-mgba.sh
-      - name: Prepare SkyEmu
-        run: bash scripts/prepare-skyemu.sh
-      - name: Prepare Binjnes
-        run: bash scripts/prepare-binjnes.sh
-      - name: Prepare LakeSnes
-        run: bash scripts/prepare-lakesnes.sh
+          bash scripts/prepare-mgba.sh
+          bash scripts/prepare-skyemu.sh
+          bash scripts/prepare-binjnes.sh
+          bash scripts/prepare-lakesnes.sh
       - name: SNES native smoke test
         run: |
           cmake -S app/src/main/cpp -B /tmp/openemu-sfc -DOPENEMU_SFC_SMOKE=ON -DCMAKE_BUILD_TYPE=Release
@@ -118,16 +179,24 @@ jobs:
         run: |
           cc -std=c99 -O2 -DMINIGB_APU_AUDIO_FORMAT_S16SYS -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" tests/native_smoke.c app/src/main/cpp/vendor/minigb_apu.c -o /tmp/openemu-smoke
           /tmp/openemu-smoke
-      - name: Install Android SDK
-        run: |
-          SDKMANAGER="$(command -v sdkmanager || true)"
-          if [ -z "$SDKMANAGER" ]; then SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path "*/bin/sdkmanager" | sort -V | tail -1)"; fi
-          test -x "$SDKMANAGER"
-          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
+      - name: Prepare distribution license notice
+        run: |
+          set -eu
+          cp "$RUNNER_TEMP/ppsspp/LICENSE.TXT" .openemu-psp/assets/OPENEMU-GPL-COPYING.txt
+          cp DISTRIBUTION.md .openemu-psp/assets/OPENEMU-DISTRIBUTION-LICENSE.md
+          cat > .openemu-psp/assets/OPENEMU-DISTRIBUTION.txt <<EOF
+          Open Emu combined PSP build
+          Original Open Emu code in this combined distribution is licensed under GPL-2.0-or-later. See DISTRIBUTION.md in the corresponding source.
+          Third-party components retain their applicable copyright and license notices.
+          Corresponding source and build scripts are supplied in the source artifact from the same workflow run.
+          Open Emu revision: $GITHUB_SHA
+          PPSSPP revision: $(git -C "$RUNNER_TEMP/ppsspp" rev-parse HEAD)
+          Source: https://github.com/${GITHUB_REPOSITORY}/tree/$GITHUB_SHA
+          EOF
+      - name: Build default Android APK with all seven cores
         env:
           KEYSTORE_B64: ${{ secrets.OPENEMU_KEYSTORE_B64 }}
           OPENEMU_STORE_PASSWORD: ${{ secrets.OPENEMU_STORE_PASSWORD }}
@@ -142,8 +211,64 @@ jobs:
             printf '%s' "$KEYSTORE_B64" | base64 --decode > "$OPENEMU_KEYSTORE_PATH"
           fi
           gradle --no-daemon :app:assembleDebug :app:lintDebug
-      - uses: actions/upload-artifact@v4
+      - name: Verify PSP libraries and assets in the APK
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("app/build/outputs/apk/debug/app-debug.apk") as apk:
+              names=set(apk.namelist())
+              for name in ("lib/arm64-v8a/libppsspp_libretro.so","lib/arm64-v8a/libopenemu_psp_bridge.so","lib/arm64-v8a/libopenemu.so","lib/arm64-v8a/libopenemu_nds.so","lib/arm64-v8a/libopenemu_nes.so","lib/arm64-v8a/libopenemu_sfc.so","assets/psp-system/PPSSPP/UPSTREAM_COMMIT.txt","assets/OPENEMU-GPL-COPYING.txt","assets/OPENEMU-DISTRIBUTION-LICENSE.md"):
+                  assert name in names, name
+              assert not any(n.startswith(("lib/armeabi-v7a/","lib/x86_64/")) for n in names)
+              print("Embedded PSP libraries and assets verified.")
+          PY
+      - name: Prepare verified APK and corresponding source
+        run: |
+          set -eu
+          dist="$RUNNER_TEMP/openemu-dist"
+          src="$RUNNER_TEMP/openemu-corresponding-source"
+          mkdir -p "$dist" "$src/OpenEmu" "$src/PPSSPP"
+          cp app/build/outputs/apk/debug/app-debug.apk "$dist/OpenEmu-0.11.4-PSP-arm64.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$dist/OpenEmu-0.11.4-PSP-arm64.apk"
+          # Exact project checkout, then the actual vendor sources used by the build.
+          git archive HEAD | tar -xf - -C "$src/OpenEmu"
+          mkdir -p "$src/OpenEmu/app/src/main/cpp/vendor"
+          tar --exclude=.git -C app/src/main/cpp/vendor -cf - . | tar -xf - -C "$src/OpenEmu/app/src/main/cpp/vendor"
+          tar --exclude=.git -C "$RUNNER_TEMP/ppsspp" -cf - . | tar -xf - -C "$src/PPSSPP"
+          git -C "$RUNNER_TEMP/ppsspp" rev-parse HEAD > "$src/PPSSPP-REVISION.txt"
+          git -C "$RUNNER_TEMP/ppsspp" submodule status --recursive > "$src/PPSSPP-SUBMODULES.txt"
+          mkdir -p "$src/RGBDS"
+          git -C "$RUNNER_TEMP/rgbds" archive HEAD | tar -xf - -C "$src/RGBDS"
+          git -C "$RUNNER_TEMP/rgbds" rev-parse HEAD > "$src/RGBDS-REVISION.txt"
+          cp "$src/PPSSPP-REVISION.txt" "$src/PPSSPP/.openemu-source-revision"
+          cp .openemu-psp/assets/OPENEMU-DISTRIBUTION.txt "$src/OpenEmu/DISTRIBUTION.txt"
+          cp .openemu-psp/assets/OPENEMU-GPL-COPYING.txt "$src/OpenEmu/COPYING"
+          tar -C "$src" -czf "$dist/OpenEmu-0.11.4-corresponding-source.tar.gz" .
+          cd "$dist"
+          sha256sum *.apk *.tar.gz > SHA256SUMS.txt
+      - name: Publish corresponding source
+        uses: actions/upload-artifact@v4
         with:
-          name: open-emu-android-no-psp
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: open-emu-corresponding-source
+          path: ${{ runner.temp }}/openemu-dist/OpenEmu-0.11.4-corresponding-source.tar.gz
           if-no-files-found: error
+          retention-days: 30
+      - name: Publish default APK (PSP included)
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-emu-android
+          path: ${{ runner.temp }}/openemu-dist/OpenEmu-0.11.4-PSP-arm64.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish SHA-256 checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-emu-checksums
+          path: ${{ runner.temp }}/openemu-dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Installation summary
+        run: |
+          echo '## Open Emu v0.11.4 — PSP included' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Download **open-emu-android** in Artifacts. This is the single ARM64 APK with all seven cores. No external PSP app is needed.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'The corresponding source and checksums are published in separate artifacts from this same run. PSP device runtime and performance are still experimental.' >> "$GITHUB_STEP_SUMMARY"

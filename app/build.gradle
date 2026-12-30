@@ -1,8 +1,8 @@
 plugins { id 'com.android.application' }
-def embeddedPsp = providers.gradleProperty('embeddedPsp').orElse('false').get() == 'true'
+def embeddedPsp = providers.gradleProperty('embeddedPsp').orElse('true').get() == 'true'
 def pspBundle = rootProject.file('.openemu-psp')
 if (embeddedPsp && !new File(pspBundle, 'jniLibs/arm64-v8a/libppsspp_libretro.so').isFile()) {
-    throw new GradleException('Run scripts/prepare-embedded-psp.sh before building -PembeddedPsp=true')
+    throw new GradleException('Run scripts/prepare-embedded-psp.sh before building Open Emu (PSP included by default)')
 }
 android {
     namespace 'io.openemu.mobile'
@@ -12,8 +12,8 @@ android {
         applicationId 'io.openemu.mobile'
         minSdk 23
         targetSdk 34
-        versionCode 22
-        versionName embeddedPsp ? '0.11.3-psp-experimental' : '0.11.3'
+        versionCode 23
+        versionName '0.11.4'
         buildConfigField 'boolean', 'EMBEDDED_PSP', embeddedPsp.toString()
         ndk {
             if (embeddedPsp) abiFilters 'arm64-v8a'
