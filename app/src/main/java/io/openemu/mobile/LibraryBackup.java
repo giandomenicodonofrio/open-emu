@@ -38,6 +38,7 @@ final class LibraryBackup {
         }
     }
     private static int preferenceType(String k){
+        if(k.startsWith("separated_")){String original=k.substring(10);if(original.startsWith("layout_v1_")||original.startsWith("layout_game_v1_")||original.startsWith("layout_snap_")||original.startsWith("layout_game_snap_v1_"))return preferenceType(original);return 0;}
         if(k.matches("name_"+HASH)||k.matches("layout_v1_"+SYSTEM+"_(?:portrait|landscape)")||
            k.matches("layout_game_v1_"+SYSTEM+"_"+HASH+"_(?:portrait|landscape)")||
            k.matches("controller_v1_"+SYSTEM+"_.{1,1024}")||k.equals("last")||k.equals("last_system"))return 1;

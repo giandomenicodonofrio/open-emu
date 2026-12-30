@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.10. Code implementation is not device validation.
+Updated for v0.13.11. Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -66,4 +66,6 @@ Build correction: v0.13.3 lint rejected the API 27 navigation-bar theme attribut
 
 The persistent signing gate remains open until the owner configures the key and upgrade compatibility is tested. Never uninstall an existing app before backing up and verifying PSP and retro data. Earlier debug APKs have different signing certificates.
 
-- [x] v0.13.10: larger PSP separated controls and forgiving touch targets with nearest-control resolution (code; CI/device pending)
+- [x] v0.13.10: larger PSP separated controls and forgiving touch targets with nearest-control resolution (CI verified; device pending)
+
+- [x] v0.13.11: mandatory separated control zones for all seven systems, DS touch isolation, safe custom layout projection and retro hit tolerance (code; CI/device pending)

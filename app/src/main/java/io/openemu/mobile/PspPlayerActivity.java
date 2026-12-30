@@ -30,7 +30,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     private volatile long touchStick;
     private int touchDead=8,padDead=15;
     private int controlOpacity=65;
-    private boolean precision,separatedControls=true;
+    private boolean precision;
     private InputManager inputManager;
     private volatile boolean muted,hideControls;
     private final Bitmap bitmap=Bitmap.createBitmap(480,272,Bitmap.Config.ARGB_8888);
@@ -70,8 +70,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         padDead=Math.max(0,Math.min(40,analogPrefs.getInt("analog_pad_dead",15)));
         precision=analogPrefs.getBoolean("analog_precision",false);
         controlOpacity=Math.max(45,Math.min(100,analogPrefs.getInt("control_opacity",65)));
-        // New default never covers gameplay, even on upgrades. Saved custom geometry remains intact.
-        separatedControls=analogPrefs.getBoolean("separate_controls",true);
+        // All layouts are now constrained to dedicated side rails.
         inputManager=(InputManager)getSystemService(INPUT_SERVICE);
         if(inputManager!=null)inputManager.registerInputDeviceListener(this,null);
         PspDiagnostics.trace(this).delete();PspDiagnostics.phase(this,"Player activity created");
@@ -266,7 +265,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         if(view.editing)return;
         if(activePlayerMenu!=null||isFinishing())return;
         final boolean wasPaused=paused;
-        PlayerMenuModel.State state=new PlayerMenuModel.State(true,ready,wasPaused,hideControls,muted,showStats,true,true,1,actualMode,directPreferred,separatedControls);
+        PlayerMenuModel.State state=new PlayerMenuModel.State(true,ready,wasPaused,hideControls,muted,showStats,true,true,1,actualMode,directPreferred);
         paused=true;clearInput();
         activePlayerMenu=UniversalPlayerChrome.menu(this,title,"PSP",state,action->{
             activePlayerMenu=null;if(stopping||isFinishing())return;
@@ -291,9 +290,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                     });break;
                 case SETTINGS:paused=true;showAnalogSettings(wasPaused);break;
                 case TOUCH:hideControls=!hideControls;clearInput();view.invalidateGeometry();break;
-                case LAYOUT:
-                    separatedControls=!separatedControls;view.prefs.edit().putBoolean("separate_controls",separatedControls).apply();
-                    clearInput();view.reloadLayout();view.invalidateGeometry();break;
+
                 case AUDIO:muted=!muted;break;
                 case STATS:
                     showStats=!showStats;getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putBoolean("show_performance",showStats).apply();
@@ -423,10 +420,10 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG),pixel=new Paint(Paint.FILTER_BITMAP_FLAG);
         final ArrayList<Control> controls=new ArrayList<>();
         final PspAnalogInput.Touch analogTouch=new PspAnalogInput.Touch();
-        boolean editing;Control selected;String before;
+        boolean editing,custom;Control selected;String before;
         PspSeparatedLayout.Rect[] separated;int geometryW,geometryH;boolean geometryHidden;
         final android.content.SharedPreferences prefs=getSharedPreferences("psp_layout_v1",MODE_PRIVATE);
-        LayoutProfileStore store(){return new LayoutProfileStore(prefs,new LayoutProfile("psp",gameKey,true));}
+        LayoutProfileStore store(){return new LayoutProfileStore(prefs,new LayoutProfile("psp",gameKey,true),"separated_");}
         boolean snap=store().snap();
         final LayoutEditModel.History history=new LayoutEditModel.History();
         final LayoutGesture gesture=new LayoutGesture(new LayoutGesture.Target(){
@@ -442,11 +439,13 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             final int id,index;final String label;final float ratio;float x,y,size;
             Control(int id,String label,float ratio,float x,float y,float size){this.id=id;this.index=controls.size();this.label=label;this.ratio=ratio;this.x=x;this.y=y;this.size=size;}
             RectF box(){
-                if(separatedControls&&!editing){PspSeparatedLayout.Rect r=geometry(hideControls)[index];return new RectF(r.left,r.top,r.right,r.bottom);}
+                if(!editing&&(!custom||hideControls&&id==SCREEN)){PspSeparatedLayout.Rect r=geometry(hideControls)[index];return new RectF(r.left,r.top,r.right,r.bottom);}
                 float w=getWidth(),h=getHeight(),fit=Math.min(w,h*ratio);
                 float cw=id==SCREEN?fit*size:Math.min(fit,Math.min(w,h)*size),ch=cw/ratio;
                 float cx=Math.max(cw/2,Math.min(w-cw/2,x*w)),cy=Math.max(ch/2,Math.min(h-ch/2,y*h));
-                return new RectF(cx-cw/2,cy-ch/2,cx+cw/2,cy+ch/2);
+                PlayerZones zones=new PlayerZones(w,h,dp(56));
+                PspSeparatedLayout.Rect r=id==SCREEN?PlayerZones.fit(zones.center,ratio,cw):PlayerZones.constrain(zones.side(id==DPAD||id==STICK||id==256||id==4),ratio,cw,cx,cy);
+                return new RectF(r.left,r.top,r.right,r.bottom);
             }
         }
         PadView(){super(PspPlayerActivity.this);setFocusable(true);reloadLayout();}
@@ -456,7 +455,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             return separated;
         }
         void invalidateGeometry(){separated=null;updateVideoBounds();invalidate();}
-        void reloadLayout(){defaults();decode(store().load());separated=null;}
+        void reloadLayout(){defaults();String data=store().load();custom=data!=null&&!data.isEmpty();decode(data);separated=null;}
         void seedSeparated(){
             if(getWidth()<=0||getHeight()<=0)return;
             PspSeparatedLayout.Rect[] rects=geometry(false);
@@ -483,11 +482,10 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 }
             }catch(RuntimeException ignored){defaults();}
         }
-        void beginEdit(){if(separatedControls)seedSeparated();before=encode();history.clear();editing=true;selected=controls.get(0);clear();updateVideoBounds();
+        void beginEdit(){if(!custom)seedSeparated();before=encode();history.clear();editing=true;selected=controls.get(0);clear();updateVideoBounds();
             Toast.makeText(PspPlayerActivity.this,"Drag or pinch. Swipe the toolbar for grid, alignment, undo and reset.",Toast.LENGTH_LONG).show();}
         void endEdit(LayoutProfile.Scope scope){
             gesture.finish();LayoutProfileStore source=store();source.save(scope,encode(),snap);
-            if(scope!=LayoutProfile.Scope.CANCEL){separatedControls=source.load()==null||source.load().isEmpty();prefs.edit().putBoolean("separate_controls",separatedControls).apply();}
             reloadLayout();snap=source.snap();
             editing=false;selected=null;before=null;history.clear();invalidateGeometry();
         }
@@ -516,13 +514,13 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         Control stickControl(){for(Control c:controls)if(c.id==STICK)return c;return null;}
         float stickTravel(RectF r){return Math.max(1,r.width()*.34f);}
         PspSeparatedLayout.Rect[] touchBoxes(){
-            if(separatedControls)return geometry(false);
+            if(!custom)return geometry(false);
             PspSeparatedLayout.Rect[] boxes=new PspSeparatedLayout.Rect[controls.size()];
             for(Control item:controls){RectF r=item.box();boxes[item.index]=new PspSeparatedLayout.Rect(r.centerX(),r.centerY(),r.width(),r.height());}
             return boxes;
         }
         Control touchHit(PspSeparatedLayout.Rect[] boxes,float x,float y){
-            int index=PspTouchTargets.pick(boxes,x,y,dp(6),separatedControls,getWidth(),getHeight(),dp(56));
+            int index=PspTouchTargets.pick(boxes,x,y,dp(6),true,getWidth(),getHeight(),dp(56));
             return index<0?null:controls.get(index);
         }
         void drawStick(Canvas c,RectF r){
@@ -542,7 +540,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         void label(Canvas c,String s,RectF r,float size,boolean pressed){paint.setColor(ControlAppearance.label(pressed));paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);c.drawText(s,r.centerX(),r.centerY()-(paint.ascent()+paint.descent())/2,paint);}
         @Override protected void onDraw(Canvas c){
             if(!directVideo){c.drawColor(Color.BLACK);synchronized(frameLock){c.drawBitmap(bitmap,null,controls.get(0).box(),pixel);}}
-            if(separatedControls&&!editing&&!hideControls){
+            if(!editing&&!hideControls){
                 RectF screen=controls.get(0).box();paint.setStyle(Paint.Style.FILL);paint.setColor(DesignTokens.BACKGROUND);
                 c.drawRect(0,0,screen.left,getHeight(),paint);c.drawRect(screen.right,0,getWidth(),getHeight(),paint);
             }

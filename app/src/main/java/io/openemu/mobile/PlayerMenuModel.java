@@ -31,7 +31,6 @@ final class PlayerMenuModel {
             if(!s.psp)add(entries,Action.SAVES,"Saves");
             add(entries,Action.EDIT,"Edit screen & controls");
             add(entries,Action.TOUCH,s.hidden?"Show touch controls":"Hide touch controls");
-            if(s.psp)add(entries,Action.LAYOUT,s.separated?"Use custom / overlay layout":"Use separate controls");
             add(entries,Action.SETTINGS,s.psp?"Controls & appearance":"Display & input settings");
             if(!s.psp)add(entries,Action.CONTROLLER,"Physical controller settings");
             add(entries,Action.AUDIO,s.muted?"Unmute audio":"Mute audio");

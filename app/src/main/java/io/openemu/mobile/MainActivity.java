@@ -805,7 +805,7 @@ public final class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(flags);
     }
     private String orientationKey(){return activeSystem.id+"_landscape";}
-    private boolean landscapePreferred(){return getPreferences(0).getBoolean(orientationKey(),activeSystem==ConsoleSystem.GAME_BOY_ADVANCE||activeSystem==ConsoleSystem.NES||activeSystem==ConsoleSystem.SNES);}
+    private boolean landscapePreferred(){return getPreferences(0).getBoolean(orientationKey(),true);}
     private void applyGameOrientation(){
         setRequestedOrientation(landscapePreferred()?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
     }
@@ -842,7 +842,7 @@ public final class MainActivity extends Activity {
                     clearInput();screen.reset();applyGameOrientation();syncLoop();break;
                 case HELP:{
                     paused=true;syncLoop();
-                    AlertDialog help=new AlertDialog.Builder(this).setTitle("Controls").setMessage("Use the translucent controls with multiple fingers. Open Edit screen & controls to move or resize each button and display. Hide touch controls when using a physical controller. The DS lower screen accepts touch; buttons placed over it take priority.").setPositiveButton("OK",null).create();
+                    AlertDialog help=new AlertDialog.Builder(this).setTitle("Controls").setMessage("Use the side controls with multiple fingers. Edit screen & controls adjusts size and positions inside the reserved side areas. The game stays in the center. Hide touch controls to enlarge the video when using a physical controller. The DS lower screen accepts touch without button interference.").setPositiveButton("OK",null).create();
                     help.setOnDismissListener(d->{if(playing&&loaded){paused=wasPaused;syncLoop();}});help.show();break;
                 }
                 case EXIT:returnToBrowse();break;
