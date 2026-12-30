@@ -494,11 +494,20 @@ public final class MainActivity extends Activity {
         return tile;
     }
     private void pspOptions(PspLinks.Game game){
-        new AlertDialog.Builder(this).setTitle(game.title()).setItems(new String[]{"Play in Open Emu","Remove library link"},(d,i)->{
+        new AlertDialog.Builder(this).setTitle(game.title()).setItems(new String[]{"Play in Open Emu","PSP diagnostics","Remove library link"},(d,i)->{
             if(i==0)launchPsp(game);
+            else if(i==1)showPspDiagnostics();
             else new AlertDialog.Builder(this).setTitle("Remove PSP link?").setMessage("Only the Open Emu library entry will be removed. Your original game file and PSP saves stay unchanged.")
                 .setPositiveButton("Remove",(x,y)->{psp.remove(game);renderGames();}).setNegativeButton("Cancel",null).show();
         }).setNegativeButton("Cancel",null).show();
+    }
+    private void showPspDiagnostics(){
+        String report=PspDiagnostics.report(this);
+        new AlertDialog.Builder(this).setTitle("PSP diagnostics").setMessage(report)
+            .setPositiveButton("Copy report",(d,w)->{
+                android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                if(clipboard!=null){clipboard.setPrimaryClip(ClipData.newPlainText("Open Emu PSP diagnostics",report));toast("Report copied");}
+            }).setNegativeButton("Close",null).show();
     }
     private void launchPsp(PspLinks.Game game){
         if(!BuildConfig.EMBEDDED_PSP){

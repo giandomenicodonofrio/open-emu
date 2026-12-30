@@ -15,7 +15,7 @@ import java.util.ArrayList;
 public final class PspPlayerActivity extends Activity {
     private static final Object SESSION=new Object();
     private static final long IMAGE_LIMIT=4L*1024*1024*1024;
-    private static native int nativeOpen(String library,String system,String saves,String game);
+    private static native int nativeOpen(String library,String system,String saves,String game,String trace);
     private static native int nativeFrame(int buttons,int x,int y,int[] pixels,short[] audio);
     private static native void nativeClose();
     private volatile boolean stopping,foreground,paused,focused,ready;
@@ -33,6 +33,7 @@ public final class PspPlayerActivity extends Activity {
         Uri uri=getIntent().getData();String name=getIntent().getStringExtra("name");
         if(uri==null||name==null||!"content".equals(uri.getScheme())||!PspFormat.supported(name)){finish();return;}
         title=name;
+        PspDiagnostics.trace(this).delete();PspDiagnostics.phase(this,"Player activity created");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setVolumeControlStream(AudioManager.STREAM_MUSIC);
         FrameLayout root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);
@@ -95,21 +96,23 @@ public final class PspPlayerActivity extends Activity {
         File staged=null;AudioTrack audio=null;boolean opened=false,playingAudio=false;
         try{
             if(stopping)return;
-            System.loadLibrary("openemu_psp_bridge");
+            PspDiagnostics.phase(this,"Loading native JNI bridge");System.loadLibrary("openemu_psp_bridge");
+            PspDiagnostics.phase(this,"Preparing packaged system assets");
             File system=systemDirectory(),saves=new File(getFilesDir(),"psp-native/memstick");mkdir(saves);
-            staged=stageGame(uri,name);if(stopping)return;
+            PspDiagnostics.phase(this,"Staging game image");staged=stageGame(uri,name);if(stopping)return;
             updateStatus("Starting PSP core…");
             String library=new File(getApplicationInfo().nativeLibraryDir,"libppsspp_libretro.so").getAbsolutePath();
-            int result=nativeOpen(library,system.getAbsolutePath(),saves.getAbsolutePath(),staged.getAbsolutePath());
+            PspDiagnostics.phase(this,"Starting native PPSSPP core");
+            int result=nativeOpen(library,system.getAbsolutePath(),saves.getAbsolutePath(),staged.getAbsolutePath(),PspDiagnostics.trace(this).getAbsolutePath());
             if(result!=0)throw new IOException("Native PSP initialization failed ("+result+")");
-            opened=true;
+            opened=true;PspDiagnostics.phase(this,"Native load accepted; initializing audio");
             int min=AudioTrack.getMinBufferSize(44100,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT);
             if(min>0)try{
                 audio=new AudioTrack(AudioManager.STREAM_MUSIC,44100,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min*2,8192),AudioTrack.MODE_STREAM);
                 if(audio.getState()!=AudioTrack.STATE_INITIALIZED){audio.release();audio=null;}
             }catch(RuntimeException ignored){audio=null;}
             int[] pixels=new int[480*272];short[] pcm=new short[16384];
-            long next=System.nanoTime();ready=true;updateStatus("");
+            long next=System.nanoTime();ready=true;updateStatus("");boolean first=true;
             while(!stopping){
                 if(!foreground||!focused||paused){
                     if(playingAudio&&audio!=null){audio.pause();audio.flush();playingAudio=false;}
@@ -117,8 +120,10 @@ public final class PspPlayerActivity extends Activity {
                 }
                 if(audio!=null&&!playingAudio){audio.play();playingAudio=true;}
                 int analog=touchAnalog!=0?touchAnalog:padAnalog;
+                if(first)PspDiagnostics.phase(this,"Entering first emulated frame");
                 int count=nativeFrame(touchMask|physicalMask,(short)(analog>>>16),(short)analog,pixels,pcm);
                 if(count<0)throw new IOException("PSP core stopped ("+count+")");
+                if(first){first=false;PspDiagnostics.phase(this,"First emulation call returned; session running");}
                 synchronized(frameLock){bitmap.setPixels(pixels,0,480,0,0,480,272);}
                 view.postInvalidateOnAnimation();
                 if(audio!=null&&count>0&&!muted)audio.write(pcm,0,count,AudioTrack.WRITE_NON_BLOCKING);
@@ -126,11 +131,12 @@ public final class PspPlayerActivity extends Activity {
                 if(wait>0)Thread.sleep(wait/1000000L,(int)(wait%1000000L));
                 else if(wait< -100000000L)next=System.nanoTime();
             }
-        }catch(Exception|LinkageError e){if(!stopping)fail(e.getMessage()==null?"Native PSP error":e.getMessage());}
+        }catch(Exception|LinkageError e){if(!stopping){PspDiagnostics.phase(this,"Player error: "+android.util.Log.getStackTraceString(e));fail(e.getMessage()==null?"Native PSP error":e.getMessage());}}
         finally{
             ready=false;
             if(audio!=null){try{audio.pause();audio.flush();}catch(RuntimeException ignored){}audio.release();}
             if(opened)nativeClose();
+            if(stopping)PspDiagnostics.phase(this,"Player closed normally");
             if(staged!=null)staged.delete();
         }
     }

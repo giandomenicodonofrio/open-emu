@@ -1,4 +1,4 @@
-# Open Emu • v0.11.4
+# Open Emu • v0.11.5
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -6,7 +6,7 @@ Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Adv
 
 1. Open Actions → Android APK in this repository.
 2. Select a successful main run and download the open-emu-android artifact.
-3. Extract OpenEmu-0.11.4-PSP-arm64.apk, transfer it to an ARM64 Android 6.0+ device and allow installation from the chosen file manager if prompted.
+3. Extract OpenEmu-0.11.5-PSP-arm64.apk, transfer it to an ARM64 Android 6.0+ device and allow installation from the chosen file manager if prompted.
 4. Import a legally obtained game file (.gb, .gbc, .gba, .nds, .nes, .sfc, .smc, .iso, .cso, .pbp or a supported single-game .zip) using the system file picker. No game ROM or proprietary BIOS is included.
 
 ## Features
@@ -156,3 +156,7 @@ The integrated ARM64 APK is built successfully by the previous workflow, but was
 - Supersedes the previous separate PSP experiment and no-PSP artifacts. The Android APK workflow publishes the combined ARM64 APK automatically after bridge tests, existing console regression tests, package checks and corresponding source upload.
 - Download `open-emu-android` from the successful main run. All seven cores are packaged; no separate PSP app or manual distribution switch. The corresponding source and checksum artifacts are available from the same run. See [distribution terms](DISTRIBUTION.md).
 - PSP still uses experimental software rendering and interpreter; game compatibility and performance need device validation. The default APK is ARM64 only.
+
+## v0.11.5 PSP startup crash hardening
+- Patch pinned PPSSPP libretro software backend: skip framebuffer/controller access during asynchronous boot, handle missing/invalid GPU output, and convert PCM directly into the sized output buffer instead of copying beyond a fixed stack array for large batches. Patch is idempotent and applied before local and CI compilation; corresponding source includes patched code.
+- PSP game overflow > PSP diagnostics > Copy report exposes last startup phase, bounded native callback logs and the last PSP process exit reason on Android 11+. Logs remain local. No save or ROM deletion. Runtime verification still required; screenshot alone cannot establish the exact crash stack.

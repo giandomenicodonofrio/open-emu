@@ -23,6 +23,7 @@ else
   test "$(git -C "$source_dir" describe --tags --exact-match HEAD)" = v1.19.3
   revision="$(git -C "$source_dir" rev-parse HEAD)"
 fi
+python3 "$root/scripts/patch-ppsspp.py" "$source_dir"
 if [ -z "${PPSSPP_BUILD:-}" ]; then
   "$cmake" -S "$source_dir" -B "$build_dir" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \

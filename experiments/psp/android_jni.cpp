@@ -9,9 +9,10 @@ std::string str(JNIEnv *env,jstring value){
     std::string s(p);env->ReleaseStringUTFChars(value,p);return s;
 }
 }
-extern "C" JNIEXPORT jint JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativeOpen(JNIEnv *e,jclass,jstring library,jstring sys,jstring saves,jstring game){
+extern "C" JNIEXPORT jint JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativeOpen(JNIEnv *e,jclass,jstring library,jstring sys,jstring saves,jstring game,jstring trace){
     auto l=str(e,library),s=str(e,sys),v=str(e,saves),g=str(e,game);
     if(l.empty()||s.empty()||v.empty()||g.empty())return -10;
+    auto t=str(e,trace);oe_psp_set_trace(t.c_str());
     int r=oe_psp_attach(l.c_str(),s.c_str(),v.c_str());
     if(!r)r=oe_psp_open(g.c_str());
     if(r)oe_psp_close();

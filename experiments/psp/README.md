@@ -69,3 +69,6 @@ supports ARM64 devices only; the explicit local option -PembeddedPsp=false
 is available for development but is not published by CI.
 
 Upstream: https://github.com/hrydgard/ppsspp/tree/v1.19.3
+
+## Startup diagnostics (v0.11.5)
+The software libretro boot path is patched before compilation by scripts/patch-ppsspp.py. The app records the last startup phase and a bounded native trace locally. After a crash, use the PSP game's overflow menu > PSP diagnostics > Copy report. For a full native crash trace, capture adb logcat -b crash -d. Do not clear application data to troubleshoot.

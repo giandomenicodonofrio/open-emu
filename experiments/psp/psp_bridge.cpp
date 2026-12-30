@@ -7,6 +7,8 @@
 #include <string>
 #include <algorithm>
 #include <thread>
+#include <mutex>
+#include <atomic>
 
 namespace {
 constexpr unsigned W=480,H=272;
@@ -35,6 +37,19 @@ uint32_t pixels[W*H];
 int16_t audio[AUDIO];
 size_t samples=0;
 uint64_t frames=0;
+unsigned calls=0;
+std::mutex trace_mutex;
+std::string trace_path;
+size_t trace_bytes=0;
+constexpr size_t TRACE_LIMIT=128*1024;
+void trace(const char *line){
+    std::lock_guard<std::mutex> guard(trace_mutex);
+    if(trace_path.empty()||trace_bytes>=TRACE_LIMIT||!line)return;
+    FILE *f=fopen(trace_path.c_str(),"a");if(!f)return;
+    size_t n=std::min(strlen(line),TRACE_LIMIT-trace_bytes);
+    trace_bytes+=fwrite(line,1,n,f);if(trace_bytes<TRACE_LIMIT){fputc('\n',f);++trace_bytes;}
+    fclose(f);
+}
 uint16_t keys=0;
 int16_t ax=0,ay=0;
 bool same_thread(){return handle&&owner==std::this_thread::get_id();}
@@ -42,7 +57,8 @@ template<class T> bool symbol(T &out,const char *name){
     out=reinterpret_cast<T>(dlsym(handle,name));return out!=nullptr;
 }
 void log_message(retro_log_level,const char *fmt,...){
-    va_list ap;va_start(ap,fmt);vfprintf(stderr,fmt,ap);va_end(ap);
+    char buffer[2048];va_list ap;va_start(ap,fmt);vsnprintf(buffer,sizeof buffer,fmt,ap);va_end(ap);
+    trace(buffer);fprintf(stderr,"%s",buffer);
 }
 bool env(unsigned cmd,void *data){
     switch(cmd){
@@ -79,6 +95,7 @@ void video(const void *data,unsigned w,unsigned h,size_t pitch){
         auto *row=static_cast<const uint8_t*>(data)+y*pitch;
         for(unsigned x=0;x<W;x++){uint32_t v;memcpy(&v,row+x*4,4);pixels[y*W+x]=v|0xff000000u;}
     }
+    if(frames==0)trace("First valid 480x272 video frame");
     ++frames;
 }
 void sample(int16_t l,int16_t r){if(samples+2<=AUDIO){audio[samples++]=l;audio[samples++]=r;}}
@@ -105,10 +122,14 @@ int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
     return id<16&&((mask>>id)&1);
 }
 }
+void oe_psp_set_trace(const char *path){
+    std::lock_guard<std::mutex> guard(trace_mutex);trace_path=path?path:"";trace_bytes=0;
+    if(!trace_path.empty()){FILE *f=fopen(trace_path.c_str(),"w");if(f)fclose(f);}
+}
 int oe_psp_attach(const char *library,const char *system_dir,const char *save_dir){
     if(handle||!library||!system_dir||!save_dir)return -1;
-    owner=std::this_thread::get_id();handle=dlopen(library,RTLD_NOW|RTLD_LOCAL);
-    if(!handle){fprintf(stderr,"dlopen: %s\n",dlerror());return -2;}
+    trace("dlopen PPSSPP");owner=std::this_thread::get_id();handle=dlopen(library,RTLD_NOW|RTLD_LOCAL);
+    if(!handle){const char *err=dlerror();trace(err?err:"dlopen failed");return -2;}
 #define LOAD(member,name) if(!symbol(core.member,#name)){oe_psp_close();return -3;}
     LOAD(version,retro_api_version);LOAD(environment,retro_set_environment);LOAD(video,retro_set_video_refresh);
     LOAD(sample,retro_set_audio_sample);LOAD(batch,retro_set_audio_sample_batch);LOAD(poll,retro_set_input_poll);
@@ -119,22 +140,22 @@ int oe_psp_attach(const char *library,const char *system_dir,const char *save_di
     retro_system_info info={};core.info(&info);
     if(!info.library_name||strcmp(info.library_name,"PPSSPP")||!info.need_fullpath){oe_psp_close();return -5;}
     sys=system_dir;save=save_dir;shutdown_requested=false;
-    core.environment(env);core.video(video);core.sample(sample);core.batch(batch);core.poll(poll);core.input(input);
-    core.init();initialized=true;
+    trace("Registering libretro callbacks");core.environment(env);core.video(video);core.sample(sample);core.batch(batch);core.poll(poll);core.input(input);
+    trace("retro_init begin");core.init();initialized=true;trace("retro_init complete");
     return 0;
 }
 int oe_psp_open(const char *game_path){
     if(!same_thread()||!initialized||attempted||!game_path||!*game_path)return -1;
     path=game_path;retro_game_info info={};info.path=path.c_str();
     std::fill(pixels,pixels+W*H,0xff000000u);frames=0;keys=0;ax=ay=0;
-    attempted=true;loaded=core.load(&info);
+    calls=0;trace("retro_load_game begin");attempted=true;loaded=core.load(&info);trace(loaded?"retro_load_game accepted":"retro_load_game failed");
     if(loaded){retro_system_av_info av={};core.av(&av);if(av.geometry.base_width!=W||av.geometry.base_height!=H)return -6;}
     return loaded?0:-2;
 }
 int oe_psp_frame(uint16_t buttons,int16_t analog_x,int16_t analog_y){
     if(!same_thread()||!loaded||shutdown_requested)return -1;
     keys=buttons&4095;ax=std::max<int>(-32767,analog_x);ay=std::max<int>(-32767,analog_y);samples=0;
-    core.run();return shutdown_requested?-2:0;
+    if(calls<3)trace("retro_run begin");core.run();if(calls<3)trace("retro_run complete");if(calls<3)++calls;return shutdown_requested?-2:0;
 }
 const uint32_t *oe_psp_pixels(){return pixels;}
 const int16_t *oe_psp_audio(){return audio;}
@@ -142,8 +163,8 @@ size_t oe_psp_audio_samples(){return samples;}
 uint64_t oe_psp_video_frames(){return frames;}
 void oe_psp_close(){
     if(!same_thread())return;
-    if(loaded)core.unload();
+    trace("Closing PSP core");if(loaded)core.unload();
     if(initialized)core.deinit();
     dlclose(handle);handle=nullptr;core=Core{};initialized=attempted=loaded=shutdown_requested=false;
-    samples=0;frames=0;keys=0;ax=ay=0;sys.clear();save.clear();path.clear();
+    samples=0;frames=0;keys=0;ax=ay=0;sys.clear();save.clear();path.clear();trace("Core closed");
 }
