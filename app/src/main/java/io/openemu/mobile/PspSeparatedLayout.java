@@ -22,8 +22,13 @@ final class PspSeparatedLayout {
         float rail=Math.min(w*.27f,h*.39f),gap=Math.min(h*.022f,rail*.06f);
         float x=rail/2,rx=w-x;
         Rect[] out=new Rect[COUNT];
-        out[SCREEN]=hidden?fit(gap,top+gap,w-gap,h-gap):
-            fit(rail+gap,rail>=pauseClear?gap:top+gap,w-rail-gap,h-gap);
+        if(hidden){
+            Rect below=fit(gap,top+gap,w-gap,h-gap);
+            // On a very wide phone the display can use the full height while
+            // remaining entirely to the left of the pause target.
+            Rect left=pauseClear<w-2*gap?fit(gap,gap,w-pauseClear-gap,h-gap):below;
+            out[SCREEN]=left.width()>below.width()?left:below;
+        }else out[SCREEN]=fit(rail+gap,rail>=pauseClear?gap:top+gap,w-rail-gap,h-gap);
         float dpad=Math.min(rail*.82f,area*.28f),stick=Math.min(rail*.72f,area*.25f);
         out[DPAD]=new Rect(x,top+area*.36f,dpad,dpad);
         out[STICK]=new Rect(x,top+area*.70f,stick,stick);

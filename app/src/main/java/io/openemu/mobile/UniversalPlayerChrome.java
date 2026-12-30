@@ -31,6 +31,10 @@ final class UniversalPlayerChrome {
     }
     private static LinearLayout vertical(Activity a){LinearLayout l=new LinearLayout(a);l.setOrientation(LinearLayout.VERTICAL);return l;}
     private static LinearLayout row(Activity a){LinearLayout l=new LinearLayout(a);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+    private static int rank(PlayerMenuModel.Action action,PlayerMenuModel.Action[] priority){
+        for(int i=0;i<priority.length;i++)if(action==priority[i])return i;
+        return priority.length;
+    }
     private static String detail(PlayerMenuModel.Action action){
         switch(action){
             case EDIT:return "Move or resize the screen and buttons";
@@ -66,7 +70,12 @@ final class UniversalPlayerChrome {
         final TabSelection render=tab->{
             for(int i=0;i<chips.size();i++){Button b=chips.get(i);boolean active=i==tab;b.setSelected(active);b.setTextColor(active?DesignTokens.ON_ACCENT:DesignTokens.SECONDARY);b.setBackground(ProductUi.ripple(a,active?DesignTokens.ACCENT:DesignTokens.SURFACE,12,false));}
             items.removeAllViews();
-            for(PlayerMenuModel.Entry e:entries){
+            List<PlayerMenuModel.Entry> ordered=new ArrayList<>(entries);
+            if(tab==0){
+                final PlayerMenuModel.Action[] priority={PlayerMenuModel.Action.SAVES,PlayerMenuModel.Action.LAYOUT,PlayerMenuModel.Action.EDIT,PlayerMenuModel.Action.TOUCH,PlayerMenuModel.Action.AUDIO,PlayerMenuModel.Action.PAUSE};
+                java.util.Collections.sort(ordered,(x,y)->Integer.compare(rank(x.action,priority),rank(y.action,priority)));
+            }
+            for(PlayerMenuModel.Entry e:ordered){
                 if(e.action==PlayerMenuModel.Action.RESUME||e.action==PlayerMenuModel.Action.EXIT)continue;
                 PlayerMenuModel.Group group=PlayerMenuModel.group(e.action);
                 boolean visible=tab==0?PlayerMenuModel.quick(e.action):tab==1?group==PlayerMenuModel.Group.CONTROLS:tab==2?group==PlayerMenuModel.Group.AUDIO_VIDEO:group==PlayerMenuModel.Group.DIAGNOSTICS||group==PlayerMenuModel.Group.SESSION&&!PlayerMenuModel.quick(e.action);
