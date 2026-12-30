@@ -1,0 +1,26 @@
+# Open Emu roadmap
+
+Updated for v0.12.0. Code implementation is not device validation.
+
+| Milestone | Scope | Status |
+|---|---|---|
+| v0.11.9 | Seven integrated cores, PSP analog, unified APK | CI verified |
+| v0.12 | Performance & stability | In progress |
+| v0.13 | Universal player and advanced controls | Planned |
+| v0.14 | Save states, quick saves, resume, rewind | Planned |
+| v0.15 | Library 2.0 | Planned |
+| v0.16 | Data portability and PSP backups | Planned |
+| v0.17 | Product design, localization, accessibility | Planned |
+| v0.18 | Distribution, signing, updates | Planned |
+| v0.19 | Public beta and compatibility testing | Planned |
+| v1.0 | Stable public release | Planned |
+
+## v0.12 checklist
+- [x] v0.12.0: direct GLES presentation, editable overlay, readback fallback (code; device test required)
+- [ ] Internal rendering resolution options
+- [ ] Vulkan feasibility and implementation if stable
+- [ ] Nintendo DS optimization
+- [ ] Performance telemetry including latency and thermal state
+- [ ] Compatibility and extended real-device testing
+
+Release gate: build succeeds, existing console regression tests pass, actual device validates video orientation, surface recreation, controls, speed and audio. No performance gain is asserted without measurements.

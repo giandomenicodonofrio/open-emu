@@ -1,5 +1,6 @@
 #include "psp_bridge.h"
 #include <jni.h>
+#include <android/native_window_jni.h>
 #include <string>
 namespace {
 std::string str(JNIEnv *env,jstring value){
@@ -25,13 +26,18 @@ extern "C" JNIEXPORT jint JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativ
     int r=oe_psp_frame(static_cast<uint16_t>(keys),static_cast<int16_t>(x),static_cast<int16_t>(y));
     if(r)return r;
     bool fresh=oe_psp_video_frames()!=before;
-    if(fresh)e->SetIntArrayRegion(pixels,0,480*272,reinterpret_cast<const jint*>(oe_psp_pixels()));
+    bool direct=fresh&&oe_psp_direct_frame();
+    if(fresh&&!direct)e->SetIntArrayRegion(pixels,0,480*272,reinterpret_cast<const jint*>(oe_psp_pixels()));
     size_t count=oe_psp_audio_samples();
     if(count)e->SetShortArrayRegion(audio,0,static_cast<jsize>(count),reinterpret_cast<const jshort*>(oe_psp_audio()));
-    return static_cast<jint>(count)|(fresh?65536:0);
+    return static_cast<jint>(count)|(fresh?65536:0)|(direct?131072:0);
 }
 extern "C" JNIEXPORT void JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativeClose(JNIEnv*,jclass){oe_psp_close();}
 extern "C" JNIEXPORT jint JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativeMode(JNIEnv*,jclass){return oe_psp_actual_mode();}
 extern "C" JNIEXPORT jlong JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativePeriod(JNIEnv*,jclass){return static_cast<jlong>(oe_psp_period());}
 
 extern "C" JNIEXPORT jlong JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativeGuestTime(JNIEnv*,jclass){return static_cast<jlong>(oe_psp_guest_time_us());}
+
+extern "C" JNIEXPORT void JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativeSurface(JNIEnv *env,jclass,jobject surface){
+    oe_psp_set_window(surface?ANativeWindow_fromSurface(env,surface):nullptr);
+}

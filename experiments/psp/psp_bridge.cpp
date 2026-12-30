@@ -49,6 +49,7 @@ uint32_t pixels[W*H];
 int16_t audio[AUDIO];
 size_t samples=0;
 uint64_t frames=0;
+bool direct_frame=false;
 unsigned calls=0;
 std::mutex trace_mutex;
 std::string trace_path;
@@ -128,11 +129,13 @@ void video(const void *data,unsigned w,unsigned h,size_t pitch){
     if(!data||w!=W||h!=H)return;
     if(data==RETRO_HW_FRAME_BUFFER_VALID){
 #ifdef __ANDROID__
-        if(!oe_gl::read(pixels,w,h))return;
+        direct_frame=oe_gl::present(w,h);
+        if(!direct_frame&&!oe_gl::read(pixels,w,h))return;
 #else
         return;
 #endif
     }else{
+        direct_frame=false;
         if(pitch<W*4)return;
         for(unsigned y=0;y<H;y++){
             auto *row=static_cast<const uint8_t*>(data)+y*pitch;
@@ -210,7 +213,7 @@ int oe_psp_open(const char *game_path){
     if(!same_thread()||!initialized||attempted||!game_path||!*game_path)return -1;
     path=game_path;retro_game_info info={};info.path=path.c_str();
     std::fill(pixels,pixels+W*H,0xff000000u);frames=0;keys=0;ax=ay=0;
-    calls=0;guest_elapsed=0;trace("retro_load_game begin");attempted=true;loaded=core.load(&info);trace(loaded?"retro_load_game accepted":"retro_load_game failed");
+    calls=0;guest_elapsed=0;direct_frame=false;trace("retro_load_game begin");attempted=true;loaded=core.load(&info);trace(loaded?"retro_load_game accepted":"retro_load_game failed");
     if(loaded){
         retro_system_av_info av={};core.av(&av);if(!timing(&av))return -6;
 #ifdef __ANDROID__
@@ -227,9 +230,16 @@ int oe_psp_frame(uint16_t buttons,int16_t analog_x,int16_t analog_y){
     keys=buttons&4095;ax=std::max<int>(-32767,analog_x);ay=std::max<int>(-32767,analog_y);samples=0;
     if(calls<3){trace("retro_run begin");}
     core.run();
+#ifdef __ANDROID__
+    if(oe_gl::context_lost)return -8;
+#endif
     if(calls<3){trace("retro_run complete");++calls;}
     return shutdown_requested?-2:0;
 }
+int oe_psp_direct_frame(){return direct_frame?1:0;}
+#ifdef __ANDROID__
+void oe_psp_set_window(void *window){oe_gl::set_window(static_cast<ANativeWindow*>(window));}
+#endif
 const uint32_t *oe_psp_pixels(){return pixels;}
 const int16_t *oe_psp_audio(){return audio;}
 size_t oe_psp_audio_samples(){return samples;}

@@ -5,17 +5,35 @@
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <dlfcn.h>
+#include <android/native_window.h>
+#include "psp_present_geometry.h"
 #include "libretro/libretro.h"
 
 namespace oe_gl {
 static EGLDisplay display=EGL_NO_DISPLAY;
 static EGLContext context=EGL_NO_CONTEXT;
-static EGLSurface surface=EGL_NO_SURFACE;
+static EGLSurface surface=EGL_NO_SURFACE,window_surface=EGL_NO_SURFACE;
+static EGLConfig config=nullptr;
+static ANativeWindow *window=nullptr;
+static bool window_capable=false,context_lost=false;
 static GLuint fbo=0,texture=0,depth=0;
 static unsigned width=0,height=0;
 static retro_hw_render_callback hw{};
 static bool accepted=false;
+static void drop_window(){
+    if(window_surface!=EGL_NO_SURFACE&&display!=EGL_NO_DISPLAY){
+        eglDestroySurface(display,window_surface);window_surface=EGL_NO_SURFACE;
+    }
+    if(window){ANativeWindow_release(window);window=nullptr;}
+}
+// Takes ownership of an acquired native-window reference. Called on owner thread.
+static void set_window(ANativeWindow *next){
+    drop_window();
+    if(next&&window_capable&&!context_lost)window=next;
+    else if(next)ANativeWindow_release(next);
+}
 static void close(){
+    drop_window();
     if(display!=EGL_NO_DISPLAY){
         if(context!=EGL_NO_CONTEXT&&eglGetCurrentContext()==context){
             if(fbo)glDeleteFramebuffers(1,&fbo);
@@ -29,17 +47,22 @@ static void close(){
         eglReleaseThread();
     }
     display=EGL_NO_DISPLAY;context=EGL_NO_CONTEXT;surface=EGL_NO_SURFACE;
-    fbo=texture=depth=0;hw={};accepted=false;width=height=0;
+    fbo=texture=depth=0;hw={};accepted=false;width=height=0;config=nullptr;window_capable=context_lost=false;
 }
 static bool open(unsigned w,unsigned h){
     close();
     display=eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if(display==EGL_NO_DISPLAY||!eglInitialize(display,nullptr,nullptr)){close();return false;}
     if(!eglBindAPI(EGL_OPENGL_ES_API)){close();return false;}
-    const EGLint attrs[]={EGL_SURFACE_TYPE,EGL_PBUFFER_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT_KHR,
+    EGLint attrs[]={EGL_SURFACE_TYPE,EGL_PBUFFER_BIT|EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT_KHR,
         EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_NONE};
     EGLConfig cfg=nullptr;EGLint count=0;
-    if(!eglChooseConfig(display,attrs,&cfg,1,&count)||count<1){close();return false;}
+    window_capable=eglChooseConfig(display,attrs,&cfg,1,&count)&&count>0;
+    if(!window_capable){
+        attrs[1]=EGL_PBUFFER_BIT;count=0;
+        if(!eglChooseConfig(display,attrs,&cfg,1,&count)||count<1){close();return false;}
+    }
+    config=cfg;
     const EGLint ca[]={EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE};
     const EGLint pa[]={EGL_WIDTH,static_cast<EGLint>(w),EGL_HEIGHT,static_cast<EGLint>(h),EGL_NONE};
     context=eglCreateContext(display,cfg,EGL_NO_CONTEXT,ca);
@@ -75,8 +98,53 @@ static bool negotiate(void *data){
     hw=*cb;accepted=true;return true;
 }
 static bool reset(){if(!accepted||!hw.context_reset)return false;hw.context_reset();return true;}
+// GPU-only blit, using the same context and texture as the libretro core.
+// Restore core state and pbuffer before returning, even on a surface error.
+static bool present(unsigned w,unsigned h){
+    if(!window||!accepted||context_lost||w!=width||h!=height)return false;
+    if(window_surface==EGL_NO_SURFACE){
+        EGLint visual=0;
+        if(!eglGetConfigAttrib(display,config,EGL_NATIVE_VISUAL_ID,&visual)||
+           ANativeWindow_setBuffersGeometry(window,static_cast<int>(w),static_cast<int>(h),visual)!=0){
+            drop_window();return false;
+        }
+        window_surface=eglCreateWindowSurface(display,config,window,nullptr);
+        if(window_surface==EGL_NO_SURFACE){drop_window();return false;}
+    }
+    GLint old_read=0,old_draw=0;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&old_read);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&old_draw);
+    GLboolean scissor=glIsEnabled(GL_SCISSOR_TEST);
+    if(!eglMakeCurrent(display,window_surface,window_surface,context)){
+        if(eglGetError()==EGL_CONTEXT_LOST)context_lost=true;
+        drop_window();return false;
+    }
+    eglSwapInterval(display,0);
+    EGLint dw=0,dh=0;
+    bool ok=eglQuerySurface(display,window_surface,EGL_WIDTH,&dw)&&eglQuerySurface(display,window_surface,EGL_HEIGHT,&dh)&&dw>0&&dh>0;
+    if(ok){
+        glDisable(GL_SCISSOR_TEST);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
+        auto src=oe_present::source(static_cast<int>(w),static_cast<int>(h),hw.bottom_left_origin);
+        auto dst=oe_present::target(dw,dh);
+        glBlitFramebuffer(src.x0,src.y0,src.x1,src.y1,dst.x0,dst.y0,dst.x1,dst.y1,GL_COLOR_BUFFER_BIT,GL_NEAREST);
+        ok=glGetError()==GL_NO_ERROR;
+        if(ok&&!eglSwapBuffers(display,window_surface)){
+            if(eglGetError()==EGL_CONTEXT_LOST)context_lost=true;
+            ok=false;
+        }
+    }
+    if(!eglMakeCurrent(display,surface,surface,context)){
+        context_lost=true;return false;
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER,static_cast<GLuint>(old_read));
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER,static_cast<GLuint>(old_draw));
+    if(scissor)glEnable(GL_SCISSOR_TEST);else glDisable(GL_SCISSOR_TEST);
+    if(!ok)drop_window();
+    return ok;
+}
 static bool read(uint32_t *dst,unsigned w,unsigned h){
-    if(!accepted||w!=width||h!=height)return false;
+    if(context_lost||!accepted||w!=width||h!=height)return false;
     static uint8_t rgba[480*272*4];
     if(static_cast<size_t>(w)*h*4>sizeof rgba)return false;
     GLint fb=0,pack=0,align=0,row=0,skip_rows=0,skip_pixels=0;

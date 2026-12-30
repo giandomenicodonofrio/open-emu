@@ -84,3 +84,6 @@ The patched core paces each CPU emulation slice using CoreTiming guest microseco
 
 ## Analog controls (v0.11.9)
 The circular touchscreen stick retains its owning pointer until release, even outside the base. The knob visualizes the same radial mapped vector delivered to PSP. Player menu > Analog settings sets independent touch/controller dead zones and optional precision response. Native extra analog remapping is disabled; controller axis ranges and disconnects are handled on Android. Existing layout coordinates remain editable and compatible.
+
+## Direct GPU presentation (v0.12.0)
+The GLES FBO is blitted into a TextureView window surface, with pbuffer context restored after presentation. No CPU readback for direct frames. The overlay and editor remain Android views. Use compatibility video in the menu to switch to the prior Bitmap path if needed. The native window is owned by the emulation thread; Java surface changes are synchronized. Requires actual device validation; no Vulkan or resolution changes yet.
