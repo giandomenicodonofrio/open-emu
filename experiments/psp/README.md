@@ -75,3 +75,6 @@ The software libretro boot path is patched before compilation by scripts/patch-p
 
 ## Performance profiles (v0.11.6)
 Default OpenGL ES 3 + JIT renders into an EGL offscreen framebuffer at 480x272; the existing Android player presents CPU readback. Software + JIT and compatibility software/interpreter are available per game in the library overflow. Frame skip is optional; disabled by default. The private process marks active native sessions and lowers the mode after an interrupted session. Use the player menu to show output FPS and emulation speed. Direct texture presentation and Vulkan remain future work; verify on actual devices.
+
+## Audio continuity (v0.11.7)
+PPSSPP libretro audio buffer access is synchronized between the OpenGL emulation thread and the frontend. A dedicated Android PCM consumer prebuffers 80 ms and uses bounded queues and fades for discontinuities. The performance overlay shows queue milliseconds, gap/device underrun counts and dropped frames. No changes to the graphics renderer or memory stick.

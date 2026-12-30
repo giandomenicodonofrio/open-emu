@@ -67,4 +67,28 @@ patch("libretro/libretro.cpp",
    for (int i = 0; i < origSamples; ++i)
       output_audio_buffer.data[output_audio_buffer.size + i] = Clamp16(audio[i]);
    output_audio_buffer.size += origSamples;""")
-print("PPSSPP software boot and audio patches applied")
+# The GL core emulation thread produces samples while retro_run drains them.
+# Protect both the pointer (which can be realloc'ed) and the sample count.
+patch("libretro/libretro.cpp",
+      "} output_audio_buffer = {NULL, 0, 0};",
+      "} output_audio_buffer = {NULL, 0, 0};\n   static std::mutex openemu_audio_mutex;")
+for function in (
+    "static void init_output_audio_buffer(int32_t capacity)",
+    "static void free_output_audio_buffer()",
+    "static void upload_output_audio_buffer()",
+):
+    patch("libretro/libretro.cpp",
+          function + "\n   {",
+          function + "\n   {\n      std::lock_guard<std::mutex> guard(openemu_audio_mutex);")
+patch("libretro/libretro.cpp",
+      "void System_AudioPushSamples(const int32_t *audio, int numSamples, float volume) {",
+      "void System_AudioPushSamples(const int32_t *audio, int numSamples, float volume) {\n   std::lock_guard<std::mutex> guard(openemu_audio_mutex);")
+patch("libretro/libretro.cpp",
+      """      output_audio_buffer.data = (int16_t*)realloc(output_audio_buffer.data, capacity * sizeof(*output_audio_buffer.data));
+      output_audio_buffer.capacity = capacity;""",
+      """      int16_t *next = (int16_t*)realloc(output_audio_buffer.data, capacity * sizeof(*output_audio_buffer.data));
+      if (!next)
+         return;
+      output_audio_buffer.data = next;
+      output_audio_buffer.capacity = capacity;""")
+print("PPSSPP software boot and synchronized audio patches applied")

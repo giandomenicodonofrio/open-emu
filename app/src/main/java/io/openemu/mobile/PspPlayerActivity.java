@@ -102,7 +102,7 @@ public final class PspPlayerActivity extends Activity {
         }finally{if(!ok)file.delete();}
     }
     private void runGame(Uri uri,String name){
-        File staged=null;AudioTrack audio=null;boolean opened=false,playingAudio=false,sessionMarked=false,clean=false;
+        File staged=null;PspAudioOutput audio=null;boolean opened=false,sessionMarked=false,clean=false;
         SharedPreferences recovery=getSharedPreferences("psp_recovery_v1",MODE_PRIVATE);
         int mode=requestedMode;
         if(recovery.getBoolean("active",false)&&gameKey.equals(recovery.getString("game",""))&&requestedMode==recovery.getInt("requested",-1))mode=Math.max(0,Math.min(mode,recovery.getInt("effective",mode)-1));
@@ -122,22 +122,17 @@ public final class PspPlayerActivity extends Activity {
             if(result!=0)throw new IOException("Native PSP initialization failed ("+result+")");
             opened=true;actualMode=nativeMode();recovery.edit().putInt("effective",actualMode).commit();
             PspDiagnostics.phase(this,"Native load accepted · "+modeName(actualMode));
-            int min=AudioTrack.getMinBufferSize(44100,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT);
-            if(min>0)try{
-                audio=new AudioTrack(AudioManager.STREAM_MUSIC,44100,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min*2,8192),AudioTrack.MODE_STREAM);
-                if(audio.getState()!=AudioTrack.STATE_INITIALIZED){audio.release();audio=null;}
-            }catch(RuntimeException ignored){audio=null;}
+            audio=new PspAudioOutput();
             int[] pixels=new int[480*272];short[] pcm=new short[16384];
             long next=System.nanoTime(),statsStart=next;int ticks=0,rendered=0;double expected=0;
-            short[] pending=new short[8192];int pendingCount=0;
             ready=true;updateStatus("");boolean first=true;
             if(actualMode!=requestedMode)runOnUiThread(()->Toast.makeText(this,"PSP fallback: "+modeName(actualMode),Toast.LENGTH_LONG).show());
             while(!stopping){
                 if(!foreground||!focused||paused){
-                    if(playingAudio&&audio!=null){audio.pause();audio.flush();playingAudio=false;}
-                    pendingCount=0;Thread.sleep(25);next=System.nanoTime();statsStart=next;ticks=rendered=0;expected=0;continue;
+                    audio.active(false);
+                    Thread.sleep(25);next=System.nanoTime();statsStart=next;ticks=rendered=0;expected=0;continue;
                 }
-                if(audio!=null&&!playingAudio){audio.play();playingAudio=true;}
+                audio.active(!muted);
                 int analog=touchAnalog!=0?touchAnalog:padAnalog;
                 if(first)PspDiagnostics.phase(this,"Entering first emulated frame");
                 int resultFrame=nativeFrame(touchMask|physicalMask,(short)(analog>>>16),(short)analog,pixels,pcm);
@@ -145,24 +140,13 @@ public final class PspPlayerActivity extends Activity {
                 int count=resultFrame&65535;boolean fresh=(resultFrame&65536)!=0;
                 if(first){first=false;PspDiagnostics.phase(this,"Running · "+modeName(actualMode));}
                 if(fresh){synchronized(frameLock){bitmap.setPixels(pixels,0,480,0,0,480,272);}view.postInvalidateOnAnimation();rendered++;}
-                if(audio!=null&&!muted){
-                    if(count>0){
-                        int take=Math.min(count,pending.length),discard=Math.max(0,pendingCount+take-pending.length);
-                        if(discard>0){System.arraycopy(pending,discard,pending,0,pendingCount-discard);pendingCount-=discard;}
-                        System.arraycopy(pcm,count-take,pending,pendingCount,take);pendingCount+=take;
-                    }
-                    if(pendingCount>0){
-                        int written=audio.write(pending,0,pendingCount,AudioTrack.WRITE_NON_BLOCKING);
-                        if(written>0){pendingCount-=written;System.arraycopy(pending,written,pending,0,pendingCount);}
-                        else if(written<0)pendingCount=0;
-                    }
-                }else pendingCount=0;
+                if(count>0&&!muted)audio.offer(pcm,count);
                 long step=nativePeriod();if(step<8000000L||step>70000000L)step=16683333L;
                 ticks++;expected+=step;
                 long now=System.nanoTime(),elapsed=now-statsStart;
                 if(elapsed>=1000000000L){
                     double seconds=elapsed/1e9;
-                    performanceText=String.format(java.util.Locale.ROOT,"%s · %.0f%% · %.1f FPS output",modeName(actualMode),100*expected/elapsed,rendered/seconds);
+                    performanceText=String.format(java.util.Locale.ROOT,"%s · %.0f%% · %.1f FPS",modeName(actualMode),100*expected/elapsed,rendered/seconds)+"\n"+audio.stats();
                     ticks=rendered=0;expected=0;statsStart=now;if(showStats)view.postInvalidateOnAnimation();
                 }
                 next+=step;long wait=next-now;
@@ -173,7 +157,7 @@ public final class PspPlayerActivity extends Activity {
         }catch(Exception|LinkageError e){if(!stopping){PspDiagnostics.phase(this,"Player error: "+android.util.Log.getStackTraceString(e));fail(e.getMessage()==null?"Native PSP error":e.getMessage());}}
         finally{
             ready=false;
-            if(audio!=null){try{audio.pause();audio.flush();}catch(RuntimeException ignored){}audio.release();}
+            if(audio!=null)audio.close();
             if(opened)nativeClose();
             if(sessionMarked&&clean)recovery.edit().putBoolean("active",false).commit();
             if(stopping)PspDiagnostics.phase(this,"Player closed normally");
@@ -293,8 +277,11 @@ public final class PspPlayerActivity extends Activity {
                 }else{round(c,r,color);label(c,item.label,r,Math.min(r.height()*.39f,r.width()/(item.label.length()+.5f)));}
             }
             if(showStats&&!editing){
-                RectF stats=new RectF(dp(6),dp(6),Math.min(getWidth()-dp(55),dp(265)),dp(28));
-                round(c,stats,0xc0101820);label(c,performanceText,stats,dp(11));
+                RectF stats=new RectF(dp(6),dp(6),Math.min(getWidth()-dp(55),dp(320)),dp(46));
+                round(c,stats,0xc0101820);
+                String[] lines=performanceText.split("\\n",2);
+                label(c,lines[0],new RectF(stats.left,stats.top,stats.right,stats.top+dp(20)),dp(10));
+                if(lines.length>1)label(c,lines[1],new RectF(stats.left,stats.top+dp(20),stats.right,stats.bottom),dp(10));
             }
             if(editing){
                 for(Control item:controls){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(item==selected?3:1);paint.setColor(item==selected?0xffa9c7ff:0x99ffffff);c.drawRect(item.box(),paint);}
