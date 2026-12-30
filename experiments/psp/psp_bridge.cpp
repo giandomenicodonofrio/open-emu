@@ -155,7 +155,10 @@ int oe_psp_open(const char *game_path){
 int oe_psp_frame(uint16_t buttons,int16_t analog_x,int16_t analog_y){
     if(!same_thread()||!loaded||shutdown_requested)return -1;
     keys=buttons&4095;ax=std::max<int>(-32767,analog_x);ay=std::max<int>(-32767,analog_y);samples=0;
-    if(calls<3)trace("retro_run begin");core.run();if(calls<3)trace("retro_run complete");if(calls<3)++calls;return shutdown_requested?-2:0;
+    if(calls<3){trace("retro_run begin");}
+    core.run();
+    if(calls<3){trace("retro_run complete");++calls;}
+    return shutdown_requested?-2:0;
 }
 const uint32_t *oe_psp_pixels(){return pixels;}
 const int16_t *oe_psp_audio(){return audio;}
