@@ -81,3 +81,6 @@ PPSSPP libretro audio buffer access is synchronized between the OpenGL emulation
 
 ## Real-time pacing (v0.11.8)
 The patched core paces each CPU emulation slice using CoreTiming guest microseconds and a monotonic wall clock, irrespective of how often the video output changes. Java no longer schedules a second video-based speed limiter. The performance overlay reports measured guest-time speed and output FPS separately. Target is 100% in all modes; slow devices may fall below it, and real-device validation is still needed.
+
+## Analog controls (v0.11.9)
+The circular touchscreen stick retains its owning pointer until release, even outside the base. The knob visualizes the same radial mapped vector delivered to PSP. Player menu > Analog settings sets independent touch/controller dead zones and optional precision response. Native extra analog remapping is disabled; controller axis ranges and disconnects are handled on Android. Existing layout coordinates remain editable and compatible.

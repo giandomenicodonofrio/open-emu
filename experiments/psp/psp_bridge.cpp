@@ -103,6 +103,10 @@ bool env(unsigned cmd,void *data){
         else if(!strcmp(v->key,"ppsspp_software_rendering"))v->value=actual_mode==2?"disabled":"enabled";
         else if(!strcmp(v->key,"ppsspp_fast_memory"))v->value="disabled";
         else if(!strcmp(v->key,"ppsspp_locked_cpu_speed"))v->value="0";
+        // Java maps the stick once, including radial dead zone and response.
+        else if(!strcmp(v->key,"ppsspp_analog_deadzone"))v->value="0.0";
+        else if(!strcmp(v->key,"ppsspp_analog_sensitivity"))v->value="1.0";
+        else if(!strcmp(v->key,"ppsspp_analog_is_circular"))v->value="disabled";
         else if(!strcmp(v->key,"ppsspp_frameskip"))v->value=skip_value();
         else if(!strcmp(v->key,"ppsspp_frameskiptype"))v->value="Number of frames";
         else if(!strcmp(v->key,"ppsspp_auto_frameskip"))v->value="disabled";

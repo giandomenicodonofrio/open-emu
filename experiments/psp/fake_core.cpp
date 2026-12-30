@@ -28,6 +28,9 @@ void retro_init(){
     const char *test=getenv("OPENEMU_PSP_TEST_MODE");
     v.key="ppsspp_cpu_core";assert(env(RETRO_ENVIRONMENT_GET_VARIABLE,&v)&&!strcmp(v.value,test&&atoi(test)>0?"JIT":"Interpreter"));
     v.key="ppsspp_frameskip";assert(env(RETRO_ENVIRONMENT_GET_VARIABLE,&v)&&!strcmp(v.value,test?"1":"0"));
+    v.key="ppsspp_analog_deadzone";assert(env(RETRO_ENVIRONMENT_GET_VARIABLE,&v)&&!strcmp(v.value,"0.0"));
+    v.key="ppsspp_analog_sensitivity";assert(env(RETRO_ENVIRONMENT_GET_VARIABLE,&v)&&!strcmp(v.value,"1.0"));
+    v.key="ppsspp_analog_is_circular";assert(env(RETRO_ENVIRONMENT_GET_VARIABLE,&v)&&!strcmp(v.value,"disabled"));
 }
 void retro_deinit(){}
 bool retro_load_game(const retro_game_info *i){return i&&i->path;}

@@ -1,4 +1,4 @@
-# Open Emu • v0.11.8
+# Open Emu • v0.11.9
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -175,3 +175,9 @@ The integrated ARM64 APK is built successfully by the previous workflow, but was
 ## v0.11.8 PSP real-time speed fix
 - Pace PPSSPP CPU slices on the native emulation thread using actual guest microseconds from CoreTiming and a monotonic wall clock. A rendered frame may cover multiple vblanks; one fixed Java timer per retro_run call is not a correct speed limiter. The same pacing applies to software and threaded OpenGL modes; the Java loop no longer has a competing frame timer. Small jitter is absorbed, long stalls are not repaid with fast-forward.
 - Performance overlay now reports guest-time / wall-time speed instead of estimating it from retro_run calls. FPS remains output frames per second, independent of emulation speed. Default PSP CPU clock selection, JIT, renderer and buffered audio retained. Tests simulate 60/30/20 FPS, unequal guest durations, slow frames and pause gaps. Device validation remains required.
+
+## v0.11.9 PSP analog controls
+- Circular stick base and moving knob reflect the actual normalized analog vector (touch or physical controller). Neutral snaps to center; travel stays within the circle. Existing editable screen/control positions and sizes are preserved.
+- Pointer ID capture on touch down, continuous control beyond the stick edge, saturation without losing direction, independent multitouch buttons and neutral touch precedence over physical input. Release/cancel/pause/focus loss and resize clear touch state; disconnect removes the affected controller's inputs.
+- Radial dead zone and linear or precision response. Player menu > Analog settings: touch dead zone 0–35% (8% default), controller 0–40% (15% default, also respects Android axis flat), optional fine response. Settings persist globally for PSP. Native libretro dead zone/circle compensation disabled so input is mapped once. Physical devices normalized to their axis ranges; most recently active non-neutral controller stick wins. No changes to emulation timing, video or audio pipeline.
+- Host regression tests cover radial response, diagonals, saturation, pointer ownership, neutral override and release; Android gesture feel still needs device validation.

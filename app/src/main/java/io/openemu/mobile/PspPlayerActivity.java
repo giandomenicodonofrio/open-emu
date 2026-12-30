@@ -4,6 +4,8 @@ import android.app.*;
 import android.content.*;
 import android.graphics.*;
 import android.media.*;
+import android.hardware.input.InputManager;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.*;
@@ -12,7 +14,7 @@ import java.io.*;
 import java.util.ArrayList;
 
 /** In-APK PSP player. Native lifecycle and audio run on one worker, never the UI thread. */
-public final class PspPlayerActivity extends Activity {
+public final class PspPlayerActivity extends Activity implements InputManager.InputDeviceListener {
     private static final Object SESSION=new Object();
     private static final long IMAGE_LIMIT=4L*1024*1024*1024;
     private static native int nativeOpen(String library,String system,String saves,String game,String trace,int mode,int skip);
@@ -22,12 +24,17 @@ public final class PspPlayerActivity extends Activity {
     private static native int nativeFrame(int buttons,int x,int y,int[] pixels,short[] audio);
     private static native void nativeClose();
     private volatile boolean stopping,foreground,paused,focused,ready;
-    private volatile int touchMask,physicalMask,touchAnalog,padAnalog;
+    private volatile int touchMask,physicalMask,padAnalog;
+    private volatile long touchStick;
+    private int touchDead=8,padDead=15;
+    private boolean precision;
+    private InputManager inputManager;
     private volatile boolean muted,hideControls;
     private final Bitmap bitmap=Bitmap.createBitmap(480,272,Bitmap.Config.ARGB_8888);
     private final Object frameLock=new Object();
     private final java.util.HashMap<Long,Integer> heldKeys=new java.util.HashMap<>();
-    private int hatMask;
+    private final java.util.LinkedHashMap<Integer,Integer> padSticks=new java.util.LinkedHashMap<>();
+    private final java.util.HashMap<Integer,Integer> padHats=new java.util.HashMap<>();
     private PadView view;private TextView status;private Button menu;
     private String title,gameKey;
     private int requestedMode,skip;
@@ -43,6 +50,12 @@ public final class PspPlayerActivity extends Activity {
         title=name;gameKey=getIntent().getStringExtra("gameKey");if(gameKey==null)gameKey="unknown";
         requestedMode=Math.max(0,Math.min(2,getIntent().getIntExtra("pspMode",2)));
         skip=Math.max(0,Math.min(2,getIntent().getIntExtra("pspSkip",0)));
+        SharedPreferences analogPrefs=getSharedPreferences("psp_layout_v1",MODE_PRIVATE);
+        touchDead=Math.max(0,Math.min(35,analogPrefs.getInt("analog_touch_dead",8)));
+        padDead=Math.max(0,Math.min(40,analogPrefs.getInt("analog_pad_dead",15)));
+        precision=analogPrefs.getBoolean("analog_precision",false);
+        inputManager=(InputManager)getSystemService(INPUT_SERVICE);
+        if(inputManager!=null)inputManager.registerInputDeviceListener(this,null);
         PspDiagnostics.trace(this).delete();PspDiagnostics.phase(this,"Player activity created");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setVolumeControlStream(AudioManager.STREAM_MUSIC);
@@ -134,7 +147,7 @@ public final class PspPlayerActivity extends Activity {
                     Thread.sleep(25);statsStart=System.nanoTime();statsGuest=lastGuest=nativeGuestTime();rendered=0;continue;
                 }
                 audio.active(!muted);
-                int analog=touchAnalog!=0?touchAnalog:padAnalog;
+                int analog=PspAnalogInput.select(touchStick,padAnalog);
                 if(first)PspDiagnostics.phase(this,"Entering first emulated frame");
                 int resultFrame=nativeFrame(touchMask|physicalMask,(short)(analog>>>16),(short)analog,pixels,pcm);
                 if(resultFrame<0)throw new IOException("PSP core stopped ("+resultFrame+")");
@@ -171,21 +184,61 @@ public final class PspPlayerActivity extends Activity {
     private void showMenu(){
         if(view.editing){view.endEdit(true);menu.setText("⋯");paused=false;return;}
         paused=true;clearInput();
-        String[] labels={"Resume","Edit screen & controls",hideControls?"Show touch controls":"Hide touch controls",muted?"Unmute":"Mute",showStats?"Hide performance stats":"Show performance stats","Return to library"};
+        String[] labels={"Resume","Edit screen & controls","Analog settings",hideControls?"Show touch controls":"Hide touch controls",muted?"Unmute":"Mute",showStats?"Hide performance stats":"Show performance stats","Return to library"};
+        final boolean[] nested={false};
         AlertDialog d=new AlertDialog.Builder(this).setTitle(title).setItems(labels,(dialog,i)->{
             if(i==1){view.beginEdit();menu.setText("Done");}
-            else if(i==2){hideControls=!hideControls;view.invalidate();}
-            else if(i==3)muted=!muted;
-            else if(i==4){showStats=!showStats;view.invalidate();}
-            else if(i==5)finish();
+            else if(i==2){nested[0]=true;showAnalogSettings();}
+            else if(i==3){hideControls=!hideControls;view.invalidate();}
+            else if(i==4)muted=!muted;
+            else if(i==5){showStats=!showStats;view.invalidate();}
+            else if(i==6)finish();
         }).create();
-        d.setOnDismissListener(x->{if(!view.editing)paused=false;immersive();});d.show();
+        d.setOnDismissListener(x->{if(!view.editing&&!nested[0])paused=false;immersive();});d.show();
     }
-    private void clearInput(){touchMask=physicalMask=touchAnalog=padAnalog=hatMask=0;heldKeys.clear();if(view!=null)view.clear();}
+    private SeekBar deadZoneControl(LinearLayout form,String label,int value,int max){
+        TextView text=new TextView(this);text.setTextColor(Color.WHITE);text.setTextSize(15);
+        text.setText(label+" · "+value+"%");form.addView(text);
+        SeekBar slider=new SeekBar(this);slider.setMax(max);slider.setProgress(value);form.addView(slider);
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int n,boolean user){text.setText(label+" · "+n+"%");}
+            public void onStartTrackingTouch(SeekBar s){}
+            public void onStopTrackingTouch(SeekBar s){}
+        });return slider;
+    }
+    private void showAnalogSettings(){
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20),dp(12),dp(20),dp(8));form.setBackgroundColor(0xff141b24);
+        TextView detail=new TextView(this);detail.setTextColor(0xffc7d0de);
+        detail.setText("Adjust the central dead zone. Precision mode gives finer control at small deflections. Full stick travel is always available.");
+        form.addView(detail);
+        SeekBar touch=deadZoneControl(form,"Touch dead zone",touchDead,35);
+        SeekBar pad=deadZoneControl(form,"Controller dead zone",padDead,40);
+        Switch fine=new Switch(this);fine.setText("Precision response");fine.setTextColor(Color.WHITE);fine.setChecked(precision);form.addView(fine);
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Analog settings").setView(form)
+            .setNeutralButton("Reset defaults",(x,y)->applyAnalog(8,15,false))
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Apply",(x,y)->applyAnalog(touch.getProgress(),pad.getProgress(),fine.isChecked())).create();
+        d.setOnDismissListener(x->{paused=false;immersive();});d.show();
+    }
+    private void applyAnalog(int touch,int pad,boolean fine){
+        touchDead=touch;padDead=pad;precision=fine;clearInput();
+        getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putInt("analog_touch_dead",touch).putInt("analog_pad_dead",pad).putBoolean("analog_precision",fine).apply();
+    }
+    private void clearInput(){
+        touchMask=physicalMask=padAnalog=0;touchStick=0;
+        heldKeys.clear();padSticks.clear();padHats.clear();if(view!=null)view.clear();
+    }
+    public void onInputDeviceAdded(int id){}
+    public void onInputDeviceChanged(int id){onInputDeviceRemoved(id);}
+    public void onInputDeviceRemoved(int id){
+        java.util.Iterator<Long> keys=heldKeys.keySet().iterator();while(keys.hasNext())if((int)(keys.next()>>>32)==id)keys.remove();
+        padSticks.remove(id);padHats.remove(id);publishPhysical();if(view!=null)view.invalidate();
+    }
     @Override protected void onResume(){super.onResume();foreground=true;immersive();}
     @Override protected void onPause(){foreground=false;clearInput();super.onPause();}
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);focused=has;if(!has)clearInput();else immersive();}
-    @Override protected void onDestroy(){stopping=true;super.onDestroy();}
+    @Override protected void onDestroy(){stopping=true;if(inputManager!=null)inputManager.unregisterInputDeviceListener(this);clearInput();super.onDestroy();}
     @Override public void onBackPressed(){if(view!=null&&view.editing){view.endEdit(false);menu.setText("⋯");paused=false;}else showMenu();}
     private static int button(int key){
         switch(key){
@@ -204,10 +257,13 @@ public final class PspPlayerActivity extends Activity {
             default:return 0;
         }
     }
-    private void publishPhysical(){int mask=hatMask;for(int bit:heldKeys.values())mask|=bit;physicalMask=mask;}
+    private void publishPhysical(){
+        int mask=0;for(int bit:padHats.values())mask|=bit;for(int bit:heldKeys.values())mask|=bit;physicalMask=mask;
+        int analog=0;for(int value:padSticks.values())if(value!=0)analog=value;padAnalog=analog;
+    }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int bit=button(e.getKeyCode());
-        if(bit!=0&&ready&&!paused&&focused){
+        if(bit!=0&&ready&&foreground&&!paused&&focused){
             long k=((long)e.getDeviceId()<<32)|(e.getKeyCode()&0xffffffffL);
             if(e.getAction()==KeyEvent.ACTION_DOWN)heldKeys.put(k,bit);
             else if(e.getAction()==KeyEvent.ACTION_UP)heldKeys.remove(k);
@@ -215,13 +271,27 @@ public final class PspPlayerActivity extends Activity {
         }
         return super.dispatchKeyEvent(e);
     }
-    private static int pack(float x,float y){return ((Math.round(Math.max(-1,Math.min(1,x))*32767)&65535)<<16)|(Math.round(Math.max(-1,Math.min(1,y))*32767)&65535);}
+    private static InputDevice.MotionRange range(MotionEvent e,int axis){
+        InputDevice device=e.getDevice();if(device==null)return null;
+        InputDevice.MotionRange r=device.getMotionRange(axis,e.getSource());
+        return r==null?device.getMotionRange(axis):r;
+    }
+    private static float normalized(MotionEvent e,int axis){
+        InputDevice.MotionRange r=range(e,axis);return r==null?0:PspAnalogInput.axis(e.getAxisValue(axis),r.getMin(),r.getMax());
+    }
+    private static float flat(MotionEvent e,int axis){
+        InputDevice.MotionRange r=range(e,axis);
+        if(r==null||r.getMin()>=0||r.getMax()<=0)return 0;
+        return PspAnalogInput.clamp(r.getFlat()/Math.min(-r.getMin(),r.getMax()),0,.7f);
+    }
     @Override public boolean dispatchGenericMotionEvent(MotionEvent e){
-        if(ready&&!paused&&focused&&e.isFromSource(InputDevice.SOURCE_JOYSTICK)&&e.getActionMasked()==MotionEvent.ACTION_MOVE){
-            float x=e.getAxisValue(MotionEvent.AXIS_X),y=e.getAxisValue(MotionEvent.AXIS_Y);
-            padAnalog=pack(Math.abs(x)<.20f?0:x,Math.abs(y)<.20f?0:y);
-            float hx=e.getAxisValue(MotionEvent.AXIS_HAT_X),hy=e.getAxisValue(MotionEvent.AXIS_HAT_Y);
-            hatMask=(hx>.5f?16:hx<-.5f?32:0)|(hy>.5f?128:hy<-.5f?64:0);publishPhysical();return true;
+        if(ready&&foreground&&!paused&&focused&&e.isFromSource(InputDevice.SOURCE_JOYSTICK)&&e.getActionMasked()==MotionEvent.ACTION_MOVE){
+            float dead=Math.max(padDead/100f,Math.max(flat(e,MotionEvent.AXIS_X),flat(e,MotionEvent.AXIS_Y)));
+            int value=PspAnalogInput.radial(normalized(e,MotionEvent.AXIS_X),normalized(e,MotionEvent.AXIS_Y),dead,precision);
+            int id=e.getDeviceId();padSticks.remove(id);padSticks.put(id,value);
+            float hx=normalized(e,MotionEvent.AXIS_HAT_X),hy=normalized(e,MotionEvent.AXIS_HAT_Y);
+            padHats.put(id,(hx>.5f?16:hx<-.5f?32:0)|(hy>.5f?128:hy<-.5f?64:0));
+            publishPhysical();if(view!=null)view.invalidate();return true;
         }
         return super.dispatchGenericMotionEvent(e);
     }
@@ -229,6 +299,7 @@ public final class PspPlayerActivity extends Activity {
         static final int SCREEN=-1,DPAD=-2,STICK=-3;
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG),pixel=new Paint(Paint.FILTER_BITMAP_FLAG);
         final ArrayList<Control> controls=new ArrayList<>();
+        final PspAnalogInput.Touch analogTouch=new PspAnalogInput.Touch();
         boolean editing;Control selected;int drag=-1;float dx,dy;String before;
         final android.content.SharedPreferences prefs=getSharedPreferences("psp_layout_v1",MODE_PRIVATE);
         final class Control {
@@ -266,7 +337,24 @@ public final class PspPlayerActivity extends Activity {
         void beginEdit(){before=encode();editing=true;selected=controls.get(0);clear();invalidate();
             Toast.makeText(PspPlayerActivity.this,"Drag controls. Tap the size buttons to resize. Done saves; Back cancels.",Toast.LENGTH_LONG).show();}
         void endEdit(boolean save){if(save)prefs.edit().putString("layout",encode()).apply();else{defaults();decode(before);}editing=false;selected=null;drag=-1;invalidate();}
-        void clear(){drag=-1;invalidate();}
+        void clear(){drag=-1;analogTouch.clear();touchMask=0;touchStick=0;invalidate();}
+        @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){super.onSizeChanged(w,h,oldW,oldH);clear();}
+        Control stickControl(){for(Control c:controls)if(c.id==STICK)return c;return null;}
+        float stickTravel(RectF r){return Math.max(1,r.width()*.34f);}
+        boolean stickHit(RectF r,float x,float y){return Math.hypot(x-r.centerX(),y-r.centerY())<=r.width()/2;}
+        void drawStick(Canvas c,RectF r){
+            float cx=r.centerX(),cy=r.centerY(),radius=r.width()/2,knob=radius*.32f,travel=stickTravel(r);
+            int value=editing?0:PspAnalogInput.select(touchStick,padAnalog);
+            boolean held=!editing&&(PspAnalogInput.active(touchStick)||value!=0);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(0x9b101820);c.drawCircle(cx,cy,radius,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(dp(1),radius*.055f));paint.setColor(held?0xc0a9c7ff:0x809ba9b9);c.drawCircle(cx,cy,radius-paint.getStrokeWidth()/2,paint);
+            paint.setStrokeWidth(dp(1));paint.setColor(0x457a8aa0);c.drawCircle(cx,cy,travel,paint);
+            float x=cx+PspAnalogInput.x(value)*travel,y=cy+PspAnalogInput.y(value)*travel;
+            paint.setStyle(Paint.Style.FILL);paint.setColor(0x90202936);c.drawCircle(x,y+dp(1),knob+dp(1),paint);
+            paint.setColor(held?0xd9a9c7ff:0xbe76869a);c.drawCircle(x,y,knob,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(dp(1),knob*.10f));paint.setColor(0xbde2e8f0);c.drawCircle(x,y,knob-paint.getStrokeWidth()/2,paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
         RectF sizeBox(boolean plus){float w=getWidth()/2f;return new RectF(w+(plus?dp(12):-dp(64)),dp(4),w+(plus?dp(64):-dp(12)),dp(48));}
         void round(Canvas c,RectF r,int color){paint.setColor(color);paint.setStyle(Paint.Style.FILL);c.drawRoundRect(r,Math.min(r.width(),r.height())*.26f,Math.min(r.width(),r.height())*.26f,paint);}
         void label(Canvas c,String s,RectF r,float size){paint.setColor(Color.WHITE);paint.setTextSize(size);paint.setTextAlign(Paint.Align.CENTER);c.drawText(s,r.centerX(),r.centerY()-(paint.ascent()+paint.descent())/2,paint);}
@@ -278,7 +366,8 @@ public final class PspPlayerActivity extends Activity {
                 if(item.id==DPAD){
                     round(c,new RectF(r.left+r.width()/3,r.top,r.right-r.width()/3,r.bottom),color);
                     round(c,new RectF(r.left,r.top+r.height()/3,r.right,r.bottom-r.height()/3),color);
-                }else{round(c,r,color);label(c,item.label,r,Math.min(r.height()*.39f,r.width()/(item.label.length()+.5f)));}
+                }else if(item.id==STICK)drawStick(c,r);
+                else{round(c,r,color);label(c,item.label,r,Math.min(r.height()*.39f,r.width()/(item.label.length()+.5f)));}
             }
             if(showStats&&!editing){
                 RectF stats=new RectF(dp(6),dp(6),Math.min(getWidth()-dp(55),dp(320)),dp(46));
@@ -310,17 +399,37 @@ public final class PspPlayerActivity extends Activity {
                 }else if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL||a==MotionEvent.ACTION_POINTER_UP)drag=-1;
                 return true;
             }
-            if(a==MotionEvent.ACTION_CANCEL||hideControls||paused){touchMask=touchAnalog=0;invalidate();return true;}
-            int skip=a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP?i:-1,mask=0,analog=0;
-            for(int p=0;p<e.getPointerCount();p++)if(p!=skip){
-                float x=e.getX(p),y=e.getY(p);Control item=hit(x,y,false);if(item==null)continue;RectF r=item.box();
+            if(a==MotionEvent.ACTION_CANCEL||hideControls||paused||!ready||!foreground||!focused){clear();return true;}
+            Control stick=stickControl();RectF stickBox=stick==null?null:stick.box();
+            if(a==MotionEvent.ACTION_DOWN)analogTouch.clear();
+            // The stick can only be claimed by a new down inside its circle.
+            if((a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN)&&stickBox!=null
+                    &&stickHit(stickBox,e.getX(i),e.getY(i))&&hit(e.getX(i),e.getY(i),false)==stick){
+                analogTouch.capture(e.getPointerId(i));
+            }
+            int skip=a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP?i:-1,mask=0;
+            if(skip>=0)analogTouch.release(e.getPointerId(skip));
+            int owner=analogTouch.owner();
+            if(owner>=0){
+                int index=e.findPointerIndex(owner);
+                if(index<0||index==skip||stickBox==null)analogTouch.clear();
+                else{
+                    float travel=stickTravel(stickBox);
+                    // Preserve direction even when the finger leaves the circle:
+                    // normalize the vector BEFORE clipping each component.
+                    float x=(e.getX(index)-stickBox.centerX())/travel,y=(e.getY(index)-stickBox.centerY())/travel;
+                    float len=(float)Math.hypot(x,y);if(len>1){x/=len;y/=len;}
+                    analogTouch.move(owner,x,y,touchDead/100f,precision);
+                }
+            }
+            for(int k=0;k<e.getPointerCount();k++)if(k!=skip&&!analogTouch.owns(e.getPointerId(k))){
+                float x=e.getX(k),y=e.getY(k);Control item=hit(x,y,false);if(item==null||item.id==STICK)continue;RectF r=item.box();
                 float nx=(x-r.centerX())/(r.width()/2),ny=(y-r.centerY())/(r.height()/2);
-                if(item.id==STICK){float len=(float)Math.hypot(nx,ny);if(len>1){nx/=len;ny/=len;}analog=pack(nx,ny);}
-                else if(item.id==DPAD){if(Math.abs(nx)>.20f&&Math.abs(nx)>=Math.abs(ny)*.72f)mask|=nx>0?16:32;if(Math.abs(ny)>.20f&&Math.abs(ny)>=Math.abs(nx)*.72f)mask|=ny>0?128:64;}
+                if(item.id==DPAD){if(Math.abs(nx)>.20f&&Math.abs(nx)>=Math.abs(ny)*.72f)mask|=nx>0?16:32;if(Math.abs(ny)>.20f&&Math.abs(ny)>=Math.abs(nx)*.72f)mask|=ny>0?128:64;}
                 else mask|=item.id;
             }
             if((mask&48)==48)mask&=~48;if((mask&192)==192)mask&=~192;
-            touchMask=mask;touchAnalog=analog;invalidate();return true;
+            touchMask=mask;touchStick=analogTouch.snapshot();invalidate();return true;
         }
     }
 }
