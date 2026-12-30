@@ -44,7 +44,7 @@ mkdir -p "$libs" "$assets"
 cp "$core" "$libs/libppsspp_libretro.so"
 "$bin/aarch64-linux-android23-clang++" -std=c++17 -O2 -Wall -Wextra -Werror -fPIC -shared -static-libstdc++ \
   -I"$source_dir" "$root/experiments/psp/psp_bridge.cpp" "$root/experiments/psp/android_jni.cpp" \
-  -ldl -o "$libs/libopenemu_psp_bridge.so"
+  -ldl -lEGL -lGLESv3 -o "$libs/libopenemu_psp_bridge.so"
 if "$bin/llvm-readelf" -d "$core" | grep -q 'libc++_shared.so'; then
   cp "$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$libs/"
 fi

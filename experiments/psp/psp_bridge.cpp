@@ -9,6 +9,8 @@
 #include <thread>
 #include <mutex>
 #include <atomic>
+#include <cmath>
+#include "psp_egl.h"
 
 namespace {
 constexpr unsigned W=480,H=272;
@@ -30,7 +32,15 @@ struct Core {
     decltype(&retro_run) run=nullptr;
 } core;
 void *handle=nullptr;
-bool initialized=false,attempted=false,loaded=false,shutdown_requested=false;
+bool initialized=false,attempted=false,loaded=false;
+std::atomic<bool> shutdown_requested{false},video_started{false};
+int requested_mode=0,actual_mode=0,frame_skip=0;
+uint64_t period=16683333;
+const char *skip_value(){return frame_skip==2?"2":frame_skip==1?"1":"0";}
+bool timing(const retro_system_av_info *av){
+    if(!av||av->geometry.base_width!=W||av->geometry.base_height!=H||!std::isfinite(av->timing.fps)||av->timing.fps<15||av->timing.fps>120||std::abs(av->timing.sample_rate-44100.0)>1)return false;
+    period=static_cast<uint64_t>(1e9/av->timing.fps);return true;
+}
 std::thread::id owner;
 std::string sys,save,path;
 uint32_t pixels[W*H];
@@ -56,7 +66,8 @@ bool same_thread(){return handle&&owner==std::this_thread::get_id();}
 template<class T> bool symbol(T &out,const char *name){
     out=reinterpret_cast<T>(dlsym(handle,name));return out!=nullptr;
 }
-void log_message(retro_log_level,const char *fmt,...){
+void log_message(retro_log_level level,const char *fmt,...){
+    if(video_started.load(std::memory_order_relaxed)&&level<RETRO_LOG_WARN)return;
     char buffer[2048];va_list ap;va_start(ap,fmt);vsnprintf(buffer,sizeof buffer,fmt,ap);va_end(ap);
     trace(buffer);fprintf(stderr,"%s",buffer);
 }
@@ -66,17 +77,32 @@ bool env(unsigned cmd,void *data){
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:if(data){static_cast<retro_log_callback*>(data)->log=log_message;return true;}return false;
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:if(data){*static_cast<const char**>(data)=sys.c_str();return true;}return false;
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:if(data){*static_cast<const char**>(data)=save.c_str();return true;}return false;
-    case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:if(data){*static_cast<retro_hw_context_type*>(data)=RETRO_HW_CONTEXT_NONE;return true;}return false;
+    case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:if(data){*static_cast<retro_hw_context_type*>(data)=actual_mode==2?RETRO_HW_CONTEXT_OPENGLES3:RETRO_HW_CONTEXT_NONE;return true;}return false;
+    case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:return timing(static_cast<const retro_system_av_info*>(data));
+    case RETRO_ENVIRONMENT_GET_FASTFORWARDING:if(data){*static_cast<bool*>(data)=false;return true;}return false;
+    case RETRO_ENVIRONMENT_SET_HW_RENDER:
+#ifdef __ANDROID__
+        if(actual_mode==2&&oe_gl::negotiate(data))return true;
+        if(actual_mode==2)actual_mode=1;
+#endif
+        return false;
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:return data&&*static_cast<retro_pixel_format*>(data)==RETRO_PIXEL_FORMAT_XRGB8888;
     case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:if(data){*static_cast<bool*>(data)=false;return true;}return false;
     case RETRO_ENVIRONMENT_GET_VARIABLE:{
         if(!data)return false;
         auto *v=static_cast<retro_variable*>(data);v->value=nullptr;
         if(!v->key)return false;
-        if(!strcmp(v->key,"ppsspp_backend"))v->value="none";
-        else if(!strcmp(v->key,"ppsspp_cpu_core"))v->value="Interpreter";
+        if(!strcmp(v->key,"ppsspp_backend"))v->value=actual_mode==2?"opengl":"none";
+        else if(!strcmp(v->key,"ppsspp_cpu_core"))v->value=actual_mode>0?"JIT":"Interpreter";
         else if(!strcmp(v->key,"ppsspp_internal_resolution"))v->value="480x272";
-        else if(!strcmp(v->key,"ppsspp_software_rendering"))v->value="enabled";
+        else if(!strcmp(v->key,"ppsspp_software_rendering"))v->value=actual_mode==2?"disabled":"enabled";
+        else if(!strcmp(v->key,"ppsspp_fast_memory"))v->value="disabled";
+        else if(!strcmp(v->key,"ppsspp_frameskip"))v->value=skip_value();
+        else if(!strcmp(v->key,"ppsspp_frameskiptype"))v->value="Number of frames";
+        else if(!strcmp(v->key,"ppsspp_auto_frameskip"))v->value="disabled";
+        else if(!strcmp(v->key,"ppsspp_frame_duplication"))v->value="disabled";
+        else if(!strcmp(v->key,"ppsspp_detect_vsync_swap_interval"))v->value="disabled";
+        else if(!strcmp(v->key,"ppsspp_inflight_frames"))v->value="Up to 1";
         else if(!strcmp(v->key,"ppsspp_cropto16x9"))v->value="disabled";
         return v->value!=nullptr;
     }
@@ -89,13 +115,21 @@ bool env(unsigned cmd,void *data){
     }
 }
 void video(const void *data,unsigned w,unsigned h,size_t pitch){
-    if(!data)return;
-    if(data==RETRO_HW_FRAME_BUFFER_VALID||w!=W||h!=H||pitch<W*4)return;
-    for(unsigned y=0;y<H;y++){
-        auto *row=static_cast<const uint8_t*>(data)+y*pitch;
-        for(unsigned x=0;x<W;x++){uint32_t v;memcpy(&v,row+x*4,4);pixels[y*W+x]=v|0xff000000u;}
+    if(!data||w!=W||h!=H)return;
+    if(data==RETRO_HW_FRAME_BUFFER_VALID){
+#ifdef __ANDROID__
+        if(!oe_gl::read(pixels,w,h))return;
+#else
+        return;
+#endif
+    }else{
+        if(pitch<W*4)return;
+        for(unsigned y=0;y<H;y++){
+            auto *row=static_cast<const uint8_t*>(data)+y*pitch;
+            for(unsigned x=0;x<W;x++){uint32_t v;memcpy(&v,row+x*4,4);pixels[y*W+x]=v|0xff000000u;}
+        }
     }
-    if(frames==0)trace("First valid 480x272 video frame");
+    if(frames==0){trace("First valid 480x272 video frame");video_started.store(true,std::memory_order_relaxed);}
     ++frames;
 }
 void sample(int16_t l,int16_t r){if(samples+2<=AUDIO){audio[samples++]=l;audio[samples++]=r;}}
@@ -126,10 +160,27 @@ void oe_psp_set_trace(const char *path){
     std::lock_guard<std::mutex> guard(trace_mutex);trace_path=path?path:"";trace_bytes=0;
     if(!trace_path.empty()){FILE *f=fopen(trace_path.c_str(),"w");if(f)fclose(f);}
 }
+void oe_psp_configure(int mode,int skip){if(!handle){requested_mode=std::max(0,std::min(2,mode));frame_skip=std::max(0,std::min(2,skip));}}
+int oe_psp_actual_mode(){return actual_mode;}
+uint64_t oe_psp_period(){return period;}
 int oe_psp_attach(const char *library,const char *system_dir,const char *save_dir){
     if(handle||!library||!system_dir||!save_dir)return -1;
+    actual_mode=requested_mode;period=16683333;video_started=false;
+    if(actual_mode==2){
+#ifdef __ANDROID__
+        if(!oe_gl::open(W,H)){actual_mode=1;trace("GLES3 unavailable: software + JIT");}
+#else
+        actual_mode=1;
+#endif
+    }
+    trace(actual_mode==2?"OpenGL ES + JIT":actual_mode==1?"Software + JIT":"Software + Interpreter");
     trace("dlopen PPSSPP");owner=std::this_thread::get_id();handle=dlopen(library,RTLD_NOW|RTLD_LOCAL);
-    if(!handle){const char *err=dlerror();trace(err?err:"dlopen failed");return -2;}
+    if(!handle){const char *err=dlerror();trace(err?err:"dlopen failed");
+#ifdef __ANDROID__
+        oe_gl::close();
+#endif
+        return -2;
+    }
 #define LOAD(member,name) if(!symbol(core.member,#name)){oe_psp_close();return -3;}
     LOAD(version,retro_api_version);LOAD(environment,retro_set_environment);LOAD(video,retro_set_video_refresh);
     LOAD(sample,retro_set_audio_sample);LOAD(batch,retro_set_audio_sample_batch);LOAD(poll,retro_set_input_poll);
@@ -149,7 +200,15 @@ int oe_psp_open(const char *game_path){
     path=game_path;retro_game_info info={};info.path=path.c_str();
     std::fill(pixels,pixels+W*H,0xff000000u);frames=0;keys=0;ax=ay=0;
     calls=0;trace("retro_load_game begin");attempted=true;loaded=core.load(&info);trace(loaded?"retro_load_game accepted":"retro_load_game failed");
-    if(loaded){retro_system_av_info av={};core.av(&av);if(av.geometry.base_width!=W||av.geometry.base_height!=H)return -6;}
+    if(loaded){
+        retro_system_av_info av={};core.av(&av);if(!timing(&av))return -6;
+#ifdef __ANDROID__
+        if(actual_mode==2){
+            if(!oe_gl::accepted){actual_mode=1;trace("Core did not negotiate hardware rendering");}
+            else{trace("Initializing GLES context");if(!oe_gl::reset())return -7;trace("GLES context ready");}
+        }
+#endif
+    }
     return loaded?0:-2;
 }
 int oe_psp_frame(uint16_t buttons,int16_t analog_x,int16_t analog_y){
@@ -168,6 +227,9 @@ void oe_psp_close(){
     if(!same_thread())return;
     trace("Closing PSP core");if(loaded)core.unload();
     if(initialized)core.deinit();
-    dlclose(handle);handle=nullptr;core=Core{};initialized=attempted=loaded=shutdown_requested=false;
+    dlclose(handle);handle=nullptr;core=Core{};initialized=attempted=loaded=false;shutdown_requested=false;
+#ifdef __ANDROID__
+    oe_gl::close();
+#endif
     samples=0;frames=0;keys=0;ax=ay=0;sys.clear();save.clear();path.clear();trace("Core closed");
 }

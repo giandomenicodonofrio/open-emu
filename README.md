@@ -1,4 +1,4 @@
-# Open Emu • v0.11.5
+# Open Emu • v0.11.6
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -160,3 +160,9 @@ The integrated ARM64 APK is built successfully by the previous workflow, but was
 ## v0.11.5 PSP startup crash hardening
 - Patch pinned PPSSPP libretro software backend: skip framebuffer/controller access during asynchronous boot, handle missing/invalid GPU output, and convert PCM directly into the sized output buffer instead of copying beyond a fixed stack array for large batches. Patch is idempotent and applied before local and CI compilation; corresponding source includes patched code.
 - PSP game overflow > PSP diagnostics > Copy report exposes last startup phase, bounded native callback logs and the last PSP process exit reason on Android 11+. Logs remain local. No save or ROM deletion. Runtime verification still required; screenshot alone cannot establish the exact crash stack.
+
+## v0.11.6 PSP performance
+- Default hardware profile: ARM64 JIT and offscreen OpenGL ES 3 via EGL, fixed 1x render target, then RGBA readback to the existing editable fullscreen player. Direct GPU texture presentation and Vulkan are not implemented. Hardware runtime is experimental; failure to create EGL falls back to software + JIT.
+- Per-game overflow > Performance settings: hardware/JIT, software/JIT or software/interpreter compatibility, optional 0/1/2 frame skip. Interrupted sessions select a lower mode on next launch. Normal close clears the recovery marker. Existing ROM links and memory stick are unchanged.
+- Only copy new video frames through JNI, respect core timing, bound pending audio and retain partial nonblocking writes, suppress routine native logs after first video. Player menu > Show performance stats displays output callback FPS and estimated emulation speed (not the game's internal render FPS). Real device benchmarking is required.
+- Host fake-core tests cover profile negotiation, duplicate frames, stereo sample counts and timing updates. NDK compile checks GLES linkage; APK packaging does not prove runtime performance.

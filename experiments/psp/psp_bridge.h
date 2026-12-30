@@ -7,6 +7,9 @@ extern "C" {
 /* Single session; call all functions on the same emulation thread. The core
  * library must be a locally built, trusted PPSSPP libretro binary. */
 void oe_psp_set_trace(const char *path);
+void oe_psp_configure(int mode,int frame_skip);
+int oe_psp_actual_mode(void);
+uint64_t oe_psp_period(void);
 int oe_psp_attach(const char *library, const char *system_dir, const char *save_dir);
 int oe_psp_open(const char *game_path);
 int oe_psp_frame(uint16_t buttons, int16_t analog_x, int16_t analog_y);

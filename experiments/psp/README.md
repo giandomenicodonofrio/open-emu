@@ -72,3 +72,6 @@ Upstream: https://github.com/hrydgard/ppsspp/tree/v1.19.3
 
 ## Startup diagnostics (v0.11.5)
 The software libretro boot path is patched before compilation by scripts/patch-ppsspp.py. The app records the last startup phase and a bounded native trace locally. After a crash, use the PSP game's overflow menu > PSP diagnostics > Copy report. For a full native crash trace, capture adb logcat -b crash -d. Do not clear application data to troubleshoot.
+
+## Performance profiles (v0.11.6)
+Default OpenGL ES 3 + JIT renders into an EGL offscreen framebuffer at 480x272; the existing Android player presents CPU readback. Software + JIT and compatibility software/interpreter are available per game in the library overflow. Frame skip is optional; disabled by default. The private process marks active native sessions and lowers the mode after an interrupted session. Use the player menu to show output FPS and emulation speed. Direct texture presentation and Vulkan remain future work; verify on actual devices.

@@ -494,11 +494,23 @@ public final class MainActivity extends Activity {
         return tile;
     }
     private void pspOptions(PspLinks.Game game){
-        new AlertDialog.Builder(this).setTitle(game.title()).setItems(new String[]{"Play in Open Emu","PSP diagnostics","Remove library link"},(d,i)->{
+        new AlertDialog.Builder(this).setTitle(game.title()).setItems(new String[]{"Play in Open Emu","Performance settings","PSP diagnostics","Remove library link"},(d,i)->{
             if(i==0)launchPsp(game);
-            else if(i==1)showPspDiagnostics();
+            else if(i==1)showPspPerformance(game);
+            else if(i==2)showPspDiagnostics();
             else new AlertDialog.Builder(this).setTitle("Remove PSP link?").setMessage("Only the Open Emu library entry will be removed. Your original game file and PSP saves stay unchanged.")
                 .setPositiveButton("Remove",(x,y)->{psp.remove(game);renderGames();}).setNegativeButton("Cancel",null).show();
+        }).setNegativeButton("Cancel",null).show();
+    }
+    private void showPspPerformance(PspLinks.Game game){
+        LinearLayout form=vertical();form.setPadding(dp(18),dp(10),dp(18),dp(10));form.setBackgroundColor(BG);
+        add(form,secondary("Settings apply next launch. OpenGL uses the GPU; JIT accelerates PSP CPU execution. Compatibility uses the previous software interpreter. After an interrupted session the next launch can fall back to a safer mode."),10);
+        Spinner mode=profileChoice(form,"Emulation mode",new String[]{"Compatibility (software + interpreter)","Fast CPU (software + JIT)","Hardware (OpenGL + JIT)"},Math.max(0,Math.min(2,getPreferences(0).getInt("psp_mode_"+game.id,2))));
+        Spinner skip=profileChoice(form,"Frame skipping",new String[]{"Off (recommended)","Skip 1 frame","Skip 2 frames"},Math.max(0,Math.min(2,getPreferences(0).getInt("psp_skip_"+game.id,0))));
+        add(form,secondary("Frame skipping can improve emulation speed but reduces visual smoothness. Try hardware mode first."),8);
+        new AlertDialog.Builder(this).setTitle("PSP performance").setView(form).setPositiveButton("Apply",(d,w)->{
+            getPreferences(0).edit().putInt("psp_mode_"+game.id,mode.getSelectedItemPosition()).putInt("psp_skip_"+game.id,skip.getSelectedItemPosition()).apply();
+            toast("PSP settings saved");
         }).setNegativeButton("Cancel",null).show();
     }
     private void showPspDiagnostics(){
@@ -520,7 +532,9 @@ public final class MainActivity extends Activity {
         if(!psp.hasGrant(game.uri)){toast("File access expired. Import the original file again.");return;}
         try{
             Intent intent=new Intent(this,PspPlayerActivity.class);
-            intent.setData(game.uri);intent.putExtra("name",game.name);
+            intent.setData(game.uri);intent.putExtra("name",game.name);intent.putExtra("gameKey",game.id);
+            intent.putExtra("pspMode",getPreferences(0).getInt("psp_mode_"+game.id,2));
+            intent.putExtra("pspSkip",getPreferences(0).getInt("psp_skip_"+game.id,0));
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(intent);psp.launched(game);renderGames();
         }catch(Exception e){toast("Cannot open PSP player: "+e.getMessage());}
