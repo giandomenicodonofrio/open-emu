@@ -17,7 +17,8 @@ import java.util.ArrayList;
 public final class PspPlayerActivity extends Activity implements InputManager.InputDeviceListener {
     private static final Object SESSION=new Object();
     private static final long IMAGE_LIMIT=4L*1024*1024*1024;
-    private static native int nativeOpen(String library,String system,String saves,String game,String trace,int mode,int skip);
+    private static native int nativeOpen(String library,String system,String saves,String game,String trace,int mode,int skip,int scale);
+    private static native int nativeScale();
     private static native int nativeMode();
     private static native long nativePeriod();
     private static native long nativeGuestTime();
@@ -43,7 +44,8 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     private int surfaceGeneration;
     private volatile boolean directVideo,directPreferred=true;
     private String title,gameKey;
-    private int requestedMode,skip;
+    private int requestedMode,skip,requestedScale;
+    private volatile int actualScale=1;
     private volatile int actualMode;
     private volatile boolean showStats;
     private volatile String performanceText="Starting…";
@@ -56,6 +58,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         title=name;gameKey=getIntent().getStringExtra("gameKey");if(gameKey==null)gameKey="unknown";
         requestedMode=Math.max(0,Math.min(2,getIntent().getIntExtra("pspMode",2)));
         skip=Math.max(0,Math.min(2,getIntent().getIntExtra("pspSkip",0)));
+        requestedScale=Math.max(1,Math.min(4,getIntent().getIntExtra("pspScale",1)));
         SharedPreferences analogPrefs=getSharedPreferences("psp_layout_v1",MODE_PRIVATE);
         touchDead=Math.max(0,Math.min(35,analogPrefs.getInt("analog_touch_dead",8)));
         padDead=Math.max(0,Math.min(40,analogPrefs.getInt("analog_pad_dead",15)));
@@ -70,9 +73,9 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         videoView=new TextureView(this);videoView.setOpaque(true);videoView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         videoView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener(){
             public void onSurfaceTextureAvailable(SurfaceTexture texture,int w,int h){
-                texture.setDefaultBufferSize(480,272);replaceSurface(new Surface(texture));
+                texture.setDefaultBufferSize(480*actualScale,272*actualScale);replaceSurface(new Surface(texture));
             }
-            public void onSurfaceTextureSizeChanged(SurfaceTexture texture,int w,int h){texture.setDefaultBufferSize(480,272);}
+            public void onSurfaceTextureSizeChanged(SurfaceTexture texture,int w,int h){texture.setDefaultBufferSize(480*actualScale,272*actualScale);}
             public boolean onSurfaceTextureDestroyed(SurfaceTexture texture){replaceSurface(null);return true;}
             public void onSurfaceTextureUpdated(SurfaceTexture texture){}
         });
@@ -150,8 +153,14 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     private void runGame(Uri uri,String name){
         File staged=null;PspAudioOutput audio=null;boolean opened=false,sessionMarked=false,clean=false;
         SharedPreferences recovery=getSharedPreferences("psp_recovery_v1",MODE_PRIVATE);
-        int mode=requestedMode;
-        if(recovery.getBoolean("active",false)&&gameKey.equals(recovery.getString("game",""))&&requestedMode==recovery.getInt("requested",-1))mode=Math.max(0,Math.min(mode,recovery.getInt("effective",mode)-1));
+        int mode=requestedMode,scale=requestedScale;
+        if(recovery.getBoolean("active",false)&&gameKey.equals(recovery.getString("game",""))&&requestedMode==recovery.getInt("requested",-1)&&requestedScale==recovery.getInt("requestedScale",1)){
+            // If high resolution caused an interrupted session, try native
+            // resolution before falling back to a different emulation backend.
+            if(recovery.getInt("effectiveScale",1)>1)scale=1;
+            else{scale=1;mode=Math.max(0,Math.min(mode,recovery.getInt("effective",mode)-1));}
+        }
+        if(mode!=2)scale=1;
         try{
             if(stopping)return;
             PspDiagnostics.phase(this,"Loading native JNI bridge");System.loadLibrary("openemu_psp_bridge");
@@ -160,19 +169,20 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             PspDiagnostics.phase(this,"Staging game image");staged=stageGame(uri,name);if(stopping)return;
             updateStatus("Starting PSP core…");
             String library=new File(getApplicationInfo().nativeLibraryDir,"libppsspp_libretro.so").getAbsolutePath();
-            if(!recovery.edit().putBoolean("active",true).putString("game",gameKey).putInt("requested",requestedMode).putInt("effective",mode).commit())throw new IOException("Cannot record PSP startup");
+            if(!recovery.edit().putBoolean("active",true).putString("game",gameKey).putInt("requested",requestedMode).putInt("effective",mode).putInt("requestedScale",requestedScale).putInt("effectiveScale",scale).commit())throw new IOException("Cannot record PSP startup");
             sessionMarked=true;
-            PspDiagnostics.phase(this,"Starting native PPSSPP core · "+modeName(mode)+" · frame skip "+skip);
-            updateStatus("Starting "+modeName(mode)+"…");
-            int result=nativeOpen(library,system.getAbsolutePath(),saves.getAbsolutePath(),staged.getAbsolutePath(),PspDiagnostics.trace(this).getAbsolutePath(),mode,skip);
+            PspDiagnostics.phase(this,"Starting native PPSSPP core · "+modeName(mode)+" · "+scale+"x · frame skip "+skip);
+            updateStatus("Starting "+modeName(mode)+" · "+scale+"x…");
+            int result=nativeOpen(library,system.getAbsolutePath(),saves.getAbsolutePath(),staged.getAbsolutePath(),PspDiagnostics.trace(this).getAbsolutePath(),mode,skip,scale);
             if(result!=0)throw new IOException("Native PSP initialization failed ("+result+")");
-            opened=true;actualMode=nativeMode();recovery.edit().putInt("effective",actualMode).commit();
-            PspDiagnostics.phase(this,"Native load accepted · "+modeName(actualMode));
+            opened=true;actualMode=nativeMode();actualScale=nativeScale();recovery.edit().putInt("effective",actualMode).putInt("effectiveScale",actualScale).commit();
+            runOnUiThread(()->{if(videoView!=null&&videoView.isAvailable()){SurfaceTexture st=videoView.getSurfaceTexture();if(st!=null)st.setDefaultBufferSize(480*actualScale,272*actualScale);}});
+            PspDiagnostics.phase(this,"Native load accepted · "+modeName(actualMode)+" · "+actualScale+"x");
             audio=new PspAudioOutput();
             int[] pixels=new int[480*272];short[] pcm=new short[16384];
             long statsStart=System.nanoTime(),statsGuest=nativeGuestTime(),lastGuest=statsGuest;int rendered=0;
             ready=true;updateStatus("");boolean first=true;
-            if(actualMode!=requestedMode)runOnUiThread(()->Toast.makeText(this,"PSP fallback: "+modeName(actualMode),Toast.LENGTH_LONG).show());
+            if(actualMode!=requestedMode||actualScale!=requestedScale)runOnUiThread(()->Toast.makeText(this,"PSP fallback: "+modeName(actualMode)+" · "+actualScale+"x",Toast.LENGTH_LONG).show());
             int seenSurface=-1;
             while(!stopping){
                 seenSurface=syncSurface(seenSurface);
@@ -200,7 +210,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 if(elapsed>=1000000000L){
                     double seconds=elapsed/1e9;
                     String speed=guest==0?"Booting":String.format(java.util.Locale.ROOT,"%.0f%%",100000.0*Math.max(0,guest-statsGuest)/elapsed);
-                    performanceText=String.format(java.util.Locale.ROOT,"%s · %s · %.1f FPS",directVideo?"GPU direct":modeName(actualMode),speed,rendered/seconds)+"\n"+audio.stats();
+                    performanceText=String.format(java.util.Locale.ROOT,"%s · %s · %.1f FPS",(directVideo?"GPU direct":modeName(actualMode))+" "+actualScale+"x",speed,rendered/seconds)+"\n"+audio.stats();
                     rendered=0;statsGuest=guest;statsStart=now;if(showStats)view.postInvalidateOnAnimation();
                 }
                 // The native guest clock is the only speed limiter. Do not

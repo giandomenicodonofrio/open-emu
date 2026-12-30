@@ -7,6 +7,7 @@
 #include <dlfcn.h>
 #include <android/native_window.h>
 #include "psp_present_geometry.h"
+#include "psp_resolution.h"
 #include "libretro/libretro.h"
 
 namespace oe_gl {
@@ -16,7 +17,7 @@ static EGLSurface surface=EGL_NO_SURFACE,window_surface=EGL_NO_SURFACE;
 static EGLConfig config=nullptr;
 static ANativeWindow *window=nullptr;
 static bool window_capable=false,context_lost=false;
-static GLuint fbo=0,texture=0,depth=0;
+static GLuint fbo=0,texture=0,depth=0,read_fbo=0,read_texture=0;
 static unsigned width=0,height=0;
 static retro_hw_render_callback hw{};
 static bool accepted=false;
@@ -36,6 +37,8 @@ static void close(){
     drop_window();
     if(display!=EGL_NO_DISPLAY){
         if(context!=EGL_NO_CONTEXT&&eglGetCurrentContext()==context){
+            if(read_fbo)glDeleteFramebuffers(1,&read_fbo);
+            if(read_texture)glDeleteTextures(1,&read_texture);
             if(fbo)glDeleteFramebuffers(1,&fbo);
             if(texture)glDeleteTextures(1,&texture);
             if(depth)glDeleteRenderbuffers(1,&depth);
@@ -47,7 +50,7 @@ static void close(){
         eglReleaseThread();
     }
     display=EGL_NO_DISPLAY;context=EGL_NO_CONTEXT;surface=EGL_NO_SURFACE;
-    fbo=texture=depth=0;hw={};accepted=false;width=height=0;config=nullptr;window_capable=context_lost=false;
+    fbo=texture=depth=read_fbo=read_texture=0;hw={};accepted=false;width=height=0;config=nullptr;window_capable=context_lost=false;
 }
 static bool open(unsigned w,unsigned h){
     close();
@@ -64,10 +67,15 @@ static bool open(unsigned w,unsigned h){
     }
     config=cfg;
     const EGLint ca[]={EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE};
-    const EGLint pa[]={EGL_WIDTH,static_cast<EGLint>(w),EGL_HEIGHT,static_cast<EGLint>(h),EGL_NONE};
+    const EGLint pa[]={EGL_WIDTH,480,EGL_HEIGHT,272,EGL_NONE};
     context=eglCreateContext(display,cfg,EGL_NO_CONTEXT,ca);
     surface=eglCreatePbufferSurface(display,cfg,pa);
     if(context==EGL_NO_CONTEXT||surface==EGL_NO_SURFACE||!eglMakeCurrent(display,surface,surface,context)){close();return false;}
+    GLint max_texture=0,max_renderbuffer=0;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE,&max_texture);
+    glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE,&max_renderbuffer);
+    if(max_texture<=0||max_renderbuffer<=0||w>static_cast<unsigned>(max_texture)||h>static_cast<unsigned>(max_texture)||
+       w>static_cast<unsigned>(max_renderbuffer)||h>static_cast<unsigned>(max_renderbuffer)){close();return false;}
     glGenTextures(1,&texture);glBindTexture(GL_TEXTURE_2D,texture);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
@@ -79,6 +87,16 @@ static bool open(unsigned w,unsigned h){
     glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_STENCIL_ATTACHMENT,GL_RENDERBUFFER,depth);
     if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE||glGetError()!=GL_NO_ERROR){close();return false;}
     glViewport(0,0,w,h);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
+    if(w!=oe_resolution::W||h!=oe_resolution::H){
+        // Fixed-size compatibility output: downscale on GPU, not via a full-resolution CPU copy.
+        glGenTextures(1,&read_texture);glBindTexture(GL_TEXTURE_2D,read_texture);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+        glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,oe_resolution::W,oe_resolution::H,0,GL_RGBA,GL_UNSIGNED_BYTE,nullptr);
+        glGenFramebuffers(1,&read_fbo);glBindFramebuffer(GL_FRAMEBUFFER,read_fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,read_texture,0);
+        if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE||glGetError()!=GL_NO_ERROR){close();return false;}
+    }
     glBindFramebuffer(GL_FRAMEBUFFER,0);glBindTexture(GL_TEXTURE_2D,0);glBindRenderbuffer(GL_RENDERBUFFER,0);
     width=w;height=h;return true;
 }
@@ -145,26 +163,36 @@ static bool present(unsigned w,unsigned h){
 }
 static bool read(uint32_t *dst,unsigned w,unsigned h){
     if(context_lost||!accepted||w!=width||h!=height)return false;
-    static uint8_t rgba[480*272*4];
-    if(static_cast<size_t>(w)*h*4>sizeof rgba)return false;
-    GLint fb=0,pack=0,align=0,row=0,skip_rows=0,skip_pixels=0;
+    constexpr unsigned out_w=oe_resolution::W,out_h=oe_resolution::H;
+    static uint8_t rgba[out_w*out_h*4];
+    GLint fb=0,draw=0,pack=0,align=0,row=0,skip_rows=0,skip_pixels=0;
+    GLboolean scissor=glIsEnabled(GL_SCISSOR_TEST);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&fb);
     glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING,&pack);
     glGetIntegerv(GL_PACK_ALIGNMENT,&align);glGetIntegerv(GL_PACK_ROW_LENGTH,&row);
     glGetIntegerv(GL_PACK_SKIP_ROWS,&skip_rows);glGetIntegerv(GL_PACK_SKIP_PIXELS,&skip_pixels);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
+    if(read_fbo){
+        glDisable(GL_SCISSOR_TEST);glBindFramebuffer(GL_DRAW_FRAMEBUFFER,read_fbo);
+        glBlitFramebuffer(0,0,w,h,0,0,out_w,out_h,GL_COLOR_BUFFER_BIT,GL_LINEAR);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,static_cast<GLuint>(draw));
+        if(scissor)glEnable(GL_SCISSOR_TEST);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER,read_fbo);
+    }
+    glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
     glPixelStorei(GL_PACK_ALIGNMENT,1);glPixelStorei(GL_PACK_ROW_LENGTH,0);
     glPixelStorei(GL_PACK_SKIP_ROWS,0);glPixelStorei(GL_PACK_SKIP_PIXELS,0);
-    glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
+    glReadPixels(0,0,out_w,out_h,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
     GLenum result=glGetError();
     glPixelStorei(GL_PACK_ALIGNMENT,align);glPixelStorei(GL_PACK_ROW_LENGTH,row);
     glPixelStorei(GL_PACK_SKIP_ROWS,skip_rows);glPixelStorei(GL_PACK_SKIP_PIXELS,skip_pixels);
     glBindBuffer(GL_PIXEL_PACK_BUFFER,static_cast<GLuint>(pack));glBindFramebuffer(GL_READ_FRAMEBUFFER,static_cast<GLuint>(fb));
     if(result!=GL_NO_ERROR)return false;
-    for(unsigned y=0;y<h;y++){
-        unsigned sy=hw.bottom_left_origin?h-1-y:y;
-        const uint8_t *src=rgba+static_cast<size_t>(sy)*w*4;
-        for(unsigned x=0;x<w;x++,src+=4)dst[static_cast<size_t>(y)*w+x]=0xff000000u|(uint32_t(src[0])<<16)|(uint32_t(src[1])<<8)|src[2];
+    for(unsigned y=0;y<out_h;y++){
+        unsigned sy=hw.bottom_left_origin?out_h-1-y:y;
+        const uint8_t *src=rgba+static_cast<size_t>(sy)*out_w*4;
+        for(unsigned x=0;x<out_w;x++,src+=4)dst[static_cast<size_t>(y)*out_w+x]=0xff000000u|(uint32_t(src[0])<<16)|(uint32_t(src[1])<<8)|src[2];
     }
     return true;
 }

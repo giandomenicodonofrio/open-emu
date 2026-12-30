@@ -87,3 +87,6 @@ The circular touchscreen stick retains its owning pointer until release, even ou
 
 ## Direct GPU presentation (v0.12.0)
 The GLES FBO is blitted into a TextureView window surface, with pbuffer context restored after presentation. No CPU readback for direct frames. The overlay and editor remain Android views. Use compatibility video in the menu to switch to the prior Bitmap path if needed. The native window is owned by the emulation thread; Java surface changes are synchronized. Requires actual device validation; no Vulkan or resolution changes yet.
+
+## Internal resolution (v0.12.1)
+Library > game overflow > Performance settings > Internal resolution. Choose 1x–4x; reopen the game to apply. OpenGL uses the selected FBO size, with a fixed 480x272 GPU downscale for compatibility Bitmap output. The software core runs at 1x. EGL resource failure and interrupted high-resolution sessions can fall back to 1x without deleting saves. Actual scale is displayed in performance stats and diagnostics. Higher resolution increases GPU and memory demands; start at 1x.

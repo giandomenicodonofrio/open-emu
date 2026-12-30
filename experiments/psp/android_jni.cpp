@@ -10,11 +10,11 @@ std::string str(JNIEnv *env,jstring value){
     std::string s(p);env->ReleaseStringUTFChars(value,p);return s;
 }
 }
-extern "C" JNIEXPORT jint JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativeOpen(JNIEnv *e,jclass,jstring library,jstring sys,jstring saves,jstring game,jstring trace,jint mode,jint skip){
+extern "C" JNIEXPORT jint JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativeOpen(JNIEnv *e,jclass,jstring library,jstring sys,jstring saves,jstring game,jstring trace,jint mode,jint skip,jint scale){
     auto l=str(e,library),s=str(e,sys),v=str(e,saves),g=str(e,game);
     if(l.empty()||s.empty()||v.empty()||g.empty())return -10;
     auto t=str(e,trace);oe_psp_set_trace(t.c_str());
-    oe_psp_configure(mode,skip);
+    oe_psp_configure(mode,skip);oe_psp_configure_scale(scale);
     int r=oe_psp_attach(l.c_str(),s.c_str(),v.c_str());
     if(!r)r=oe_psp_open(g.c_str());
     if(r)oe_psp_close();
@@ -41,3 +41,5 @@ extern "C" JNIEXPORT jlong JNICALL Java_io_openemu_mobile_PspPlayerActivity_nati
 extern "C" JNIEXPORT void JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativeSurface(JNIEnv *env,jclass,jobject surface){
     oe_psp_set_window(surface?ANativeWindow_fromSurface(env,surface):nullptr);
 }
+
+extern "C" JNIEXPORT jint JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativeScale(JNIEnv*,jclass){return oe_psp_actual_scale();}

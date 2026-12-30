@@ -8,6 +8,8 @@ extern "C" {
  * library must be a locally built, trusted PPSSPP libretro binary. */
 void oe_psp_set_trace(const char *path);
 void oe_psp_configure(int mode,int frame_skip);
+void oe_psp_configure_scale(int scale);
+int oe_psp_actual_scale(void);
 int oe_psp_actual_mode(void);
 uint64_t oe_psp_period(void);
 uint64_t oe_psp_guest_time_us(void);
