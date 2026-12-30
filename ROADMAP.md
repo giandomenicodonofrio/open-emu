@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.12.2. Code implementation is not device validation.
+Updated for v0.12.3. Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -18,7 +18,7 @@ Updated for v0.12.2. Code implementation is not device validation.
 ## v0.12 checklist
 - [x] v0.12.0: direct GLES presentation, editable overlay, readback fallback (CI verified; device test required)
 - [x] v0.12.1: per-game 1x–4x internal rendering resolution, GPU downscale fallback (code; CI/device tests required)
-- [ ] Vulkan feasibility and implementation if stable — v0.12.2: native device/swapchain diagnostic and upstream interface analysis implemented; actual PPSSPP backend and device validation pending
+- [ ] Vulkan feasibility and implementation if stable — v0.12.2 diagnostic + v0.12.3 opt-in PPSSPP Vulkan v1/v5 bridge implemented; build and device validation pending, not marked complete
 - [ ] Nintendo DS optimization
 - [ ] Performance telemetry including latency and thermal state
 - [ ] Compatibility and extended real-device testing

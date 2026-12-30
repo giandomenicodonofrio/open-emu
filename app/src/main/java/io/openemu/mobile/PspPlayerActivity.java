@@ -17,7 +17,7 @@ import java.util.ArrayList;
 public final class PspPlayerActivity extends Activity implements InputManager.InputDeviceListener {
     private static final Object SESSION=new Object();
     private static final long IMAGE_LIMIT=4L*1024*1024*1024;
-    private static native int nativeOpen(String library,String system,String saves,String game,String trace,int mode,int skip,int scale);
+    private static native int nativeOpen(String library,String system,String saves,String game,String trace,int mode,int skip,int scale,Surface initialSurface);
     private static native int nativeScale();
     private static native int nativeMode();
     private static native long nativePeriod();
@@ -49,14 +49,14 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     private volatile int actualMode;
     private volatile boolean showStats;
     private volatile String performanceText="Starting…";
-    private static String modeName(int mode){return mode==2?"OpenGL + JIT":mode==1?"Software + JIT":"Compatibility";}
+    private static String modeName(int mode){return mode==3?"Vulkan + JIT (experimental)":mode==2?"OpenGL + JIT":mode==1?"Software + JIT":"Compatibility";}
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         if(!BuildConfig.EMBEDDED_PSP){finish();return;}
         Uri uri=getIntent().getData();String name=getIntent().getStringExtra("name");
         if(uri==null||name==null||!"content".equals(uri.getScheme())||!PspFormat.supported(name)){finish();return;}
         title=name;gameKey=getIntent().getStringExtra("gameKey");if(gameKey==null)gameKey="unknown";
-        requestedMode=Math.max(0,Math.min(2,getIntent().getIntExtra("pspMode",2)));
+        requestedMode=Math.max(0,Math.min(3,getIntent().getIntExtra("pspMode",2)));
         skip=Math.max(0,Math.min(2,getIntent().getIntExtra("pspSkip",0)));
         requestedScale=Math.max(1,Math.min(4,getIntent().getIntExtra("pspScale",1)));
         SharedPreferences analogPrefs=getSharedPreferences("psp_layout_v1",MODE_PRIVATE);
@@ -160,6 +160,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             if(recovery.getInt("effectiveScale",1)>1)scale=1;
             else{scale=1;mode=Math.max(0,Math.min(mode,recovery.getInt("effective",mode)-1));}
         }
+        if(mode==3&&android.os.Build.VERSION.SDK_INT<24)mode=2;
         if(mode!=2)scale=1;
         try{
             if(stopping)return;
@@ -173,8 +174,16 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             sessionMarked=true;
             PspDiagnostics.phase(this,"Starting native PPSSPP core · "+modeName(mode)+" · "+scale+"x · frame skip "+skip);
             updateStatus("Starting "+modeName(mode)+" · "+scale+"x…");
-            int result=nativeOpen(library,system.getAbsolutePath(),saves.getAbsolutePath(),staged.getAbsolutePath(),PspDiagnostics.trace(this).getAbsolutePath(),mode,skip,scale);
-            if(result!=0)throw new IOException("Native PSP initialization failed ("+result+")");
+            Surface initial=null;int initialGeneration=-1;
+            if(mode==3){
+                for(int attempt=0;attempt<80&&!stopping;attempt++){
+                    synchronized(surfaceLock){if(videoSurface!=null&&videoSurface.isValid()){initial=videoSurface;initialGeneration=surfaceGeneration;break;}}
+                    Thread.sleep(25);
+                }
+                if(stopping)return;
+            }
+            int result=nativeOpen(library,system.getAbsolutePath(),saves.getAbsolutePath(),staged.getAbsolutePath(),PspDiagnostics.trace(this).getAbsolutePath(),mode,skip,scale,initial);
+            if(result!=0)throw new IOException("Native PSP initialization failed ("+result+")"+(mode==3?". Reopen to recover with OpenGL.":""));
             opened=true;actualMode=nativeMode();actualScale=nativeScale();recovery.edit().putInt("effective",actualMode).putInt("effectiveScale",actualScale).commit();
             runOnUiThread(()->{if(videoView!=null&&videoView.isAvailable()){SurfaceTexture st=videoView.getSurfaceTexture();if(st!=null)st.setDefaultBufferSize(480*actualScale,272*actualScale);}});
             PspDiagnostics.phase(this,"Native load accepted · "+modeName(actualMode)+" · "+actualScale+"x");
@@ -185,7 +194,9 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             if(actualMode!=requestedMode||actualScale!=requestedScale)runOnUiThread(()->Toast.makeText(this,"PSP fallback: "+modeName(actualMode)+" · "+actualScale+"x",Toast.LENGTH_LONG).show());
             int seenSurface=-1;
             while(!stopping){
-                seenSurface=syncSurface(seenSurface);
+                if(actualMode==3){
+                    synchronized(surfaceLock){if(initialGeneration!=surfaceGeneration&&!stopping)throw new IOException("Vulkan surface changed. Reopen the game to recover with OpenGL.");}
+                }else seenSurface=syncSurface(seenSurface);
                 if(!foreground||!focused||paused){
                     audio.active(false);
                     Thread.sleep(25);statsStart=System.nanoTime();statsGuest=lastGuest=nativeGuestTime();rendered=0;continue;
@@ -194,7 +205,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 int analog=PspAnalogInput.select(touchStick,padAnalog);
                 if(first)PspDiagnostics.phase(this,"Entering first emulated frame");
                 int resultFrame=nativeFrame(touchMask|physicalMask,(short)(analog>>>16),(short)analog,pixels,pcm);
-                if(resultFrame<0)throw new IOException("PSP core stopped ("+resultFrame+")");
+                if(resultFrame<0)throw new IOException("PSP core stopped ("+resultFrame+")"+(actualMode==3?". Reopen to recover with OpenGL.":""));
                 int count=resultFrame&65535;boolean fresh=(resultFrame&65536)!=0;
                 if(first){first=false;PspDiagnostics.phase(this,"Running · "+modeName(actualMode));}
                 if(fresh){
@@ -210,7 +221,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 if(elapsed>=1000000000L){
                     double seconds=elapsed/1e9;
                     String speed=guest==0?"Booting":String.format(java.util.Locale.ROOT,"%.0f%%",100000.0*Math.max(0,guest-statsGuest)/elapsed);
-                    performanceText=String.format(java.util.Locale.ROOT,"%s · %s · %.1f FPS",(directVideo?"GPU direct":modeName(actualMode))+" "+actualScale+"x",speed,rendered/seconds)+"\n"+audio.stats();
+                    performanceText=String.format(java.util.Locale.ROOT,"%s · %s · %.1f FPS",(directVideo?(actualMode==3?"Vulkan direct":"GPU direct"):modeName(actualMode))+" "+actualScale+"x",speed,rendered/seconds)+"\n"+audio.stats();
                     rendered=0;statsGuest=guest;statsStart=now;if(showStats)view.postInvalidateOnAnimation();
                 }
                 // The native guest clock is the only speed limiter. Do not
@@ -234,7 +245,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     private void showMenu(){
         if(view.editing){view.endEdit(true);menu.setText("⋯");paused=false;return;}
         paused=true;clearInput();
-        String[] labels={"Resume","Edit screen & controls","Analog settings",hideControls?"Show touch controls":"Hide touch controls",muted?"Unmute":"Mute",showStats?"Hide performance stats":"Show performance stats",directPreferred?"Use compatibility video":"Use direct GPU video","Return to library"};
+        String[] labels={"Resume","Edit screen & controls","Analog settings",hideControls?"Show touch controls":"Hide touch controls",muted?"Unmute":"Mute",showStats?"Hide performance stats":"Show performance stats",actualMode==3?"Vulkan video (restart to change)":directPreferred?"Use compatibility video":"Use direct GPU video","Return to library"};
         final boolean[] nested={false};
         AlertDialog d=new AlertDialog.Builder(this).setTitle(title).setItems(labels,(dialog,i)->{
             if(i==1){view.beginEdit();menu.setText("Done");}
@@ -243,6 +254,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             else if(i==4)muted=!muted;
             else if(i==5){showStats=!showStats;view.invalidate();}
             else if(i==6){
+                if(actualMode==3){Toast.makeText(this,"Select OpenGL in the library to change video path.",Toast.LENGTH_LONG).show();return;}
                 directPreferred=!directPreferred;
                 getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putBoolean("direct_video",directPreferred).apply();
                 synchronized(surfaceLock){surfaceGeneration++;}

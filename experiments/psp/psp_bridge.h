@@ -20,6 +20,7 @@ int oe_psp_direct_frame(void);
 #ifdef __ANDROID__
 /* Transfers ownership of one acquired ANativeWindow reference to the bridge. */
 void oe_psp_set_window(void *window);
+void oe_psp_set_initial_window(void *window);
 #endif
 const uint32_t *oe_psp_pixels(void);
 const int16_t *oe_psp_audio(void);

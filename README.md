@@ -1,4 +1,4 @@
-# Open Emu • v0.12.2
+# Open Emu • v0.12.3
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -192,3 +192,6 @@ Per-game Performance settings select 1x–4x internal resolution, applied on nex
 
 ## v0.12.2 — Vulkan feasibility and device diagnostic
 PSP game overflow > Vulkan diagnostic performs an opt-in native Android test in a separate private process. It dynamically loads Vulkan, creates an instance and Android surface, selects a graphics/compute/present queue, creates a logical device and swapchain, clears an image, waits on a fence and presents it. Reports GPU/API/driver, queue family, surface size and result; copy report for debugging. Android 23 and missing Vulkan remain supported through OpenGL. This is NOT a PPSSPP Vulkan backend or game performance measurement. The next backend step requires libretro v5 image exchange, v1 device negotiation, synchronization and device validation; OpenGL/JIT remains unchanged. No ROM/save access. Host tests check swapchain geometry and capability selection; hardware test must run on the phone.
+
+## v0.12.3 — Experimental Vulkan gameplay bridge
+Adds an opt-in Vulkan + JIT profile at 1x, using pinned PPSSPP v1 negotiation/v5 image exchange and an Android swapchain. The frontend blits GPU images with explicit image barriers, queue locking, fences and synchronous presentation. OpenGL remains default and supports 1x–4x. Vulkan preflight failures fall back to OpenGL; failed sessions retry a safer backend on reopening. Surface loss requires reopening; direct-video toggle is GLES only. This is experimental code, not certified on a real device. Diagnostic pass is recommended but does not guarantee game compatibility. No ROM/save migration. The host policy and fallback tests do not exercise real Vulkan rendering.

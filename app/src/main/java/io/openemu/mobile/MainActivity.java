@@ -506,10 +506,10 @@ public final class MainActivity extends Activity {
     private void showPspPerformance(PspLinks.Game game){
         LinearLayout form=vertical();form.setPadding(dp(18),dp(10),dp(18),dp(10));form.setBackgroundColor(BG);
         add(form,secondary("Settings apply next launch. OpenGL uses the GPU; JIT accelerates PSP CPU execution. Compatibility uses the previous software interpreter. After an interrupted session the next launch can fall back to a safer mode."),10);
-        Spinner mode=profileChoice(form,"Emulation mode",new String[]{"Compatibility (software + interpreter)","Fast CPU (software + JIT)","Hardware (OpenGL + JIT)"},Math.max(0,Math.min(2,getPreferences(0).getInt("psp_mode_"+game.id,2))));
+        Spinner mode=profileChoice(form,"Emulation mode",new String[]{"Compatibility (software + interpreter)","Fast CPU (software + JIT)","Hardware (OpenGL + JIT)","Experimental (Vulkan + JIT, 1×)"},Math.max(0,Math.min(3,getPreferences(0).getInt("psp_mode_"+game.id,2))));
         Spinner skip=profileChoice(form,"Frame skipping",new String[]{"Off (recommended)","Skip 1 frame","Skip 2 frames"},Math.max(0,Math.min(2,getPreferences(0).getInt("psp_skip_"+game.id,0))));
         Spinner scale=profileChoice(form,"Internal resolution",new String[]{"1× · 480 × 272 (native)","2× · 960 × 544","3× · 1440 × 816","4× · 1920 × 1088"},Math.max(0,Math.min(3,getPreferences(0).getInt("psp_scale_"+game.id,1)-1)));
-        add(form,secondary("Higher resolution improves 3D detail but increases GPU work. Hardware mode only; software uses 1×. If high resolution fails, the next launch tries 1×. Changes apply when reopening the game."),8);
+        add(form,secondary("OpenGL supports 1×–4×. Vulkan is experimental, uses 1× and may require reopening after a surface change or driver error. Run Vulkan diagnostic first. Software uses 1×. Changes apply on reopening."),8);
         add(form,secondary("Frame skipping can improve emulation speed but reduces visual smoothness. Try hardware mode first."),8);
         new AlertDialog.Builder(this).setTitle("PSP performance").setView(form).setPositiveButton("Apply",(d,w)->{
             getPreferences(0).edit().putInt("psp_mode_"+game.id,mode.getSelectedItemPosition()).putInt("psp_skip_"+game.id,skip.getSelectedItemPosition()).putInt("psp_scale_"+game.id,scale.getSelectedItemPosition()+1).apply();

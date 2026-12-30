@@ -150,4 +150,83 @@ patch("libretro/libretro.cpp",
 patch("libretro/libretro.cpp",
       "   useEmuThread              = ctx->GetGPUCore() == GPUCORE_GLES;",
       "   useEmuThread              = ctx->GetGPUCore() == GPUCORE_GLES;\n   Libretro::openemu_guest_pacer.reset();")
-print("PPSSPP boot, synchronized audio and real-time guest clock patches applied")
+# Exact pinned Vulkan ABI for the Android frontend. Remove only the upstream
+# internal graphics-context includes, keep the full licensed interface.
+abi = (root / "libretro/libretro_vulkan.h").read_text()
+abi = abi.replace('#include "ext/vulkan/vulkan.h"', '#include <vulkan/vulkan.h>')
+abi = abi.replace('#include "libretro.h"', '#include "libretro/libretro.h"')
+abi = abi.replace('#include "LibretroGraphicsContext.h"', '')
+(root / "libretro/openemu_vulkan_abi.h").write_text(abi)
+
+# Vulkan negotiation needs to initialize the native loader before installing
+# PPSSPP's libretro wrappers. Don't use a failed context.
+patch("libretro/LibretroVulkanContext.cpp",
+      "\tinit_glslang();\n\n\tvk = new VulkanContext();",
+      """\tstd::string error;
+\tif (!VulkanLoad(&error))
+\t\treturn false;
+\tinit_glslang();
+
+\tvk = new VulkanContext();""")
+patch("libretro/LibretroVulkanContext.cpp",
+      "\tvk->CreateInstance({});",
+      """\tif (vk->CreateInstance({}) != VK_SUCCESS) {
+\t\tdelete vk;
+\t\tvk = nullptr;
+\t\tfinalize_glslang();
+\t\tvk_libretro_shutdown();
+\t\treturn false;
+\t}""")
+patch("libretro/LibretroVulkanContext.cpp",
+      "\tvk->CreateDevice(physical_device);",
+      """\tif (physical_device < 0 || vk->CreateDevice(physical_device) != VK_SUCCESS) {
+\t\tvk->DestroyInstance();
+\t\tdelete vk;
+\t\tvk = nullptr;
+\t\tfinalize_glslang();
+\t\tvk_libretro_shutdown();
+\t\treturn false;
+\t}""")
+# Before context_reset the interface is not yet installed. Core teardown and
+# failed negotiation must not dereference a null interface in queue wrappers.
+for line in ("\tvulkan->lock_queue(vulkan->handle);", "\tvulkan->unlock_queue(vulkan->handle);"):
+    p = root / "libretro/libretro_vulkan.cpp"
+    text = p.read_text()
+    text = text.replace(line, "\tif (vulkan) " + line.strip())
+    p.write_text(text)
+# A frame skip or failed first draw must not indefinitely block retro_run.
+patch("libretro/LibretroVulkanContext.cpp",
+      "void vk_libretro_wait_for_presentation();",
+      "bool vk_libretro_wait_for_presentation();")
+patch("libretro/LibretroVulkanContext.cpp",
+      "\tvk_libretro_wait_for_presentation();\n\tLibretroHWRenderContext::SwapBuffers();",
+      """\tif (vk_libretro_wait_for_presentation())
+\t\tLibretroHWRenderContext::SwapBuffers();
+\telse
+\t\tvideo_cb(nullptr, PSP_CoreParameter().pixelWidth, PSP_CoreParameter().pixelHeight, 0);""")
+patch("libretro/libretro_vulkan.cpp",
+      "#include <condition_variable>",
+      "#include <condition_variable>\n#include <chrono>")
+patch("libretro/libretro_vulkan.cpp",
+      """void vk_libretro_wait_for_presentation() {
+\tstd::unique_lock<std::mutex> lock(chain.mutex);
+\tif (chain.current_index < 0)
+\t\tchain.condVar.wait(lock);
+#if 0
+\tchain.current_index = -1;
+\tchain.condVar.notify_all();
+#endif
+}""",
+      """bool vk_libretro_wait_for_presentation() {
+\tstd::unique_lock<std::mutex> lock(chain.mutex);
+\tif (!chain.condVar.wait_for(lock, std::chrono::milliseconds(100), []{ return chain.current_index >= 0; }))
+\t\treturn false;
+\tchain.current_index = -1;
+\treturn true;
+}""")
+patch("libretro/libretro_vulkan.cpp",
+      """\t\tvkDestroyImage(device, chain.images[i].handle, pAllocator);
+\t\tvkDestroyImageView(device, chain.images[i].retro_image.image_view, pAllocator);""",
+      """\t\tvkDestroyImageView(device, chain.images[i].retro_image.image_view, pAllocator);
+\t\tvkDestroyImage(device, chain.images[i].handle, pAllocator);""")
+print("PPSSPP boot, audio, guest clock and experimental Vulkan patches applied")

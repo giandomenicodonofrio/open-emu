@@ -13,6 +13,8 @@
 #include "psp_egl.h"
 #include "openemu_realtime.h"
 #include "psp_resolution.h"
+#include "psp_vk_policy.h"
+#include "psp_vulkan.h"
 
 namespace {
 constexpr unsigned W=480,H=272;
@@ -84,25 +86,35 @@ bool env(unsigned cmd,void *data){
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:if(data){static_cast<retro_log_callback*>(data)->log=log_message;return true;}return false;
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:if(data){*static_cast<const char**>(data)=sys.c_str();return true;}return false;
     case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:if(data){*static_cast<const char**>(data)=save.c_str();return true;}return false;
-    case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:if(data){*static_cast<retro_hw_context_type*>(data)=actual_mode==2?RETRO_HW_CONTEXT_OPENGLES3:RETRO_HW_CONTEXT_NONE;return true;}return false;
+    case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:if(data){*static_cast<retro_hw_context_type*>(data)=actual_mode==3?RETRO_HW_CONTEXT_VULKAN:actual_mode==2?RETRO_HW_CONTEXT_OPENGLES3:RETRO_HW_CONTEXT_NONE;return true;}return false;
     case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:return timing(static_cast<const retro_system_av_info*>(data));
     case RETRO_ENVIRONMENT_GET_FASTFORWARDING:if(data){*static_cast<bool*>(data)=false;return true;}return false;
     case RETRO_ENVIRONMENT_SET_HW_RENDER:
 #ifdef __ANDROID__
+        if(actual_mode==3)return oe_vk::session&&oe_vk::session->accept_hw(data);
         if(actual_mode==2&&oe_gl::negotiate(data))return true;
         if(actual_mode==2){actual_mode=1;actual_scale=1;}
 #endif
         return false;
+#ifdef __ANDROID__
+    case RETRO_ENVIRONMENT_SET_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE:
+        return actual_mode==3&&oe_vk::session&&oe_vk::session->accept_negotiation(data);
+    case RETRO_ENVIRONMENT_GET_HW_RENDER_INTERFACE:
+        if(actual_mode==3&&oe_vk::session&&oe_vk::session->iface.device&&data){
+            *static_cast<const retro_hw_render_interface**>(data)=reinterpret_cast<const retro_hw_render_interface*>(&oe_vk::session->iface);return true;
+        }
+        return false;
+#endif
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:return data&&*static_cast<retro_pixel_format*>(data)==RETRO_PIXEL_FORMAT_XRGB8888;
     case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:if(data){*static_cast<bool*>(data)=false;return true;}return false;
     case RETRO_ENVIRONMENT_GET_VARIABLE:{
         if(!data)return false;
         auto *v=static_cast<retro_variable*>(data);v->value=nullptr;
         if(!v->key)return false;
-        if(!strcmp(v->key,"ppsspp_backend"))v->value=actual_mode==2?"opengl":"none";
+        if(!strcmp(v->key,"ppsspp_backend"))v->value=actual_mode==3?"vulkan":actual_mode==2?"opengl":"none";
         else if(!strcmp(v->key,"ppsspp_cpu_core"))v->value=actual_mode>0?"JIT":"Interpreter";
         else if(!strcmp(v->key,"ppsspp_internal_resolution"))v->value=oe_resolution::option(actual_scale);
-        else if(!strcmp(v->key,"ppsspp_software_rendering"))v->value=actual_mode==2?"disabled":"enabled";
+        else if(!strcmp(v->key,"ppsspp_software_rendering"))v->value=actual_mode>=2?"disabled":"enabled";
         else if(!strcmp(v->key,"ppsspp_fast_memory"))v->value="disabled";
         else if(!strcmp(v->key,"ppsspp_locked_cpu_speed"))v->value="0";
         // Java maps the stick once, including radial dead zone and response.
@@ -132,8 +144,8 @@ void video(const void *data,unsigned w,unsigned h,size_t pitch){
     else if(w!=W||h!=H)return;
     if(data==RETRO_HW_FRAME_BUFFER_VALID){
 #ifdef __ANDROID__
-        direct_frame=oe_gl::present(w,h);
-        if(!direct_frame&&!oe_gl::read(pixels,w,h))return;
+        if(actual_mode==3){direct_frame=oe_vk::session&&oe_vk::session->present(w,h);if(!direct_frame)return;}
+        else{direct_frame=oe_gl::present(w,h);if(!direct_frame&&!oe_gl::read(pixels,w,h))return;}
 #else
         return;
 #endif
@@ -176,7 +188,7 @@ void oe_psp_set_trace(const char *path){
     std::lock_guard<std::mutex> guard(trace_mutex);trace_path=path?path:"";trace_bytes=0;
     if(!trace_path.empty()){FILE *f=fopen(trace_path.c_str(),"w");if(f)fclose(f);}
 }
-void oe_psp_configure(int mode,int skip){if(!handle){requested_mode=std::max(0,std::min(2,mode));frame_skip=std::max(0,std::min(2,skip));}}
+void oe_psp_configure(int mode,int skip){if(!handle){requested_mode=std::max(0,std::min(3,mode));frame_skip=std::max(0,std::min(2,skip));}}
 void oe_psp_configure_scale(int scale){if(!handle)requested_scale=oe_resolution::clamp(scale);}
 int oe_psp_actual_scale(){return actual_scale;}
 int oe_psp_actual_mode(){return actual_mode;}
@@ -184,7 +196,13 @@ uint64_t oe_psp_period(){return period;}
 uint64_t oe_psp_guest_time_us(){return guest_elapsed.load(std::memory_order_relaxed);}
 int oe_psp_attach(const char *library,const char *system_dir,const char *save_dir){
     if(handle||!library||!system_dir||!save_dir)return -1;
-    actual_mode=requested_mode;actual_scale=oe_resolution::effective(actual_mode,requested_scale);period=16683333;video_started=false;guest_elapsed=0;
+    actual_mode=requested_mode;
+#ifdef __ANDROID__
+    if(actual_mode==3&&!oe_vk::begin()){trace("Vulkan preflight failed: OpenGL fallback");actual_mode=2;}
+#else
+    if(actual_mode==3)actual_mode=2;
+#endif
+    actual_scale=oe_resolution::effective(actual_mode,requested_scale);period=16683333;video_started=false;guest_elapsed=0;
     if(actual_mode==2){
 #ifdef __ANDROID__
         if(!oe_gl::open(oe_resolution::width(actual_scale),oe_resolution::height(actual_scale))){
@@ -197,12 +215,12 @@ int oe_psp_attach(const char *library,const char *system_dir,const char *save_di
         actual_mode=1;actual_scale=1;
 #endif
     }
-    trace(actual_mode==2?"OpenGL ES + JIT":actual_mode==1?"Software + JIT":"Software + Interpreter");
+    trace(actual_mode==3?"Vulkan + JIT (experimental)":actual_mode==2?"OpenGL ES + JIT":actual_mode==1?"Software + JIT":"Software + Interpreter");
     trace(oe_resolution::option(actual_scale));
     trace("dlopen PPSSPP");owner=std::this_thread::get_id();handle=dlopen(library,RTLD_NOW|RTLD_LOCAL);
     if(!handle){const char *err=dlerror();trace(err?err:"dlopen failed");
 #ifdef __ANDROID__
-        oe_gl::close();
+        oe_gl::close();oe_vk::close();
 #endif
         return -2;
     }
@@ -228,6 +246,11 @@ int oe_psp_open(const char *game_path){
     if(loaded){
         retro_system_av_info av={};core.av(&av);if(!timing(&av))return -6;
 #ifdef __ANDROID__
+        if(actual_mode==3){
+            trace("Negotiating PPSSPP Vulkan device and swapchain");
+            if(!oe_vk::session||!oe_vk::session->initialize()){if(oe_vk::session)trace(oe_vk::session->error);return -9;}
+            trace("Vulkan v5 interface and context reset completed");
+        }
         if(actual_mode==2){
             if(!oe_gl::accepted){actual_mode=1;actual_scale=1;trace("Core did not negotiate hardware rendering");}
             else{trace("Initializing GLES context");if(!oe_gl::reset())return -7;trace("GLES context ready");}
@@ -243,6 +266,7 @@ int oe_psp_frame(uint16_t buttons,int16_t analog_x,int16_t analog_y){
     core.run();
 #ifdef __ANDROID__
     if(oe_gl::context_lost)return -8;
+    if(actual_mode==3&&(!oe_vk::session||oe_vk::session->failed)){if(oe_vk::session)trace(oe_vk::session->error);return -9;}
 #endif
     if(calls<3){trace("retro_run complete");++calls;}
     return shutdown_requested?-2:0;
@@ -250,6 +274,7 @@ int oe_psp_frame(uint16_t buttons,int16_t analog_x,int16_t analog_y){
 int oe_psp_direct_frame(){return direct_frame?1:0;}
 #ifdef __ANDROID__
 void oe_psp_set_window(void *window){oe_gl::set_window(static_cast<ANativeWindow*>(window));}
+void oe_psp_set_initial_window(void *window){oe_vk::set_window(static_cast<ANativeWindow*>(window));}
 #endif
 const uint32_t *oe_psp_pixels(){return pixels;}
 const int16_t *oe_psp_audio(){return audio;}
@@ -259,9 +284,9 @@ void oe_psp_close(){
     if(!same_thread())return;
     trace("Closing PSP core");if(loaded)core.unload();
     if(initialized)core.deinit();
-    dlclose(handle);handle=nullptr;core=Core{};initialized=attempted=loaded=false;shutdown_requested=false;
-#ifdef __ANDROID__
-    oe_gl::close();
+    #ifdef __ANDROID__
+    oe_vk::close();oe_gl::close();
 #endif
+    dlclose(handle);handle=nullptr;core=Core{};initialized=attempted=loaded=false;shutdown_requested=false;
     samples=0;frames=0;keys=0;ax=ay=0;sys.clear();save.clear();path.clear();trace("Core closed");
 }
