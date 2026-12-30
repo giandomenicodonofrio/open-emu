@@ -5,17 +5,20 @@ import java.util.List;
 
 /** Shared menu policy. No Android dependency, no core-specific magic indices. */
 final class PlayerMenuModel {
-    enum Action { RESUME, PAUSE, SAVES, SPEED, EDIT, TOUCH, SETTINGS, CONTROLLER, AUDIO, STATS, REPORT, VIDEO, FULLSCREEN, ORIENTATION, HELP, EXIT, CANCEL }
+    enum Action { RESUME, PAUSE, SAVES, SPEED, EDIT, TOUCH, LAYOUT, SETTINGS, CONTROLLER, AUDIO, STATS, REPORT, VIDEO, FULLSCREEN, ORIENTATION, HELP, EXIT, CANCEL }
     static final class Entry {
         final Action action;final String label;
         Entry(Action action,String label){this.action=action;this.label=label;}
     }
     static final class State {
         final boolean psp,ready,paused,hidden,muted,stats,immersive,landscape;
-        final int speed,mode;final boolean direct;
+        final int speed,mode;final boolean direct,separated;
         State(boolean psp,boolean ready,boolean paused,boolean hidden,boolean muted,boolean stats,boolean immersive,boolean landscape,int speed,int mode,boolean direct){
+            this(psp,ready,paused,hidden,muted,stats,immersive,landscape,speed,mode,direct,true);
+        }
+        State(boolean psp,boolean ready,boolean paused,boolean hidden,boolean muted,boolean stats,boolean immersive,boolean landscape,int speed,int mode,boolean direct,boolean separated){
             this.psp=psp;this.ready=ready;this.paused=paused;this.hidden=hidden;this.muted=muted;this.stats=stats;
-            this.immersive=immersive;this.landscape=landscape;this.speed=speed;this.mode=mode;this.direct=direct;
+            this.immersive=immersive;this.landscape=landscape;this.speed=speed;this.mode=mode;this.direct=direct;this.separated=separated;
         }
     }
     private static void add(List<Entry> entries,Action action,String label){entries.add(new Entry(action,label));}
@@ -28,6 +31,7 @@ final class PlayerMenuModel {
             if(!s.psp)add(entries,Action.SAVES,"Saves");
             add(entries,Action.EDIT,"Edit screen & controls");
             add(entries,Action.TOUCH,s.hidden?"Show touch controls":"Hide touch controls");
+            if(s.psp)add(entries,Action.LAYOUT,s.separated?"Use custom / overlay layout":"Use separate controls");
             add(entries,Action.SETTINGS,s.psp?"Controls & appearance":"Display & input settings");
             if(!s.psp)add(entries,Action.CONTROLLER,"Physical controller settings");
             add(entries,Action.AUDIO,s.muted?"Unmute audio":"Mute audio");
@@ -49,12 +53,15 @@ final class PlayerMenuModel {
     static Group group(Action a){
         switch(a){
             case RESUME:case PAUSE:case SAVES:case SPEED:return Group.SESSION;
-            case EDIT:case TOUCH:case SETTINGS:case CONTROLLER:case HELP:return Group.CONTROLS;
+            case EDIT:case TOUCH:case LAYOUT:case SETTINGS:case CONTROLLER:case HELP:return Group.CONTROLS;
             case AUDIO:case VIDEO:case FULLSCREEN:case ORIENTATION:return Group.AUDIO_VIDEO;
             case STATS:case REPORT:return Group.DIAGNOSTICS;
             case EXIT:case CANCEL:return Group.LIBRARY;
             default:throw new AssertionError(a);
         }
+    }
+    static boolean quick(Action a){
+        return a==Action.PAUSE||a==Action.SAVES||a==Action.EDIT||a==Action.TOUCH||a==Action.LAYOUT||a==Action.AUDIO;
     }
     static boolean restorePaused(boolean wasPaused,Action action){
         if(action==Action.RESUME)return false;

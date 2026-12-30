@@ -2,52 +2,95 @@ package io.openemu.mobile;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
+import java.util.ArrayList;
 import java.util.List;
 
-/** Shared grouped pause panel. Activities retain core ownership. */
+/** Compact game-first pause dashboard. Only the chosen action reaches the player. */
 final class UniversalPlayerChrome {
+    interface TabSelection {void accept(int tab);}
     interface Selection {void selected(PlayerMenuModel.Action action);}
     private static int dp(Activity a,int n){return ProductUi.dp(a,n);}
     static Button attachMenu(Activity a,FrameLayout root,View.OnClickListener click){
         Button b=ProductUi.button(a,"Ⅱ",click);b.setTextSize(22);b.setPadding(0,0,0,0);
-        b.setBackground(ProductUi.ripple(a,0xd9242a35,DesignTokens.CONTROL_RADIUS,true));
+        b.setBackground(ProductUi.ripple(a,0xff242a35,DesignTokens.CONTROL_RADIUS,true));
         b.setContentDescription("Pause and open player menu");
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(a,48),dp(a,48),Gravity.TOP|Gravity.RIGHT);
         lp.topMargin=dp(a,4);lp.rightMargin=dp(a,4);root.addView(b,lp);return b;
     }
+    private static LinearLayout vertical(Activity a){LinearLayout l=new LinearLayout(a);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    private static LinearLayout row(Activity a){LinearLayout l=new LinearLayout(a);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+    private static String detail(PlayerMenuModel.Action action){
+        switch(action){
+            case EDIT:return "Move or resize the screen and buttons";
+            case LAYOUT:return "Switch display and touch-control arrangement";
+            case TOUCH:return "Use a physical controller or touch buttons";
+            case SAVES:return "Manage game progress";
+            case SETTINGS:return "Tune display or touch response";
+            case REPORT:return "Inspect recent performance measurements";
+            case VIDEO:return "Switch GPU presentation path";
+            default:return null;
+        }
+    }
     static AlertDialog menu(Activity a,String title,String system,PlayerMenuModel.State state,Selection selection){
         List<PlayerMenuModel.Entry> entries=PlayerMenuModel.entries(state);
         final PlayerMenuModel.Action[] action={PlayerMenuModel.Action.CANCEL};
-        LinearLayout content=SettingsUi.form(a);
-        TextView tag=ProductUi.text(a,system+" · "+(state.ready?"Paused":"Preparing game"),13,DesignTokens.ACCENT,true);content.addView(tag);
-        TextView name=ProductUi.text(a,title,24,DesignTokens.TEXT,true);name.setPadding(0,dp(a,6),0,dp(a,12));content.addView(name);
-        AlertDialog dialog=new AlertDialog.Builder(a).setView(SettingsUi.scroll(content)).setNegativeButton("Close",null).create();
-        for(PlayerMenuModel.Entry e:entries)if(e.action==PlayerMenuModel.Action.RESUME){
-            Button resume=ProductUi.button(a,"Resume game",v->{action[0]=e.action;dialog.dismiss();});ProductUi.primary(resume);content.addView(resume,new LinearLayout.LayoutParams(-1,-2));
-        }
-        String[] groups={"Session","Controls","Audio & video","Diagnostics","Library"};
-        for(PlayerMenuModel.Group group:PlayerMenuModel.Group.values()){
-            boolean heading=false;
+        LinearLayout content=vertical(a);content.setPadding(dp(a,12),dp(a,10),dp(a,12),dp(a,10));
+        content.setBackground(ProductUi.shape(a,DesignTokens.BACKGROUND,20,true));
+        LinearLayout header=row(a),words=vertical(a);
+        TextView tag=ProductUi.text(a,system+"  ·  "+(state.ready?"PAUSED":"PREPARING"),12,DesignTokens.ACCENT,true);
+        TextView name=ProductUi.text(a,title,20,DesignTokens.TEXT,true);name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);
+        words.addView(tag);words.addView(name);header.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        AlertDialog dialog=new AlertDialog.Builder(a).setView(content).create();
+        Button close=ProductUi.button(a,"×",v->dialog.dismiss());close.setTextSize(22);close.setContentDescription("Close pause menu");
+        header.addView(close,new LinearLayout.LayoutParams(dp(a,48),dp(a,48)));content.addView(header);
+        LinearLayout tabs=row(a);HorizontalScrollView strip=new HorizontalScrollView(a);strip.setHorizontalScrollBarEnabled(false);strip.addView(tabs);
+        LinearLayout.LayoutParams stripLp=new LinearLayout.LayoutParams(-1,-2);stripLp.topMargin=dp(a,8);content.addView(strip,stripLp);
+        ScrollView scroll=new ScrollView(a);scroll.setFillViewport(false);LinearLayout items=vertical(a);scroll.addView(items);
+        int height=a.getResources().getConfiguration().screenHeightDp;
+        int available=Math.max(76,Math.min(340,height-192));
+        LinearLayout.LayoutParams scrollLp=new LinearLayout.LayoutParams(-1,dp(a,available));scrollLp.topMargin=dp(a,8);content.addView(scroll,scrollLp);
+        final String[] names={"Quick","Controls","Audio/video","Advanced"};
+        final ArrayList<Button> chips=new ArrayList<>();
+        final TabSelection render=tab->{
+            for(int i=0;i<chips.size();i++){Button b=chips.get(i);boolean active=i==tab;b.setSelected(active);b.setTextColor(active?DesignTokens.ON_ACCENT:DesignTokens.SECONDARY);b.setBackground(ProductUi.ripple(a,active?DesignTokens.ACCENT:DesignTokens.SURFACE,12,false));}
+            items.removeAllViews();
             for(PlayerMenuModel.Entry e:entries){
-                if(e.action==PlayerMenuModel.Action.RESUME||PlayerMenuModel.group(e.action)!=group)continue;
-                if(!heading){SettingsUi.section(content,groups[group.ordinal()]);heading=true;}
-                View item;
-                if(e.action==PlayerMenuModel.Action.EXIT){
-                    Button exit=ProductUi.button(a,e.label,v->{action[0]=e.action;dialog.dismiss();});ProductUi.danger(exit);item=exit;
-                }else item=SettingsUi.row(a,e.label,null,v->{action[0]=e.action;dialog.dismiss();});
-                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(a,4);content.addView(item,lp);
+                if(e.action==PlayerMenuModel.Action.RESUME||e.action==PlayerMenuModel.Action.EXIT)continue;
+                PlayerMenuModel.Group group=PlayerMenuModel.group(e.action);
+                boolean visible=tab==0?PlayerMenuModel.quick(e.action):tab==1?group==PlayerMenuModel.Group.CONTROLS:tab==2?group==PlayerMenuModel.Group.AUDIO_VIDEO:group==PlayerMenuModel.Group.DIAGNOSTICS||group==PlayerMenuModel.Group.SESSION&&!PlayerMenuModel.quick(e.action);
+                if(!visible)continue;
+                View item=SettingsUi.row(a,e.label,tab==0?null:detail(e.action),v->{action[0]=e.action;dialog.dismiss();});
+                item.setMinimumHeight(dp(a,48));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(a,4);items.addView(item,lp);
             }
-        }
-        // Animate only dialog content, never the underlying game surface.
-        if(dialog.getWindow()!=null)dialog.getWindow().setWindowAnimations(0);
-        dialog.setOnShowListener(d->MotionUi.panel(a,content));
-        // Dispatch after dismissal, preserving the previous pause state on cancellation.
+            if(items.getChildCount()==0)items.addView(ProductUi.text(a,state.ready?"No options in this section":"Game is still preparing.",14,DesignTokens.SECONDARY,false));
+            scroll.scrollTo(0,0);
+        };
+        for(int i=0;i<names.length;i++){final int index=i;Button b=ProductUi.button(a,names[i],v->render.accept(index));b.setContentDescription(names[i]+" pause menu options");chips.add(b);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(a,48));lp.rightMargin=dp(a,4);tabs.addView(b,lp);}
+        render.accept(0);
+        LinearLayout footer=row(a);LinearLayout.LayoutParams footLp=new LinearLayout.LayoutParams(-1,-2);footLp.topMargin=dp(a,8);
+        Button exit=ProductUi.button(a,"Library",v->{action[0]=PlayerMenuModel.Action.EXIT;dialog.dismiss();});ProductUi.danger(exit);exit.setContentDescription("Return to library");
+        footer.addView(exit,new LinearLayout.LayoutParams(dp(a,96),-2));
+        if(state.ready){Button resume=ProductUi.button(a,"▶  Resume game",v->{action[0]=PlayerMenuModel.Action.RESUME;dialog.dismiss();});ProductUi.primary(resume);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(a,8);footer.addView(resume,lp);}
+        content.addView(footer,footLp);
+        dialog.setOnShowListener(d->{
+            Window window=dialog.getWindow();
+            if(window!=null){window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));window.setWindowAnimations(0);window.setDimAmount(.60f);
+                int width=a.getResources().getConfiguration().screenWidthDp;
+                window.setLayout(dp(a,Math.max(220,Math.min(560,width-20))),-2);}
+            MotionUi.panel(a,content);
+        });
         dialog.setOnDismissListener(d->{MotionUi.finish(content);if(!a.isFinishing()&&!a.isDestroyed())selection.selected(action[0]);});
         return dialog;
     }

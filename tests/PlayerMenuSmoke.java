@@ -19,6 +19,8 @@ public final class PlayerMenuSmoke {
             check(retro.contains(a)&&psp.contains(a),"shared "+a);
         check(retro.contains(PlayerMenuModel.Action.SAVES)&&!psp.contains(PlayerMenuModel.Action.SAVES),"no unsupported PSP save states");
         check(retro.contains(PlayerMenuModel.Action.SPEED)&&!psp.contains(PlayerMenuModel.Action.SPEED),"no PSP speed switch");
+        check(psp.contains(PlayerMenuModel.Action.LAYOUT)&&!retro.contains(PlayerMenuModel.Action.LAYOUT),"PSP separate controls switch");
+        check(PlayerMenuModel.quick(PlayerMenuModel.Action.LAYOUT)&&!PlayerMenuModel.quick(PlayerMenuModel.Action.REPORT),"quick menu avoids diagnostics");
         check(psp.contains(PlayerMenuModel.Action.VIDEO)&&!actions(state(true,true,false,3)).contains(PlayerMenuModel.Action.VIDEO),"GLES-only toggle");
         check(actions(state(true,false,false,2)).equals(EnumSet.of(PlayerMenuModel.Action.EXIT)),"loading menu");
         check(!actions(state(false,true,true,0)).contains(PlayerMenuModel.Action.PAUSE),"already paused");
