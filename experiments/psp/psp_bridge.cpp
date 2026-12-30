@@ -11,6 +11,7 @@
 #include <atomic>
 #include <cmath>
 #include "psp_egl.h"
+#include "openemu_realtime.h"
 
 namespace {
 constexpr unsigned W=480,H=272;
@@ -36,6 +37,7 @@ bool initialized=false,attempted=false,loaded=false;
 std::atomic<bool> shutdown_requested{false},video_started{false};
 int requested_mode=0,actual_mode=0,frame_skip=0;
 uint64_t period=16683333;
+std::atomic<uint64_t> guest_elapsed{0};
 const char *skip_value(){return frame_skip==2?"2":frame_skip==1?"1":"0";}
 bool timing(const retro_system_av_info *av){
     if(!av||av->geometry.base_width!=W||av->geometry.base_height!=H||!std::isfinite(av->timing.fps)||av->timing.fps<15||av->timing.fps>120||std::abs(av->timing.sample_rate-44100.0)>1)return false;
@@ -73,6 +75,9 @@ void log_message(retro_log_level level,const char *fmt,...){
 }
 bool env(unsigned cmd,void *data){
     switch(cmd){
+    case oe_realtime::GUEST_TIME:
+        if(data){uint64_t delta=*static_cast<const uint64_t*>(data);if(delta>0&&delta<=2000000){guest_elapsed.fetch_add(delta,std::memory_order_relaxed);return true;}}
+        return false;
     case RETRO_ENVIRONMENT_SHUTDOWN:shutdown_requested=true;return true;
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:if(data){static_cast<retro_log_callback*>(data)->log=log_message;return true;}return false;
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:if(data){*static_cast<const char**>(data)=sys.c_str();return true;}return false;
@@ -97,6 +102,7 @@ bool env(unsigned cmd,void *data){
         else if(!strcmp(v->key,"ppsspp_internal_resolution"))v->value="480x272";
         else if(!strcmp(v->key,"ppsspp_software_rendering"))v->value=actual_mode==2?"disabled":"enabled";
         else if(!strcmp(v->key,"ppsspp_fast_memory"))v->value="disabled";
+        else if(!strcmp(v->key,"ppsspp_locked_cpu_speed"))v->value="0";
         else if(!strcmp(v->key,"ppsspp_frameskip"))v->value=skip_value();
         else if(!strcmp(v->key,"ppsspp_frameskiptype"))v->value="Number of frames";
         else if(!strcmp(v->key,"ppsspp_auto_frameskip"))v->value="disabled";
@@ -163,9 +169,10 @@ void oe_psp_set_trace(const char *path){
 void oe_psp_configure(int mode,int skip){if(!handle){requested_mode=std::max(0,std::min(2,mode));frame_skip=std::max(0,std::min(2,skip));}}
 int oe_psp_actual_mode(){return actual_mode;}
 uint64_t oe_psp_period(){return period;}
+uint64_t oe_psp_guest_time_us(){return guest_elapsed.load(std::memory_order_relaxed);}
 int oe_psp_attach(const char *library,const char *system_dir,const char *save_dir){
     if(handle||!library||!system_dir||!save_dir)return -1;
-    actual_mode=requested_mode;period=16683333;video_started=false;
+    actual_mode=requested_mode;period=16683333;video_started=false;guest_elapsed=0;
     if(actual_mode==2){
 #ifdef __ANDROID__
         if(!oe_gl::open(W,H)){actual_mode=1;trace("GLES3 unavailable: software + JIT");}
@@ -199,7 +206,7 @@ int oe_psp_open(const char *game_path){
     if(!same_thread()||!initialized||attempted||!game_path||!*game_path)return -1;
     path=game_path;retro_game_info info={};info.path=path.c_str();
     std::fill(pixels,pixels+W*H,0xff000000u);frames=0;keys=0;ax=ay=0;
-    calls=0;trace("retro_load_game begin");attempted=true;loaded=core.load(&info);trace(loaded?"retro_load_game accepted":"retro_load_game failed");
+    calls=0;guest_elapsed=0;trace("retro_load_game begin");attempted=true;loaded=core.load(&info);trace(loaded?"retro_load_game accepted":"retro_load_game failed");
     if(loaded){
         retro_system_av_info av={};core.av(&av);if(!timing(&av))return -6;
 #ifdef __ANDROID__

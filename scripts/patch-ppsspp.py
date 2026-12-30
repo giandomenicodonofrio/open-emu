@@ -91,4 +91,63 @@ patch("libretro/libretro.cpp",
          return;
       output_audio_buffer.data = next;
       output_audio_buffer.capacity = capacity;""")
-print("PPSSPP software boot and synchronized audio patches applied")
+# Pace the actual CPU emulation thread using its guest clock. A rendered frame
+# can cover more than one PSP vblank; pacing retro_run at 60 Hz alone is wrong.
+# Keep the helper identical to the one tested by the host timing regression.
+helper = pathlib.Path(__file__).resolve().parent.parent / "experiments/psp/openemu_realtime.h"
+(root / "libretro/openemu_realtime.h").write_bytes(helper.read_bytes())
+patch("libretro/libretro.cpp",
+      "#include <mutex>",
+      "#include <mutex>\n#include <chrono>\n#include <thread>\n#include \"openemu_realtime.h\"")
+patch("libretro/libretro.cpp",
+      """   static std::thread emuThread;
+   static void EmuFrame()
+   {
+      ctx->SetRenderTarget();""",
+      """   static std::thread emuThread;
+   static oe_realtime::Pacer openemu_guest_pacer;
+   static int64_t OpenEmuNowNs() {
+      return std::chrono::duration_cast<std::chrono::nanoseconds>(
+          std::chrono::steady_clock::now().time_since_epoch()).count();
+   }
+   static void EmuFrame()
+   {
+      const int64_t openemu_wall_start = OpenEmuNowNs();
+      const uint64_t openemu_guest_start = CoreTiming::GetGlobalTimeUs();
+      ctx->SetRenderTarget();""")
+patch("libretro/libretro.cpp",
+      """      PSP_RunLoopWhileState();
+      switch (coreState) {""",
+      """      PSP_RunLoopWhileState();
+      const uint64_t openemu_guest_end = CoreTiming::GetGlobalTimeUs();
+      const uint64_t openemu_guest_delta = openemu_guest_end >= openemu_guest_start
+          ? openemu_guest_end - openemu_guest_start : 0;
+      switch (coreState) {""")
+patch("libretro/libretro.cpp",
+      """         ctx->GetDrawContext()->Present(Draw::PresentMode::FIFO, 1);
+      }
+   }
+
+   static void EmuThreadFunc()""",
+      """         ctx->GetDrawContext()->Present(Draw::PresentMode::FIFO, 1);
+      }
+
+      // Let CPU/GPU work overlap, then wait on the CPU emulation thread.
+      // Software rendering runs here on the frontend thread as well.
+      const int64_t openemu_target = openemu_guest_pacer.target(openemu_wall_start, openemu_guest_delta);
+      if (openemu_target > OpenEmuNowNs()) {
+         std::this_thread::sleep_until(std::chrono::steady_clock::time_point(
+             std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                 std::chrono::nanoseconds(openemu_target))));
+      }
+      if (openemu_guest_delta > 0 && openemu_guest_delta <= 2000000) {
+         uint64_t elapsed = openemu_guest_delta;
+         environ_cb(oe_realtime::GUEST_TIME, &elapsed);
+      }
+   }
+
+   static void EmuThreadFunc()""")
+patch("libretro/libretro.cpp",
+      "   useEmuThread              = ctx->GetGPUCore() == GPUCORE_GLES;",
+      "   useEmuThread              = ctx->GetGPUCore() == GPUCORE_GLES;\n   Libretro::openemu_guest_pacer.reset();")
+print("PPSSPP boot, synchronized audio and real-time guest clock patches applied")

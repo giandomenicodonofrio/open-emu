@@ -18,6 +18,7 @@ public final class PspPlayerActivity extends Activity {
     private static native int nativeOpen(String library,String system,String saves,String game,String trace,int mode,int skip);
     private static native int nativeMode();
     private static native long nativePeriod();
+    private static native long nativeGuestTime();
     private static native int nativeFrame(int buttons,int x,int y,int[] pixels,short[] audio);
     private static native void nativeClose();
     private volatile boolean stopping,foreground,paused,focused,ready;
@@ -124,13 +125,13 @@ public final class PspPlayerActivity extends Activity {
             PspDiagnostics.phase(this,"Native load accepted · "+modeName(actualMode));
             audio=new PspAudioOutput();
             int[] pixels=new int[480*272];short[] pcm=new short[16384];
-            long next=System.nanoTime(),statsStart=next;int ticks=0,rendered=0;double expected=0;
+            long statsStart=System.nanoTime(),statsGuest=nativeGuestTime(),lastGuest=statsGuest;int rendered=0;
             ready=true;updateStatus("");boolean first=true;
             if(actualMode!=requestedMode)runOnUiThread(()->Toast.makeText(this,"PSP fallback: "+modeName(actualMode),Toast.LENGTH_LONG).show());
             while(!stopping){
                 if(!foreground||!focused||paused){
                     audio.active(false);
-                    Thread.sleep(25);next=System.nanoTime();statsStart=next;ticks=rendered=0;expected=0;continue;
+                    Thread.sleep(25);statsStart=System.nanoTime();statsGuest=lastGuest=nativeGuestTime();rendered=0;continue;
                 }
                 audio.active(!muted);
                 int analog=touchAnalog!=0?touchAnalog:padAnalog;
@@ -141,17 +142,20 @@ public final class PspPlayerActivity extends Activity {
                 if(first){first=false;PspDiagnostics.phase(this,"Running · "+modeName(actualMode));}
                 if(fresh){synchronized(frameLock){bitmap.setPixels(pixels,0,480,0,0,480,272);}view.postInvalidateOnAnimation();rendered++;}
                 if(count>0&&!muted)audio.offer(pcm,count);
-                long step=nativePeriod();if(step<8000000L||step>70000000L)step=16683333L;
-                ticks++;expected+=step;
+                long guest=nativeGuestTime();
                 long now=System.nanoTime(),elapsed=now-statsStart;
                 if(elapsed>=1000000000L){
                     double seconds=elapsed/1e9;
-                    performanceText=String.format(java.util.Locale.ROOT,"%s · %.0f%% · %.1f FPS",modeName(actualMode),100*expected/elapsed,rendered/seconds)+"\n"+audio.stats();
-                    ticks=rendered=0;expected=0;statsStart=now;if(showStats)view.postInvalidateOnAnimation();
+                    String speed=guest==0?"Booting":String.format(java.util.Locale.ROOT,"%.0f%%",100000.0*Math.max(0,guest-statsGuest)/elapsed);
+                    performanceText=String.format(java.util.Locale.ROOT,"%s · %s · %.1f FPS",modeName(actualMode),speed,rendered/seconds)+"\n"+audio.stats();
+                    rendered=0;statsGuest=guest;statsStart=now;if(showStats)view.postInvalidateOnAnimation();
                 }
-                next+=step;long wait=next-now;
-                if(wait>0)Thread.sleep(wait/1000000L,(int)(wait%1000000L));
-                else if(wait< -step)next=now;
+                // The native guest clock is the only speed limiter. Do not
+                // pace by video callback count; the render thread can finish
+                // before the CPU's paced slice. Yield briefly on no progress.
+                if(guest==0)Thread.sleep(8);
+                else if(guest==lastGuest&&!fresh)Thread.sleep(1);
+                lastGuest=guest;
             }
             clean=true;
         }catch(Exception|LinkageError e){if(!stopping){PspDiagnostics.phase(this,"Player error: "+android.util.Log.getStackTraceString(e));fail(e.getMessage()==null?"Native PSP error":e.getMessage());}}

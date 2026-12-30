@@ -1,4 +1,4 @@
-# Open Emu • v0.11.7
+# Open Emu • v0.11.8
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -171,3 +171,7 @@ The integrated ARM64 APK is built successfully by the previous workflow, but was
 - Synchronize PPSSPP's libretro audio producer and consumer, preserving the old allocation on realloc failure. The GLES core runs emulation on a separate thread; unprotected writes and reads could corrupt PCM or lose samples.
 - Dedicated Android audio thread, stereo PCM FIFO with 80 ms prefill and 250 ms capacity, nonblocking partial writes, 5 ms fades at startup, underrun and overflow, pause/mute flush. Audio is not amplified; renderer and JIT settings unchanged. Extra buffering trades latency for continuity.
 - Performance overlay reports buffered audio milliseconds, software gaps, Android device underruns and dropped stereo frames. Host test covers prefill, stereo ordering, fades and overflow. Actual audio quality requires device testing; sustained slow emulation can still starve the queue.
+
+## v0.11.8 PSP real-time speed fix
+- Pace PPSSPP CPU slices on the native emulation thread using actual guest microseconds from CoreTiming and a monotonic wall clock. A rendered frame may cover multiple vblanks; one fixed Java timer per retro_run call is not a correct speed limiter. The same pacing applies to software and threaded OpenGL modes; the Java loop no longer has a competing frame timer. Small jitter is absorbed, long stalls are not repaid with fast-forward.
+- Performance overlay now reports guest-time / wall-time speed instead of estimating it from retro_run calls. FPS remains output frames per second, independent of emulation speed. Default PSP CPU clock selection, JIT, renderer and buffered audio retained. Tests simulate 60/30/20 FPS, unequal guest durations, slow frames and pause gaps. Device validation remains required.

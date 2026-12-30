@@ -33,3 +33,5 @@ extern "C" JNIEXPORT jint JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativ
 extern "C" JNIEXPORT void JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativeClose(JNIEnv*,jclass){oe_psp_close();}
 extern "C" JNIEXPORT jint JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativeMode(JNIEnv*,jclass){return oe_psp_actual_mode();}
 extern "C" JNIEXPORT jlong JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativePeriod(JNIEnv*,jclass){return static_cast<jlong>(oe_psp_period());}
+
+extern "C" JNIEXPORT jlong JNICALL Java_io_openemu_mobile_PspPlayerActivity_nativeGuestTime(JNIEnv*,jclass){return static_cast<jlong>(oe_psp_guest_time_us());}

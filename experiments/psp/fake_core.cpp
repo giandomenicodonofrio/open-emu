@@ -1,5 +1,6 @@
 // Test fixture only. Never packaged or used as an emulator.
 #include "libretro/libretro.h"
+#include "openemu_realtime.h"
 #include <cassert>
 #include <cstring>
 #include <cstdlib>
@@ -39,6 +40,7 @@ void retro_run(){
     pixels[0]=0x123456;
     if((calls++&1)==0)video(pixels,480,272,480*4);else video(nullptr,480,272,0);
     if(calls==2){retro_system_av_info av={};retro_get_system_av_info(&av);av.timing.fps=30;assert(env(RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO,&av));}
+    uint64_t elapsed=calls%2?16683:33366;assert(env(oe_realtime::GUEST_TIME,&elapsed));
     sample(1,2);int16_t a[]={3,4,5,6};assert(batch(a,2)==2);
 }
 }

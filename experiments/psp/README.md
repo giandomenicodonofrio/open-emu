@@ -78,3 +78,6 @@ Default OpenGL ES 3 + JIT renders into an EGL offscreen framebuffer at 480x272; 
 
 ## Audio continuity (v0.11.7)
 PPSSPP libretro audio buffer access is synchronized between the OpenGL emulation thread and the frontend. A dedicated Android PCM consumer prebuffers 80 ms and uses bounded queues and fades for discontinuities. The performance overlay shows queue milliseconds, gap/device underrun counts and dropped frames. No changes to the graphics renderer or memory stick.
+
+## Real-time pacing (v0.11.8)
+The patched core paces each CPU emulation slice using CoreTiming guest microseconds and a monotonic wall clock, irrespective of how often the video output changes. Java no longer schedules a second video-based speed limiter. The performance overlay reports measured guest-time speed and output FPS separately. Target is 100% in all modes; slow devices may fall below it, and real-device validation is still needed.
