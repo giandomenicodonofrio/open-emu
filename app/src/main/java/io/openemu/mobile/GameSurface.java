@@ -3,7 +3,6 @@ package io.openemu.mobile;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.*;
-import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -33,6 +32,7 @@ final class GameSurface extends View {
     private GameLayout.Element selected;
     private int grid=LayoutEditModel.DEFAULT_GRID;
     private final ControlFeedback feedback=new ControlFeedback();
+    private final TouchHaptics touchHaptics=new TouchHaptics();
     private final SmartTouch smartTouch=new SmartTouch();
     private final LayoutEditModel.History history=new LayoutEditModel.History();
     private final LayoutGesture gesture=new LayoutGesture(new LayoutGesture.Target(){
@@ -157,7 +157,7 @@ final class GameSurface extends View {
         placeSelected(x,y,0);history.commit(old,draft());invalidate();
     }
     void undoLayout(boolean redo){if(!editing)return;gesture.finish();int id=selected==null?GameLayout.DISPLAY:selected.id;String data=redo?history.redo(draft()):history.undo(draft());tuning=ControlTuning.options(data);zones=null;layout=GameLayout.decode(system,landscape(),profile,ControlTuning.geometry(data),getWidth(),getHeight());selected=layout.find(id);invalidate();}
-    void reset(){smartTouch.clear();feedback.clear();keys=0;stylusId=-1;gesture.finish();input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
+    void reset(){touchHaptics.reset();smartTouch.clear();feedback.clear();keys=0;stylusId=-1;gesture.finish();input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
     private void rect(Canvas c,float x,float y,float w,float h,float rad,int color){
         p.setColor(color);p.setStyle(Paint.Style.FILL);dst.set(x,y,x+w,y+h);c.drawRoundRect(dst,rad,rad,p);
     }
@@ -262,8 +262,9 @@ final class GameSurface extends View {
                 mask|=smartTouch.move(e.getPointerId(i),targets,z,e.getX(i),e.getY(i),margin,density,tuning);
         }
         if((mask&48)==48)mask&=~48;if((mask&192)==192)mask&=~192;
-        if(mask!=keys){boolean pressed=feedback.press(keys,mask,android.os.SystemClock.uptimeMillis(),tuning.flashMs);keys=mask;input.changed(mask);invalidate();
-            if(pressed){postInvalidateDelayed(tuning.flashMs+1);if(profile.haptics)performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);}}
+        if(mask!=keys){long now=android.os.SystemClock.uptimeMillis();int previous=keys;boolean pressed=feedback.press(previous,mask,now,tuning.flashMs);keys=mask;input.changed(mask);invalidate();
+            if(pressed)postInvalidateDelayed(tuning.flashMs+1);
+            TouchHapticUi.play(this,touchHaptics.event(profile.haptics,tuning.hapticMode,tuning.hapticRelease,previous,mask,false,false,action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN,skip>=0,now));}
         if(tuning.floatingDpad)invalidate();
         if(action==MotionEvent.ACTION_UP)performClick();return true;
     }

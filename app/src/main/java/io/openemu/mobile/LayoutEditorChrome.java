@@ -105,10 +105,18 @@ final class LayoutEditorChrome {
         android.widget.SeekBar dead=slider(a,form,"D-pad dead zone",5,20,old.dpadDead,"%");
         android.widget.Switch floatingStick=new android.widget.Switch(a);floatingStick.setText("Floating analog stick (PSP)");floatingStick.setTextColor(DesignTokens.TEXT);floatingStick.setChecked(old.floatingStick);
         if(a instanceof PspPlayerActivity)form.addView(floatingStick);
+        form.addView(ProductUi.text(a,"Touch haptics",15,DesignTokens.TEXT,true));
+        android.widget.RadioGroup haptic=new android.widget.RadioGroup(a);
+        String[] modes={"Standard · click and lighter transitions","Subtle · light ticks only","Off"};
+        for(int i=0;i<modes.length;i++){android.widget.RadioButton item=new android.widget.RadioButton(a);item.setId(i+1);item.setText(modes[i]);item.setTextColor(DesignTokens.TEXT);item.setMinHeight(dp(a,48));haptic.addView(item);}
+        haptic.check(old.hapticMode+1);form.addView(haptic);
+        android.widget.Switch release=new android.widget.Switch(a);release.setText("Feedback on release");release.setTextColor(DesignTokens.TEXT);release.setChecked(old.hapticRelease);form.addView(release);
+        form.addView(ProductUi.text(a,"Uses Android touch feedback. The console vibration setting remains the master switch. No repeated vibration while holding or moving the analog stick.",13,DesignTokens.SECONDARY,false));
+        Button tryHaptic=ProductUi.button(a,"Test feedback",v->{int mode=haptic.getCheckedRadioButtonId()-1;if(mode!=TouchHaptics.OFF)TouchHapticUi.play(v,mode==TouchHaptics.SOFT?TouchHaptics.TICK:TouchHaptics.CLICK);});form.addView(tryHaptic);
         android.widget.Switch preview=new android.widget.Switch(a);preview.setText("Show touch target outlines");preview.setTextColor(DesignTokens.TEXT);preview.setChecked(target.preview());form.addView(preview);
         new AlertDialog.Builder(a).setTitle("Layout tuning").setView(SettingsUi.scroll(form))
             .setNegativeButton("Cancel",null).setNeutralButton("Defaults",(x,y)->{target.tuning(ControlTuning.DEFAULT);target.preview(preview.isChecked());})
-            .setPositiveButton("Apply",(x,y)->{target.tuning(new ControlTuning(ControlTuning.MIN_RAIL+rail.getProgress(),hit.getProgress(),flash.getProgress(),floatingPad.isChecked(),floatingStick.isChecked(),5+dead.getProgress()));target.preview(preview.isChecked());}).show();
+            .setPositiveButton("Apply",(x,y)->{target.tuning(new ControlTuning(ControlTuning.MIN_RAIL+rail.getProgress(),hit.getProgress(),flash.getProgress(),floatingPad.isChecked(),floatingStick.isChecked(),5+dead.getProgress(),haptic.getCheckedRadioButtonId()-1,release.isChecked()));target.preview(preview.isChecked());}).show();
     }
     static void hitGuide(Canvas canvas,Paint paint,PspSeparatedLayout.Rect r,PspSeparatedLayout.Rect lane,float requested,float density,boolean circle){
         float margin=SmartTouch.acquire(new SmartTouch.Target(circle?SmartTouch.STICK:1,r),requested,density);

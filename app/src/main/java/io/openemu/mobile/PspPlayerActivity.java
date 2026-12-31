@@ -443,6 +443,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         LayoutProfileStore store(){return new LayoutProfileStore(prefs,new LayoutProfile("psp",gameKey,true),"separated_");}
         int grid=store().grid();
         final ControlFeedback feedback=new ControlFeedback();
+        final TouchHaptics touchHaptics=new TouchHaptics();
         final SmartTouch smartTouch=new SmartTouch();
         final LayoutEditModel.History history=new LayoutEditModel.History();
         final LayoutGesture gesture=new LayoutGesture(new LayoutGesture.Target(){
@@ -560,7 +561,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         }
         void resetLayout(){if(!editing)return;gesture.finish();String old=draft();defaults();seedSeparated();selected=controls.get(0);history.commit(old,draft());updateVideoBounds();invalidate();}
         void undoLayout(boolean redo){if(!editing)return;gesture.finish();int id=selected==null?SCREEN:selected.id;String data=redo?history.redo(draft()):history.undo(draft());tuning=ControlTuning.options(data);separated=null;defaults();decode(ControlTuning.geometry(data));selected=controls.get(0);for(Control item:controls)if(item.id==id)selected=item;updateVideoBounds();invalidate();}
-        void clear(){gesture.finish();smartTouch.clear();feedback.clear();analogTouch.clear();touchMask=0;touchStick=0;digitalInput.resetTo(PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)?physicalMask:0);invalidate();}
+        void clear(){gesture.finish();touchHaptics.reset();smartTouch.clear();feedback.clear();analogTouch.clear();touchMask=0;touchStick=0;digitalInput.resetTo(PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)?physicalMask:0);invalidate();}
         @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){super.onSizeChanged(w,h,oldW,oldH);clear();separated=null;post(()->updateVideoBounds());}
         Control stickControl(){for(Control c:controls)if(c.id==STICK)return c;return null;}
         float stickTravel(RectF r){return Math.max(1,r.width()*.34f);}
@@ -656,11 +657,12 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 mask|=smartTouch.move(e.getPointerId(k),targets,z,e.getX(k),e.getY(k),margin,density,tuning);
             if((mask&48)==48)mask&=~48;if((mask&192)==192)mask&=~192;
             long stickState=analogTouch.snapshot();boolean changed=touchMask!=mask||touchStick!=stickState;
-            boolean pressed=feedback.press(touchMask,mask,android.os.SystemClock.uptimeMillis(),tuning.flashMs);
-            boolean captured=!PspAnalogInput.active(touchStick)&&PspAnalogInput.active(stickState);
+            long now=android.os.SystemClock.uptimeMillis();int previous=touchMask;
+            boolean stickBefore=PspAnalogInput.active(touchStick),stickAfter=PspAnalogInput.active(stickState);
+            boolean pressed=feedback.press(previous,mask,now,tuning.flashMs);
             touchMask=mask;touchStick=stickState;if(changed){publishDigital();telemetry.input();}invalidate();
             if(pressed)postInvalidateDelayed(tuning.flashMs+1);
-            if(haptics&&(pressed||captured))performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            TouchHapticUi.play(this,touchHaptics.event(haptics,tuning.hapticMode,tuning.hapticRelease,previous,mask,stickBefore,stickAfter,a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN,skip>=0,now));
             return true;
         }
     }
