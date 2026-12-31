@@ -1,4 +1,4 @@
-# Open Emu • v0.13.17
+# Open Emu • v0.13.18
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -260,3 +260,6 @@ All seven cores now use an independent AudioTrack consumer supporting 32768, 441
 
 ## v0.13.17 — Frame Pacing Engine (develop)
 Six retro cores retain their guest frame periods and round deadlines toward the nearest display callback (bounded half-period lead). Catch-up uses a bounded per-callback frame count and elapsed UI time budget; long stalls rebase wall-clock deadlines without skipping guest simulation steps. Only the latest frame is submitted within a catch-up batch, and invalidation is requested in the current Choreographer callback. Advisory same-resolution display mode selection prefers integer multiples of the guest refresh, retains compatible current modes, and restores prior window preference on leaving/background. PSP requests a compatible 60Hz cadence but retains native guest-time pacing and GPU presentation. New pacing counters distinguish rebases, coalesced frames and deferred catch-up. Device refresh choices, smoothness and actual speed require Android validation. No APK generated on develop.
+
+## v0.13.18 — Smart Touch Engine (develop)
+Shared per-pointer digital target ownership for all seven consoles. Bounded nearest-target acquisition, larger retention region, immediate intentional slide transitions and directional hysteresis for D-pad diagonals. Existing touch margin becomes Touch forgiveness (0 = exact acquisition and retention); saved tuning format unchanged. Analog capture remains down-only and DS stylus stays independent. Pointer IDs are cleared on cancel/reset; digital touches cannot start on video or cross into another control lane. Hit guides show the acquisition region, not the larger retention region. Android and hardware validation pending; no automatic build on develop.

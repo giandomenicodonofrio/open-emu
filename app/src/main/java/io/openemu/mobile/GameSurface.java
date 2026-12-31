@@ -33,6 +33,7 @@ final class GameSurface extends View {
     private GameLayout.Element selected;
     private int grid=LayoutEditModel.DEFAULT_GRID;
     private final ControlFeedback feedback=new ControlFeedback();
+    private final SmartTouch smartTouch=new SmartTouch();
     private final LayoutEditModel.History history=new LayoutEditModel.History();
     private final LayoutGesture gesture=new LayoutGesture(new LayoutGesture.Target(){
         public boolean select(float x,float y){return selectAt(x,y);}
@@ -156,7 +157,7 @@ final class GameSurface extends View {
         placeSelected(x,y,0);history.commit(old,draft());invalidate();
     }
     void undoLayout(boolean redo){if(!editing)return;gesture.finish();int id=selected==null?GameLayout.DISPLAY:selected.id;String data=redo?history.redo(draft()):history.undo(draft());tuning=ControlTuning.options(data);zones=null;layout=GameLayout.decode(system,landscape(),profile,ControlTuning.geometry(data),getWidth(),getHeight());selected=layout.find(id);invalidate();}
-    void reset(){feedback.clear();keys=0;stylusId=-1;gesture.finish();input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
+    void reset(){smartTouch.clear();feedback.clear();keys=0;stylusId=-1;gesture.finish();input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
     private void rect(Canvas c,float x,float y,float w,float h,float rad,int color){
         p.setColor(color);p.setStyle(Paint.Style.FILL);dst.set(x,y,x+w,y+h);c.drawRoundRect(dst,rad,rad,p);
     }
@@ -213,7 +214,7 @@ final class GameSurface extends View {
                 p.setColor(e==selected?0xff94c5ff:0x99ffffff);
                 c.drawRect(b.left,b.top,b.left+b.w,b.top+b.h,p);p.setStyle(Paint.Style.FILL);
                 if(e.display())label(c,e.label,b.cx(),b.top+Math.min(20,b.h/3),14,0xffe6f0ff);
-                else if(preview)LayoutEditorChrome.hitGuide(c,p,new PspSeparatedLayout.Rect(b.cx(),b.cy(),b.w,b.h),zones().side(PlayerZones.leftControl(e.id)!=profile.leftHanded),tuning.hitDp*getResources().getDisplayMetrics().density,false);
+                else if(preview)LayoutEditorChrome.hitGuide(c,p,new PspSeparatedLayout.Rect(b.cx(),b.cy(),b.w,b.h),zones().side(PlayerZones.leftControl(e.id)!=profile.leftHanded),tuning.hitDp*getResources().getDisplayMetrics().density,getResources().getDisplayMetrics().density,false);
             }
         }else if(!running){
             float d=getResources().getDisplayMetrics().density;
@@ -246,7 +247,18 @@ final class GameSurface extends View {
             else stylus.changed(Math.max(0,Math.min(255,(int)((e.getX(i)-b.left)*256/b.w))),Math.max(0,Math.min(191,(int)((e.getY(i)-b.top)*192/b.h))),true);
         }
         int mask=0;
-        if(!hidden)for(int i=0;i<e.getPointerCount();i++)if(i!=skip&&e.getPointerId(i)!=stylusId)mask|=SeparatedRetroLayout.input(layout,zones(),profile,custom,e.getX(i),e.getY(i),tuning.hitDp*getResources().getDisplayMetrics().density);
+        if(action==MotionEvent.ACTION_DOWN)smartTouch.clear();
+        if(skip>=0)smartTouch.release(e.getPointerId(skip));
+        if(!hidden){
+            PlayerZones z=zones();float density=getResources().getDisplayMetrics().density,margin=tuning.hitDp*density;
+            java.util.ArrayList<SmartTouch.Target> list=new java.util.ArrayList<>();
+            for(GameLayout.Element item:layout.elements)if(!item.display())list.add(new SmartTouch.Target(item.id,SeparatedRetroLayout.project(layout,item,z,profile,false,custom)));
+            SmartTouch.Target[] targets=list.toArray(new SmartTouch.Target[0]);
+            if((action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN)&&e.getPointerId(index)!=stylusId)
+                smartTouch.begin(e.getPointerId(index),targets,z,e.getX(index),e.getY(index),margin,density);
+            for(int i=0;i<e.getPointerCount();i++)if(i!=skip&&e.getPointerId(i)!=stylusId)
+                mask|=smartTouch.move(e.getPointerId(i),targets,z,e.getX(i),e.getY(i),margin,density);
+        }
         if((mask&48)==48)mask&=~48;if((mask&192)==192)mask&=~192;
         if(mask!=keys){boolean pressed=feedback.press(keys,mask,android.os.SystemClock.uptimeMillis(),tuning.flashMs);keys=mask;input.changed(mask);invalidate();
             if(pressed){postInvalidateDelayed(tuning.flashMs+1);if(profile.haptics)performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);}}

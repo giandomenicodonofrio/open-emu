@@ -443,6 +443,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         LayoutProfileStore store(){return new LayoutProfileStore(prefs,new LayoutProfile("psp",gameKey,true),"separated_");}
         int grid=store().grid();
         final ControlFeedback feedback=new ControlFeedback();
+        final SmartTouch smartTouch=new SmartTouch();
         final LayoutEditModel.History history=new LayoutEditModel.History();
         final LayoutGesture gesture=new LayoutGesture(new LayoutGesture.Target(){
             public boolean select(float x,float y){Control item=hit(x,y,true);if(item==null)return false;selected=item;invalidate();return true;}
@@ -559,7 +560,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         }
         void resetLayout(){if(!editing)return;gesture.finish();String old=draft();defaults();seedSeparated();selected=controls.get(0);history.commit(old,draft());updateVideoBounds();invalidate();}
         void undoLayout(boolean redo){if(!editing)return;gesture.finish();int id=selected==null?SCREEN:selected.id;String data=redo?history.redo(draft()):history.undo(draft());tuning=ControlTuning.options(data);separated=null;defaults();decode(ControlTuning.geometry(data));selected=controls.get(0);for(Control item:controls)if(item.id==id)selected=item;updateVideoBounds();invalidate();}
-        void clear(){gesture.finish();feedback.clear();analogTouch.clear();touchMask=0;touchStick=0;digitalInput.resetTo(PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)?physicalMask:0);invalidate();}
+        void clear(){gesture.finish();smartTouch.clear();feedback.clear();analogTouch.clear();touchMask=0;touchStick=0;digitalInput.resetTo(PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)?physicalMask:0);invalidate();}
         @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){super.onSizeChanged(w,h,oldW,oldH);clear();separated=null;post(()->updateVideoBounds());}
         Control stickControl(){for(Control c:controls)if(c.id==STICK)return c;return null;}
         float stickTravel(RectF r){return Math.max(1,r.width()*.34f);}
@@ -612,7 +613,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             if(editing){
                 RectF r=selected==null?null:selected.box();LayoutEditorChrome.grid(c,paint,getWidth(),getHeight(),grid,r==null?-1:r.centerX(),r==null?-1:r.centerY());
                 for(Control item:controls){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(item==selected?3:1);paint.setColor(item==selected?0xffa9c7ff:0x99ffffff);c.drawRect(item.box(),paint);
-                    if(preview&&item.id!=SCREEN){RectF b=item.box();PlayerZones z=new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent);LayoutEditorChrome.hitGuide(c,paint,new PspSeparatedLayout.Rect(b.centerX(),b.centerY(),b.width(),b.height()),z.side(item.id==DPAD||item.id==STICK||item.id==256||item.id==4),dp(tuning.hitDp),item.id==STICK);}}
+                    if(preview&&item.id!=SCREEN){RectF b=item.box();PlayerZones z=new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent);LayoutEditorChrome.hitGuide(c,paint,new PspSeparatedLayout.Rect(b.centerX(),b.centerY(),b.width(),b.height()),z.side(item.id==DPAD||item.id==STICK||item.id==256||item.id==4),dp(tuning.hitDp),getResources().getDisplayMetrics().density,item.id==STICK);}}
                 paint.setStyle(Paint.Style.FILL);
             }
         }
@@ -625,14 +626,17 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             if(a==MotionEvent.ACTION_CANCEL||hideControls||!PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)){clear();return true;}
             PspSeparatedLayout.Rect[] boxes=touchBoxes();
             Control stick=stickControl();RectF stickBox=stick==null?null:stick.box();
-            if(a==MotionEvent.ACTION_DOWN)analogTouch.clear();
-            // A new down may claim the stick within its expanded target, never steal an existing owner.
-            if((a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN)&&stickBox!=null
-                    &&touchHit(boxes,e.getX(i),e.getY(i))==stick){
-                analogTouch.capture(e.getPointerId(i));
+            PlayerZones z=new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent);
+            float density=getResources().getDisplayMetrics().density,margin=tuning.hitDp*density;
+            SmartTouch.Target[] targets=new SmartTouch.Target[controls.size()-1];
+            for(int k=1;k<controls.size();k++)targets[k-1]=new SmartTouch.Target(controls.get(k).id,boxes[k]);
+            if(a==MotionEvent.ACTION_DOWN){analogTouch.clear();smartTouch.clear();}
+            if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
+                int target=smartTouch.begin(e.getPointerId(i),targets,z,e.getX(i),e.getY(i),margin,density);
+                if(target==STICK&&stickBox!=null)analogTouch.capture(e.getPointerId(i));
             }
             int skip=a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP?i:-1,mask=0;
-            if(skip>=0)analogTouch.release(e.getPointerId(skip));
+            if(skip>=0){analogTouch.release(e.getPointerId(skip));smartTouch.release(e.getPointerId(skip));}
             int owner=analogTouch.owner();
             if(owner>=0){
                 int index=e.findPointerIndex(owner);
@@ -646,12 +650,8 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                     analogTouch.move(owner,x,y,touchDead/100f,precision);
                 }
             }
-            for(int k=0;k<e.getPointerCount();k++)if(k!=skip&&!analogTouch.owns(e.getPointerId(k))){
-                float x=e.getX(k),y=e.getY(k);Control item=touchHit(boxes,x,y);if(item==null||item.id==STICK)continue;RectF r=item.box();
-                float nx=(x-r.centerX())/(r.width()/2),ny=(y-r.centerY())/(r.height()/2);
-                if(item.id==DPAD){if(Math.abs(nx)>.20f&&Math.abs(nx)>=Math.abs(ny)*.72f)mask|=nx>0?16:32;if(Math.abs(ny)>.20f&&Math.abs(ny)>=Math.abs(nx)*.72f)mask|=ny>0?128:64;}
-                else mask|=item.id;
-            }
+            for(int k=0;k<e.getPointerCount();k++)if(k!=skip&&!analogTouch.owns(e.getPointerId(k)))
+                mask|=smartTouch.move(e.getPointerId(k),targets,z,e.getX(k),e.getY(k),margin,density);
             if((mask&48)==48)mask&=~48;if((mask&192)==192)mask&=~192;
             long stickState=analogTouch.snapshot();boolean changed=touchMask!=mask||touchStick!=stickState;
             boolean pressed=feedback.press(touchMask,mask,android.os.SystemClock.uptimeMillis(),tuning.flashMs);

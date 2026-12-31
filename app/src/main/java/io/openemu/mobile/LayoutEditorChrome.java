@@ -97,15 +97,16 @@ final class LayoutEditorChrome {
         ControlTuning old=target.tuning();LinearLayout form=SettingsUi.form(a);
         form.addView(ProductUi.text(a,"Narrower side zones leave more space for video and compact the controls. Max video finds the largest central display without overlapping the controls.",14,DesignTokens.SECONDARY,false));
         android.widget.SeekBar rail=slider(a,form,"Side zone width",ControlTuning.MIN_RAIL,ControlTuning.MAX_RAIL,old.railPercent,"%");
-        android.widget.SeekBar hit=slider(a,form,"Touch margin",0,12,old.hitDp," dp");
+        android.widget.SeekBar hit=slider(a,form,"Touch forgiveness",0,12,old.hitDp," dp");
+        form.addView(ProductUi.text(a,"0 = exact targets; higher values expand acquisition and stabilize a held button. Slide onto another button to switch.",13,DesignTokens.SECONDARY,false));
         android.widget.SeekBar flash=slider(a,form,"Short-tap highlight",0,150,old.flashMs," ms");
         android.widget.Switch preview=new android.widget.Switch(a);preview.setText("Show touch target outlines");preview.setTextColor(DesignTokens.TEXT);preview.setChecked(target.preview());form.addView(preview);
         new AlertDialog.Builder(a).setTitle("Layout tuning").setView(SettingsUi.scroll(form))
             .setNegativeButton("Cancel",null).setNeutralButton("Defaults",(x,y)->{target.tuning(ControlTuning.DEFAULT);target.preview(preview.isChecked());})
             .setPositiveButton("Apply",(x,y)->{target.tuning(new ControlTuning(ControlTuning.MIN_RAIL+rail.getProgress(),hit.getProgress(),flash.getProgress()));target.preview(preview.isChecked());}).show();
     }
-    static void hitGuide(Canvas canvas,Paint paint,PspSeparatedLayout.Rect r,PspSeparatedLayout.Rect lane,float requested,boolean circle){
-        float margin=ControlTuning.margin(r.width(),r.height(),requested);
+    static void hitGuide(Canvas canvas,Paint paint,PspSeparatedLayout.Rect r,PspSeparatedLayout.Rect lane,float requested,float density,boolean circle){
+        float margin=SmartTouch.acquire(new SmartTouch.Target(circle?SmartTouch.STICK:1,r),requested,density);
         canvas.save();canvas.clipRect(lane.left,lane.top,lane.right,lane.bottom);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.5f);paint.setColor(0xdda6efd0);
         if(circle)canvas.drawCircle(r.cx(),r.cy(),r.width()/2+margin,paint);

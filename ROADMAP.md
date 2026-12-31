@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.17 (develop). Code implementation is not device validation.
+Updated for v0.13.18 (develop). Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -86,3 +86,6 @@ Development policy: direct pushes to develop; main reserved for explicit release
 
 - [x] v0.13.17: retro frame pacing policy, bounded catch-up, same-resolution refresh preference for all seven players, pacing diagnostics (develop; Android/device validation pending).
 - [ ] Next: PSP data protection, PSP/DS save states, dedicated retro worker. Turbo deferred.
+
+- [x] v0.13.18: Smart Touch Engine — bounded hit regions, per-pointer sticky buttons, slide transitions and directional hysteresis (develop; full CI/device pending).
+- [ ] Next: adaptive theme and remaining Product Design, PSP data protection and save states. Turbo and skins deferred.
