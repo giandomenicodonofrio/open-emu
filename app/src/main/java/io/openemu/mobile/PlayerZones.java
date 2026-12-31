@@ -27,6 +27,10 @@ final class PlayerZones {
         float cy=Math.max(zone.top+r.height()/2,Math.min(zone.bottom-r.height()/2,y));
         return new PspSeparatedLayout.Rect(cx,cy,r.width(),r.height());
     }
+    static float resizedWidth(PspSeparatedLayout.Rect zone,float aspect,float current,float factor,float base,float min,float max){
+        if(Float.isNaN(factor)||Float.isInfinite(factor)||factor<=0)return current;
+        return fit(zone,aspect,Math.max(base*min,Math.min(base*max,current*factor))).width();
+    }
     PspSeparatedLayout.Rect fullCenter(){
         // Center horizontally when possible, reserve a full header if not.
         return rect(gap,top+gap,width-gap,height-gap);

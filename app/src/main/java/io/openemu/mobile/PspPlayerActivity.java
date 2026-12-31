@@ -509,15 +509,20 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         }
         String draft(){return ControlTuning.snapshot(encode(),tuning);}
         void applyTuning(ControlTuning value){if(!editing)return;gesture.finish();String old=draft();tuning=value;history.commit(old,draft());invalidateGeometry();}
-        void nudge(int dx,int dy){if(!editing||selected==null||selected.id==SCREEN)return;gesture.finish();String old=draft();RectF b=selected.box();moveSelected(b.centerX()+dp(dx),b.centerY()+dp(dy),false);history.commit(old,draft());}
+        void nudge(int dx,int dy){if(!editing||selected==null||selected.id==SCREEN)return;gesture.finish();String old=draft();RectF b=selected.box();float density=getResources().getDisplayMetrics().density;moveSelected(b.centerX()+dx*density,b.centerY()+dy*density,false);history.commit(old,draft());}
         void resizeRaw(float factor){
-            if(selected==null)return;selected.size=LayoutEditModel.clamp(selected.size*factor,.08f,selected.id==SCREEN?1:.65f);
-            if(selected.id==SCREEN){updateVideoBounds();invalidate();}else moveSelected(selected.x*getWidth(),selected.y*getHeight(),false);
+            if(selected==null)return;PlayerZones z=new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent);RectF b=selected.box();
+            boolean display=selected.id==SCREEN;PspSeparatedLayout.Rect lane=display?z.center:z.side(selected.id==DPAD||selected.id==STICK||selected.id==256||selected.id==4);
+            float base=display?Math.min(z.width,z.height*selected.ratio):Math.min(z.width,z.height);
+            selected.size=PlayerZones.resizedWidth(lane,selected.ratio,b.width(),factor,base,.08f,display?1:.65f)/base;
+            if(display){updateVideoBounds();invalidate();}else moveSelected(b.centerX(),b.centerY(),false);
         }
         void resizeSelected(float factor){if(editing&&selected!=null){gesture.finish();String old=draft();resizeRaw(factor);history.commit(old,draft());}}
         void alignSelected(int axis,int alignment){
             if(!editing||selected==null)return;gesture.finish();String old=draft();RectF r=selected.box();
-            moveSelected(axis==1?r.centerX():LayoutEditModel.align(alignment,getWidth(),r.width()),axis==0?r.centerY():LayoutEditModel.align(alignment,getHeight(),r.height()),false);
+            if(selected.id==SCREEN)return;PlayerZones z=new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent);
+            PspSeparatedLayout.Rect lane=z.side(selected.id==DPAD||selected.id==STICK||selected.id==256||selected.id==4);
+            moveSelected(axis==1?r.centerX():lane.left+LayoutEditModel.align(alignment,lane.width(),r.width()),axis==0?r.centerY():lane.top+LayoutEditModel.align(alignment,lane.height(),r.height()),false);
             history.commit(old,draft());
         }
         void resetLayout(){if(!editing)return;gesture.finish();String old=draft();defaults();seedSeparated();selected=controls.get(0);history.commit(old,draft());updateVideoBounds();invalidate();}

@@ -39,7 +39,7 @@ final class GameSurface extends View {
         public float centerX(){return box(selected).cx();}
         public float centerY(){return box(selected).cy();}
         public void move(float x,float y){moveSelected(x,y);}
-        public void resize(float factor){layout.resize(selected,factor,getWidth(),getHeight());invalidate();}
+        public void resize(float factor){resizeRaw(factor);}
         public String snapshot(){return draft();}
         public void commit(String old){history.commit(old,draft());}
     });
@@ -96,7 +96,14 @@ final class GameSurface extends View {
         String[] n=new String[layout.elements.size()];for(int i=0;i<n.length;i++)n[i]=layout.elements.get(i).label;return n;
     }
     void selectElement(int i){if(editing&&i>=0&&i<layout.elements.size()){selected=layout.elements.get(i);invalidate();}}
-    void resizeSelected(float factor){if(editing&&selected!=null){gesture.finish();String old=draft();layout.resize(selected,factor,getWidth(),getHeight());history.commit(old,draft());invalidate();}}
+    private void resizeRaw(float factor){
+        if(selected==null)return;PlayerZones z=zones();GameLayout.Box b=box(selected);
+        boolean display=selected.display();PspSeparatedLayout.Rect lane=display?SeparatedRetroLayout.screenZone(layout,selected,z,false):z.side(PlayerZones.leftControl(selected.id)!=profile.leftHanded);
+        float base=display?Math.min(z.width,z.height*selected.ratio):Math.min(z.width,z.height);
+        float width=PlayerZones.resizedWidth(lane,selected.ratio,b.w,factor,base,display?.15f:.07f,display?1:.65f);
+        selected.size=width/base;if(!display)placeSelected(b.cx(),b.cy(),0);invalidate();
+    }
+    void resizeSelected(float factor){if(editing&&selected!=null){gesture.finish();String old=draft();resizeRaw(factor);history.commit(old,draft());}}
     private String draft(){return ControlTuning.snapshot(layout.encode(),tuning);}
     ControlTuning tuning(){return tuning;}
     void tuning(ControlTuning value){if(!editing)return;gesture.finish();String old=draft();tuning=value;zones=null;history.commit(old,draft());invalidate();}
@@ -115,7 +122,8 @@ final class GameSurface extends View {
     }
     void alignSelected(int axis,int alignment){
         if(!editing||selected==null)return;gesture.finish();String old=draft();GameLayout.Box b=box(selected);
-        float x=axis==1?b.cx():LayoutEditModel.align(alignment,getWidth(),b.w),y=axis==0?b.cy():LayoutEditModel.align(alignment,getHeight(),b.h);
+        if(selected.display())return;PspSeparatedLayout.Rect lane=zones().side(PlayerZones.leftControl(selected.id)!=profile.leftHanded);
+        float x=axis==1?b.cx():lane.left+LayoutEditModel.align(alignment,lane.width(),b.w),y=axis==0?b.cy():lane.top+LayoutEditModel.align(alignment,lane.height(),b.h);
         placeSelected(x,y,0);history.commit(old,draft());invalidate();
     }
     void undoLayout(boolean redo){if(!editing)return;gesture.finish();int id=selected==null?GameLayout.DISPLAY:selected.id;String data=redo?history.redo(draft()):history.undo(draft());tuning=ControlTuning.options(data);zones=null;layout=GameLayout.decode(system,landscape(),profile,ControlTuning.geometry(data),getWidth(),getHeight());selected=layout.find(id);invalidate();}

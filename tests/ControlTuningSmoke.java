@@ -13,6 +13,9 @@ public final class ControlTuningSmoke {
         for(int rail:new int[]{80,100,125}){
             PlayerZones z=new PlayerZones(dim[0],dim[1],56,rail);
             check(!z.center.overlaps(z.left)&&!z.center.overlaps(z.right),"zone separation");
+            float fit=PlayerZones.resizedWidth(z.left,1,100,100,Math.min(z.width,z.height),.07f,.65f);
+            float shrink=PlayerZones.resizedWidth(z.left,1,fit,.98f,Math.min(z.width,z.height),.07f,.65f);
+            check(shrink<=fit&&Math.abs(shrink-fit*.98f)<.01f,"immediate shrink after fit");
             PspSeparatedLayout.Rect[] p=PspSeparatedLayout.calculate(dim[0],dim[1],56,false,rail);
             for(int i=1;i<p.length;i++){
                 check(!p[0].overlaps(p[i]),"PSP video overlap");
