@@ -19,8 +19,8 @@ final class LayoutEditorChrome {
         void select(int i);
         void resize(float factor);
         void align(int axis,int alignment);
-        boolean snap();
-        void snap(boolean enabled);
+        int grid();
+        void grid(int divisions);
         void undo();void redo();void reset();
         boolean gameProfileAvailable();boolean customLayout();
         void finish(LayoutProfile.Scope scope);
@@ -41,7 +41,14 @@ final class LayoutEditorChrome {
         tools.addView(button(a,"Select","Select layout element",v->new AlertDialog.Builder(a).setTitle("Select layout element").setItems(target.names(),(d,i)->target.select(i)).show()));
         tools.addView(button(a,"−","Decrease selected size",v->target.resize(1/1.1f)));
         tools.addView(button(a,"+","Increase selected size",v->target.resize(1.1f)));
-        Button grid=button(a,target.snap()?"Grid on":"Grid off","Toggle snap grid",v->{target.snap(!target.snap());((Button)v).setText(target.snap()?"Grid on":"Grid off");});
+        Button grid=button(a,gridLabel(target.grid()),"Grid precision",v->{
+            final int[] values={0,20,50,100,200};
+            final String[] labels={"Free · no snap","Coarse · 5%","Medium · 2%","Fine · 1%","Ultra fine · 0.5%"};
+            int selected=3;for(int i=0;i<values.length;i++)if(values[i]==target.grid())selected=i;
+            new AlertDialog.Builder(a).setTitle("Positioning precision").setSingleChoiceItems(labels,selected,(dialog,i)->{
+                target.grid(values[i]);((Button)v).setText(gridLabel(values[i]));dialog.dismiss();
+            }).setNegativeButton("Cancel",null).show();
+        });
         tools.addView(grid);
         tools.addView(button(a,"Align","Align selected element",v->new AlertDialog.Builder(a).setTitle("Align selected element")
             .setItems(new String[]{"Left","Horizontal center","Right","Top","Vertical center","Bottom","Center both"},(d,i)->{
@@ -70,11 +77,18 @@ final class LayoutEditorChrome {
                     .setPositiveButton("Use default",(x,y)->target.finish(LayoutProfile.Scope.INHERIT)).setNegativeButton("Cancel",null).show();
             }).setNegativeButton("Keep editing",null).show();
     }
-    static void grid(Canvas canvas,Paint paint,int w,int h,boolean enabled,float cx,float cy){
+    private static String gridLabel(int n){return n==0?"Grid: Free":n==20?"Grid: 5%":n==50?"Grid: 2%":n==200?"Grid: 0.5%":"Grid: 1%";}
+    static void grid(Canvas canvas,Paint paint,int w,int h,int divisions,float cx,float cy){
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1);
-        if(enabled){
-            paint.setColor(0x387fa7d9);
-            for(int i=1;i<LayoutEditModel.GRID;i++){float x=(float)w*i/LayoutEditModel.GRID,y=(float)h*i/LayoutEditModel.GRID;canvas.drawLine(x,0,x,h,paint);canvas.drawLine(0,y,w,y,paint);}
+        int n=LayoutEditModel.grid(divisions);
+        if(n>0){
+            // Fine lines remain subtle; major guides every 10% stay readable.
+            for(int i=1;i<n;i++){
+                boolean major=i%(n/10)==0;paint.setColor(major?0x487fa7d9:n>=100?0x167fa7d9:0x287fa7d9);
+                float x=(float)w*i/n,y=(float)h*i/n;
+                if(major||w/(float)n>=2)canvas.drawLine(x,0,x,h,paint);
+                if(major||h/(float)n>=2)canvas.drawLine(0,y,w,y,paint);
+            }
         }
         if(cx>=0&&cy>=0){paint.setColor(0x99a9c7ff);canvas.drawLine(cx,0,cx,h,paint);canvas.drawLine(0,cy,w,cy,paint);}
         paint.setStyle(Paint.Style.FILL);

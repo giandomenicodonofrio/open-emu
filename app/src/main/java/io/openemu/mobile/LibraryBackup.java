@@ -38,6 +38,10 @@ final class LibraryBackup {
         }
     }
     private static int preferenceType(String k){
+        if(k.startsWith("separated_")&&k.endsWith("_divisions")){
+            String snapKey=k.substring(10,k.length()-10);
+            return (snapKey.matches("layout_snap_"+SYSTEM)||snapKey.matches("layout_game_snap_v1_"+SYSTEM+"_"+HASH+"_(?:portrait|landscape)"))?3:0;
+        }
         if(k.startsWith("separated_")){String original=k.substring(10);if(original.startsWith("layout_v1_")||original.startsWith("layout_game_v1_")||original.startsWith("layout_snap_")||original.startsWith("layout_game_snap_v1_"))return preferenceType(original);return 0;}
         if(k.matches("name_"+HASH)||k.matches("layout_v1_"+SYSTEM+"_(?:portrait|landscape)")||
            k.matches("layout_game_v1_"+SYSTEM+"_"+HASH+"_(?:portrait|landscape)")||
@@ -62,6 +66,7 @@ final class LibraryBackup {
         if(type==3){
             if(!(value instanceof Integer))return false;
             int n=(Integer)value;
+            if(key.endsWith("_divisions"))return n==0||n==20||n==50||n==100||n==200;
             if(key.startsWith("sessions_"))return n>=0;
             if(key.endsWith("_size"))return n>=80&&n<=125;
             if(key.endsWith("_opacity"))return n>=45&&n<=100;

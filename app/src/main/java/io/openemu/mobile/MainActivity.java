@@ -780,8 +780,8 @@ public final class MainActivity extends Activity {
             public void select(int i){screen.selectElement(i);}
             public void resize(float factor){screen.resizeSelected(factor);}
             public void align(int axis,int alignment){screen.alignSelected(axis,alignment);}
-            public boolean snap(){return screen.snap();}
-            public void snap(boolean enabled){screen.snap(enabled);}
+            public int grid(){return screen.grid();}
+            public void grid(int divisions){screen.grid(divisions);}
             public void undo(){screen.undoLayout(false);}
             public void redo(){screen.undoLayout(true);}
             public void reset(){screen.resetLayout();}
@@ -856,7 +856,7 @@ public final class MainActivity extends Activity {
         SharedPreferences p=getPreferences(0);String k=profileKey(system);
         int old=system==DMG?p.getInt("display_style_gb",0):0;
         return new PlayerProfile(p.getInt(k+"theme",0),p.getInt(k+"size",100),p.getInt(k+"opacity",65),p.getInt(k+"filter",old),
-            p.getBoolean(k+"left",false),p.getBoolean(k+"haptics",false),p.getBoolean(k+"ab",false),p.getBoolean(k+"xy",false));
+            p.getBoolean(k+"left",false),p.getBoolean(k+"haptics",true),p.getBoolean(k+"ab",false),p.getBoolean(k+"xy",false));
     }
     private void applyProfile(PlayerProfile next){
         String k=profileKey(activeSystem);
@@ -988,7 +988,7 @@ public final class MainActivity extends Activity {
             .setPositiveButton("Apply",(d,w)->{
                 if(playing&&loaded&&activeSystem==system)applyProfile(new PlayerProfile(0,profile.size,45+opacity.getProgress(),filter.getSelectedItemPosition(),profile.leftHanded,vibration.isChecked(),ab.isChecked(),xy.isChecked()));
             })
-            .setNeutralButton("Reset defaults",(d,w)->{if(playing&&loaded&&activeSystem==system)applyProfile(new PlayerProfile(0,100,65,0,false,false,false,false));})
+            .setNeutralButton("Reset defaults",(d,w)->{if(playing&&loaded&&activeSystem==system)applyProfile(new PlayerProfile(0,100,65,0,false,true,false,false));})
             .setNegativeButton("Cancel",null).create();
         dialog.setOnDismissListener(d->{if(wasRunning&&playing&&loaded&&activeSystem==system){paused=false;syncLoop();}});
         dialog.show();

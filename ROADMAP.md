@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.11. Code implementation is not device validation.
+Updated for v0.13.12 (develop). Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -68,4 +68,8 @@ The persistent signing gate remains open until the owner configures the key and 
 
 - [x] v0.13.10: larger PSP separated controls and forgiving touch targets with nearest-control resolution (CI verified; device pending)
 
-- [x] v0.13.11: mandatory separated control zones for all seven systems, DS touch isolation, safe custom layout projection and retro hit tolerance (code; CI/device pending)
+- [x] v0.13.11: mandatory separated control zones for all seven systems, DS touch isolation, safe custom layout projection and retro hit tolerance (CI verified; device pending)
+
+- [x] v0.13.12: configurable editor precision, finer default, free movement within control lanes and universal touch feedback (develop; full CI intentionally deferred until main)
+
+Development policy: direct pushes to develop; main reserved for explicit release integration. Existing workflow push filter is main only. Manual dispatch is supported.

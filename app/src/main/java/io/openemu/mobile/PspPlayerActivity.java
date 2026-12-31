@@ -30,7 +30,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     private volatile long touchStick;
     private int touchDead=8,padDead=15;
     private int controlOpacity=65;
-    private boolean precision;
+    private boolean precision,haptics=true;
     private InputManager inputManager;
     private volatile boolean muted,hideControls;
     private final Bitmap bitmap=Bitmap.createBitmap(480,272,Bitmap.Config.ARGB_8888);
@@ -69,6 +69,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         touchDead=Math.max(0,Math.min(35,analogPrefs.getInt("analog_touch_dead",8)));
         padDead=Math.max(0,Math.min(40,analogPrefs.getInt("analog_pad_dead",15)));
         precision=analogPrefs.getBoolean("analog_precision",false);
+        haptics=analogPrefs.getBoolean("control_haptics",true);
         controlOpacity=Math.max(45,Math.min(100,analogPrefs.getInt("control_opacity",65)));
         // All layouts are now constrained to dedicated side rails.
         inputManager=(InputManager)getSystemService(INPUT_SERVICE);
@@ -279,8 +280,8 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                         public void select(int i){view.selectElement(i);}
                         public void resize(float factor){view.resizeSelected(factor);}
                         public void align(int axis,int alignment){view.alignSelected(axis,alignment);}
-                        public boolean snap(){return view.snap;}
-                        public void snap(boolean enabled){view.snap=enabled;view.invalidate();}
+                        public int grid(){return view.grid;}
+                        public void grid(int divisions){view.gesture.finish();view.grid=LayoutEditModel.grid(divisions);view.invalidate();}
                         public void undo(){view.undoLayout(false);}
                         public void redo(){view.undoLayout(true);}
                         public void reset(){view.resetLayout();}
@@ -333,12 +334,14 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         TextView opacityLabel=ProductUi.text(this,"Control opacity · "+controlOpacity+"%",15,DesignTokens.TEXT,true);form.addView(opacityLabel);
         SeekBar opacity=new SeekBar(this);opacity.setMax(55);opacity.setProgress(controlOpacity-45);opacity.setContentDescription("Control opacity");form.addView(opacity,new LinearLayout.LayoutParams(-1,dp(48)));
         opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar s,int n,boolean user){opacityLabel.setText("Control opacity · "+(45+n)+"%");}public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}});
+        Switch vibration=new Switch(this);vibration.setText("Haptic feedback");vibration.setTextColor(DesignTokens.TEXT);vibration.setChecked(haptics);vibration.setMinHeight(dp(48));form.addView(vibration);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Controls & appearance").setView(SettingsUi.scroll(form))
-            .setNeutralButton("Reset defaults",(x,y)->{applyAnalog(8,15,false);applyOpacity(65);})
+            .setNeutralButton("Reset defaults",(x,y)->{applyAnalog(8,15,false);applyOpacity(65);applyHaptics(true);})
             .setNegativeButton("Cancel",null)
-            .setPositiveButton("Apply",(x,y)->{applyAnalog(touch.getProgress(),pad.getProgress(),fine.isChecked());applyOpacity(45+opacity.getProgress());}).create();
+            .setPositiveButton("Apply",(x,y)->{applyAnalog(touch.getProgress(),pad.getProgress(),fine.isChecked());applyOpacity(45+opacity.getProgress());applyHaptics(vibration.isChecked());}).create();
         d.setOnDismissListener(x->{paused=wasPaused;immersive();});d.show();
     }
+    private void applyHaptics(boolean enabled){haptics=enabled;getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putBoolean("control_haptics",enabled).apply();}
     private void applyOpacity(int value){controlOpacity=Math.max(45,Math.min(100,value));getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putInt("control_opacity",controlOpacity).apply();if(view!=null)view.invalidate();}
     private void applyAnalog(int touch,int pad,boolean fine){
         touchDead=touch;padDead=pad;precision=fine;clearInput();
@@ -424,7 +427,8 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         PspSeparatedLayout.Rect[] separated;int geometryW,geometryH;boolean geometryHidden;
         final android.content.SharedPreferences prefs=getSharedPreferences("psp_layout_v1",MODE_PRIVATE);
         LayoutProfileStore store(){return new LayoutProfileStore(prefs,new LayoutProfile("psp",gameKey,true),"separated_");}
-        boolean snap=store().snap();
+        int grid=store().grid();
+        final ControlFeedback feedback=new ControlFeedback();
         final LayoutEditModel.History history=new LayoutEditModel.History();
         final LayoutGesture gesture=new LayoutGesture(new LayoutGesture.Target(){
             public boolean select(float x,float y){Control item=hit(x,y,true);if(item==null)return false;selected=item;invalidate();return true;}
@@ -485,16 +489,17 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         void beginEdit(){if(!custom)seedSeparated();before=encode();history.clear();editing=true;selected=controls.get(0);clear();updateVideoBounds();
             Toast.makeText(PspPlayerActivity.this,"Drag or pinch. Swipe the toolbar for grid, alignment, undo and reset.",Toast.LENGTH_LONG).show();}
         void endEdit(LayoutProfile.Scope scope){
-            gesture.finish();LayoutProfileStore source=store();source.save(scope,encode(),snap);
-            reloadLayout();snap=source.snap();
+            gesture.finish();LayoutProfileStore source=store();source.save(scope,encode(),grid);
+            reloadLayout();grid=source.grid();
             editing=false;selected=null;before=null;history.clear();invalidateGeometry();
         }
         String[] elementNames(){String[] names=new String[controls.size()];for(int i=0;i<names.length;i++)names[i]=controls.get(i).label;return names;}
         void selectElement(int i){if(editing&&i>=0&&i<controls.size()){gesture.finish();selected=controls.get(i);invalidate();}}
         void moveSelected(float x,float y,boolean useSnap){
-            if(selected==null)return;RectF r=selected.box();
-            selected.x=LayoutEditModel.position(x,getWidth(),r.width(),useSnap&&snap)/Math.max(1,getWidth());
-            selected.y=LayoutEditModel.position(y,getHeight(),r.height(),useSnap&&snap)/Math.max(1,getHeight());
+            if(selected==null||selected.id==SCREEN)return;RectF r=selected.box();
+            PlayerZones z=new PlayerZones(getWidth(),getHeight(),dp(56));
+            PspSeparatedLayout.Rect placed=PlayerZones.constrain(z.side(selected.id==DPAD||selected.id==STICK||selected.id==256||selected.id==4),selected.ratio,r.width(),LayoutEditModel.position(x,z.width,r.width(),useSnap?grid:0),LayoutEditModel.position(y,z.height,r.height(),useSnap?grid:0));
+            selected.x=placed.cx()/z.width;selected.y=placed.cy()/z.height;
             updateVideoBounds();invalidate();
         }
         void resizeRaw(float factor){
@@ -509,7 +514,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         }
         void resetLayout(){if(!editing)return;gesture.finish();String old=encode();defaults();seedSeparated();selected=controls.get(0);history.commit(old,encode());updateVideoBounds();invalidate();}
         void undoLayout(boolean redo){if(!editing)return;gesture.finish();int id=selected==null?SCREEN:selected.id;String data=redo?history.redo(encode()):history.undo(encode());defaults();decode(data);selected=controls.get(0);for(Control item:controls)if(item.id==id)selected=item;updateVideoBounds();invalidate();}
-        void clear(){gesture.finish();analogTouch.clear();touchMask=0;touchStick=0;invalidate();}
+        void clear(){gesture.finish();feedback.clear();analogTouch.clear();touchMask=0;touchStick=0;invalidate();}
         @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){super.onSizeChanged(w,h,oldW,oldH);clear();separated=null;post(()->updateVideoBounds());}
         Control stickControl(){for(Control c:controls)if(c.id==STICK)return c;return null;}
         float stickTravel(RectF r){return Math.max(1,r.width()*.34f);}
@@ -544,8 +549,9 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 RectF screen=controls.get(0).box();paint.setStyle(Paint.Style.FILL);paint.setColor(DesignTokens.BACKGROUND);
                 c.drawRect(0,0,screen.left,getHeight(),paint);c.drawRect(screen.right,0,getWidth(),getHeight(),paint);
             }
+            int visualMask=editing?0:feedback.visual(touchMask,android.os.SystemClock.uptimeMillis())|physicalMask;
             if(!hideControls||editing)for(Control item:controls)if(item.id!=SCREEN){
-                RectF r=item.box();int mask=touchMask|physicalMask;boolean pressed=item.id>0&&(mask&item.id)!=0;
+                RectF r=item.box();int mask=visualMask;boolean pressed=item.id>0&&(mask&item.id)!=0;
                 if(item.id==DPAD){
                     float w=r.width()/3,h=r.height()/3;
                     round(c,new RectF(r.left+w,r.top,r.right-w,r.bottom),false);
@@ -557,7 +563,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 else{round(c,r,pressed);label(c,item.label,r,Math.min(r.height()*.39f,r.width()/(item.label.length()+.5f)),pressed);}
             }
             if(editing){
-                RectF r=selected==null?null:selected.box();LayoutEditorChrome.grid(c,paint,getWidth(),getHeight(),snap,r==null?-1:r.centerX(),r==null?-1:r.centerY());
+                RectF r=selected==null?null:selected.box();LayoutEditorChrome.grid(c,paint,getWidth(),getHeight(),grid,r==null?-1:r.centerX(),r==null?-1:r.centerY());
                 for(Control item:controls){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(item==selected?3:1);paint.setColor(item==selected?0xffa9c7ff:0x99ffffff);c.drawRect(item.box(),paint);}
                 paint.setStyle(Paint.Style.FILL);
             }
@@ -600,7 +606,12 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             }
             if((mask&48)==48)mask&=~48;if((mask&192)==192)mask&=~192;
             long stickState=analogTouch.snapshot();boolean changed=touchMask!=mask||touchStick!=stickState;
-            touchMask=mask;touchStick=stickState;if(changed)telemetry.input();invalidate();return true;
+            boolean pressed=feedback.press(touchMask,mask,android.os.SystemClock.uptimeMillis());
+            boolean captured=!PspAnalogInput.active(touchStick)&&PspAnalogInput.active(stickState);
+            touchMask=mask;touchStick=stickState;if(changed)telemetry.input();invalidate();
+            if(pressed)postInvalidateDelayed(ControlFeedback.FLASH_MS+1);
+            if(haptics&&(pressed||captured))performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            return true;
         }
     }
 }

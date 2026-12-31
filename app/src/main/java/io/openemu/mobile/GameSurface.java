@@ -29,7 +29,8 @@ final class GameSurface extends View {
     private String before;
     private int keys,stylusId=-1;
     private GameLayout.Element selected;
-    private boolean snap;
+    private int grid=LayoutEditModel.DEFAULT_GRID;
+    private final ControlFeedback feedback=new ControlFeedback();
     private final LayoutEditModel.History history=new LayoutEditModel.History();
     private final LayoutGesture gesture=new LayoutGesture(new LayoutGesture.Target(){
         public boolean select(float x,float y){return selectAt(x,y);}
@@ -53,7 +54,7 @@ final class GameSurface extends View {
     private LayoutProfileStore store(){return new LayoutProfileStore(prefs,new LayoutProfile(system.id,gameId,landscape()),"separated_");}
     boolean gameProfileAvailable(){return store().supportsGame();}
     boolean customLayout(){return store().hasOverride();}
-    private void loadLayout(){LayoutProfileStore source=store();String data=source.load();custom=data!=null&&!data.isEmpty();layout=GameLayout.decode(system,landscape(),profile,data,getWidth(),getHeight());snap=source.snap();}
+    private void loadLayout(){LayoutProfileStore source=store();String data=source.load();custom=data!=null&&!data.isEmpty();layout=GameLayout.decode(system,landscape(),profile,data,getWidth(),getHeight());grid=source.grid();}
     @Override protected void onSizeChanged(int w,int h,int ow,int oh){
         super.onSizeChanged(w,h,ow,oh);
         zones=null;boolean land=w>h;
@@ -80,7 +81,7 @@ final class GameSurface extends View {
     void finishEdit(LayoutProfile.Scope scope){
         if(!editing)return;
         gesture.finish();LayoutProfileStore source=store();
-        source.save(scope,layout.encode(),snap);
+        source.save(scope,layout.encode(),grid);
         loadLayout();
         editing=false;selected=null;before=null;history.clear();reset();
     }
@@ -94,16 +95,22 @@ final class GameSurface extends View {
     }
     void selectElement(int i){if(editing&&i>=0&&i<layout.elements.size()){selected=layout.elements.get(i);invalidate();}}
     void resizeSelected(float factor){if(editing&&selected!=null){gesture.finish();String old=layout.encode();layout.resize(selected,factor,getWidth(),getHeight());history.commit(old,layout.encode());invalidate();}}
-    boolean snap(){return snap;}
-    void snap(boolean enabled){snap=enabled;invalidate();}
-    private void moveSelected(float x,float y){GameLayout.Box b=box(selected);layout.move(selected,LayoutEditModel.position(x,getWidth(),b.w,snap),LayoutEditModel.position(y,getHeight(),b.h,snap),getWidth(),getHeight());invalidate();}
+    int grid(){return grid;}
+    void grid(int divisions){gesture.finish();grid=LayoutEditModel.grid(divisions);invalidate();}
+    private void moveSelected(float x,float y){
+        if(selected==null||selected.display())return;
+        PlayerZones z=zones();GameLayout.Box b=box(selected);
+        float sx=LayoutEditModel.position(x,z.width,b.w,grid),sy=LayoutEditModel.position(y,z.height,b.h,grid);
+        PspSeparatedLayout.Rect r=PlayerZones.constrain(z.side(PlayerZones.leftControl(selected.id)!=profile.leftHanded),selected.ratio,b.w,sx,sy);
+        selected.x=r.cx()/z.width;selected.y=r.cy()/z.height;invalidate();
+    }
     void alignSelected(int axis,int alignment){
         if(!editing||selected==null)return;gesture.finish();String old=layout.encode();GameLayout.Box b=box(selected);
         float x=axis==1?b.cx():LayoutEditModel.align(alignment,getWidth(),b.w),y=axis==0?b.cy():LayoutEditModel.align(alignment,getHeight(),b.h);
         layout.move(selected,x,y,getWidth(),getHeight());history.commit(old,layout.encode());invalidate();
     }
     void undoLayout(boolean redo){if(!editing)return;gesture.finish();int id=selected==null?GameLayout.DISPLAY:selected.id;String data=redo?history.redo(layout.encode()):history.undo(layout.encode());layout=GameLayout.decode(system,landscape(),profile,data,getWidth(),getHeight());selected=layout.find(id);invalidate();}
-    void reset(){keys=0;stylusId=-1;gesture.finish();input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
+    void reset(){feedback.clear();keys=0;stylusId=-1;gesture.finish();input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
     private void rect(Canvas c,float x,float y,float w,float h,float rad,int color){
         p.setColor(color);p.setStyle(Paint.Style.FILL);dst.set(x,y,x+w,y+h);c.drawRoundRect(dst,rad,rad,p);
     }
@@ -128,18 +135,18 @@ final class GameSurface extends View {
     private void controlOutline(Canvas c,float x,float y,float w,float h,float radius,boolean pressed){
         dst.set(x,y,x+w,y+h);p.setColor(ControlAppearance.stroke(pressed,editing?85:profile.opacity));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(getResources().getDisplayMetrics().density);c.drawRoundRect(dst,radius,radius,p);p.setStyle(Paint.Style.FILL);
     }
-    private void control(Canvas c,GameLayout.Element e){
+    private void control(Canvas c,GameLayout.Element e,int visualKeys){
         GameLayout.Box b=box(e);float x=b.left,y=b.top,w=b.w,h=b.h;
         if(e.id==GameLayout.DPAD){
             rect(c,x+w/3,y,w/3,h,w*.075f,color(false));rect(c,x,y+h/3,w,h/3,w*.075f,color(false));
-            if((keys&64)!=0)rect(c,x+w/3,y,w/3,h/3,w*.06f,color(true));
-            if((keys&128)!=0)rect(c,x+w/3,y+2*h/3,w/3,h/3,w*.06f,color(true));
-            if((keys&32)!=0)rect(c,x,y+h/3,w/3,h/3,w*.06f,color(true));
-            if((keys&16)!=0)rect(c,x+2*w/3,y+h/3,w/3,h/3,w*.06f,color(true));
-            label(c,"▲",x+w/2,y+h/6,w*.12f,ControlAppearance.label((keys&64)!=0));label(c,"▼",x+w/2,y+5*h/6,w*.12f,ControlAppearance.label((keys&128)!=0));
-            label(c,"◀",x+w/6,y+h/2,w*.12f,ControlAppearance.label((keys&32)!=0));label(c,"▶",x+5*w/6,y+h/2,w*.12f,ControlAppearance.label((keys&16)!=0));
+            if((visualKeys&64)!=0)rect(c,x+w/3,y,w/3,h/3,w*.06f,color(true));
+            if((visualKeys&128)!=0)rect(c,x+w/3,y+2*h/3,w/3,h/3,w*.06f,color(true));
+            if((visualKeys&32)!=0)rect(c,x,y+h/3,w/3,h/3,w*.06f,color(true));
+            if((visualKeys&16)!=0)rect(c,x+2*w/3,y+h/3,w/3,h/3,w*.06f,color(true));
+            label(c,"▲",x+w/2,y+h/6,w*.12f,ControlAppearance.label((visualKeys&64)!=0));label(c,"▼",x+w/2,y+5*h/6,w*.12f,ControlAppearance.label((visualKeys&128)!=0));
+            label(c,"◀",x+w/6,y+h/2,w*.12f,ControlAppearance.label((visualKeys&32)!=0));label(c,"▶",x+5*w/6,y+h/2,w*.12f,ControlAppearance.label((visualKeys&16)!=0));
         }else{
-            boolean pressed=(keys&e.id)!=0;float radius=Math.min(w,h)*.32f;
+            boolean pressed=(visualKeys&e.id)!=0;float radius=Math.min(w,h)*.32f;
             rect(c,x,y,w,h,radius,color(pressed));controlOutline(c,x,y,w,h,radius,pressed);
             label(c,e.label,b.cx(),b.cy(),Math.min(h*.43f,w/(e.label.length()+.3f)),ControlAppearance.label(pressed));
         }
@@ -149,10 +156,11 @@ final class GameSurface extends View {
         c.drawColor(0xff000000);
         if(!hidden||editing){PlayerZones z=zones();p.setColor(DesignTokens.BACKGROUND);p.setStyle(Paint.Style.FILL);c.drawRect(0,0,z.rail,getHeight(),p);c.drawRect(getWidth()-z.rail,0,getWidth(),getHeight(),p);}
         for(GameLayout.Element e:layout.elements)if(e.display())video(c,e);
-        if(!hidden||editing)for(GameLayout.Element e:layout.elements)if(!e.display())control(c,e);
+        int visualKeys=editing?0:feedback.visual(keys,android.os.SystemClock.uptimeMillis());
+        if(!hidden||editing)for(GameLayout.Element e:layout.elements)if(!e.display())control(c,e,visualKeys);
         if(editing){
             GameLayout.Box selectedBox=selected==null?null:box(selected);
-            LayoutEditorChrome.grid(c,p,getWidth(),getHeight(),snap,selectedBox==null?-1:selectedBox.cx(),selectedBox==null?-1:selectedBox.cy());
+            LayoutEditorChrome.grid(c,p,getWidth(),getHeight(),grid,selectedBox==null?-1:selectedBox.cx(),selectedBox==null?-1:selectedBox.cy());
             for(GameLayout.Element e:layout.elements){
                 GameLayout.Box b=box(e);
                 p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(e==selected?3:1);
@@ -193,7 +201,8 @@ final class GameSurface extends View {
         int mask=0;
         if(!hidden)for(int i=0;i<e.getPointerCount();i++)if(i!=skip&&e.getPointerId(i)!=stylusId)mask|=SeparatedRetroLayout.input(layout,zones(),profile,custom,e.getX(i),e.getY(i),6*getResources().getDisplayMetrics().density);
         if((mask&48)==48)mask&=~48;if((mask&192)==192)mask&=~192;
-        if(mask!=keys){if(running&&profile.haptics&&(mask&~keys)!=0)performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);keys=mask;input.changed(mask);invalidate();}
+        if(mask!=keys){boolean pressed=feedback.press(keys,mask,android.os.SystemClock.uptimeMillis());keys=mask;input.changed(mask);invalidate();
+            if(pressed){postInvalidateDelayed(ControlFeedback.FLASH_MS+1);if(profile.haptics)performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);}}
         if(action==MotionEvent.ACTION_UP)performClick();return true;
     }
     @Override public boolean performClick(){super.performClick();return true;}

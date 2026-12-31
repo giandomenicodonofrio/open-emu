@@ -1,4 +1,4 @@
-# Open Emu • v0.13.11
+# Open Emu • v0.13.12
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -240,3 +240,6 @@ Separated PSP controls are approximately 7–12% larger in their limiting dimens
 
 ## v0.13.11 — Universal separated player
 All seven consoles enforce left/right touch control zones and a central aspect-correct display. DS chooses stacked or side-by-side central screens according to available area; stylus input remains independent of buttons. Retro controls gain up to 6dp hit tolerance and default to landscape for new orientation preferences. Hidden controls expand the central display. PSP overlay switching is removed. New separated layout preference namespace preserves old layout records without applying their unsafe geometry. Editor permits size and position within assigned control lanes; video is centered in its allocated zone. Custom layouts cannot cover video. Prior layout geometry is not automatically migrated. Device verification remains required.
+
+## v0.13.12 — Precision editing and touch feedback (develop)
+Grid precision is selectable in the shared editor: Free, 5%, 2%, 1% (default), 0.5%. Grid selection is stored with the saved game/console profile; cancel and inherit retain their semantics. Existing disabled snap stays free, enabled snap defaults to 1%. Movement is projected into the assigned side lanes without video overlap. Digital buttons retain visible press feedback for at least 75ms on short taps, without extending emulation input. Haptic feedback defaults on for new preferences, honors Android settings and can be disabled per retro console or PSP. PSP analog capture also triggers haptics. No repeated vibration on held buttons. Development pushes go to develop; automatic Android APK builds are triggered only by main pushes. Manual dispatch remains available. No APK published from this development change.
