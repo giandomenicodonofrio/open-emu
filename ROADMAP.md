@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.14 (develop). Code implementation is not device validation.
+Updated for v0.13.15 (develop). Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -77,3 +77,6 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [x] v0.13.13: shared precision nudge/resize, configurable side zones, touch margin and short-tap feedback duration, hit-target preview, scoped tuning and undo/redo (CI verified v0.13.13; device pending)
 
 - [x] v0.13.14: adaptive central video enlargement, proportional side-control reflow, Max video and narrower rail range (develop; full CI/device pending). Turbo remains planned for a subsequent version.
+
+- [x] v0.13.15: synchronized PSP short-tap input and immediate controller feedback (develop; full CI/device pending).
+- [ ] Next: quick save/load, PSP data protection, PSP/DS save states, retro worker and audio/frame pacing. Turbo deferred.

@@ -27,6 +27,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     private static native void nativeSurface(Surface surface);
     private volatile boolean stopping,foreground,paused,focused,ready;
     private volatile int touchMask,physicalMask,padAnalog;
+    private final InputLatch digitalInput=new InputLatch();
     private volatile long touchStick;
     private int touchDead=8,padDead=15;
     private int controlOpacity=65;
@@ -216,7 +217,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 int analog=PspAnalogInput.select(touchStick,padAnalog);
                 if(first)PspDiagnostics.phase(this,"Entering first emulated frame");
                 long callStart=System.nanoTime();telemetry.sampleInput(callStart);
-                int resultFrame=nativeFrame(touchMask|physicalMask,(short)(analog>>>16),(short)analog,pixels,pcm);
+                int resultFrame=nativeFrame(digitalInput.nextFrame(),(short)(analog>>>16),(short)analog,pixels,pcm);
                 if(resultFrame<0)throw new IOException("PSP core stopped ("+resultFrame+")"+(actualMode==3?". Reopen to recover with OpenGL.":""));
                 int count=resultFrame&65535;boolean fresh=(resultFrame&65536)!=0;
                 if(first){first=false;PspDiagnostics.phase(this,"Running · "+modeName(actualMode));}
@@ -354,14 +355,14 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putInt("analog_touch_dead",touch).putInt("analog_pad_dead",pad).putBoolean("analog_precision",fine).apply();
     }
     private void clearInput(){
-        touchMask=physicalMask=padAnalog=0;touchStick=0;
+        touchMask=physicalMask=padAnalog=0;touchStick=0;digitalInput.reset();
         heldKeys.clear();padSticks.clear();padHats.clear();if(view!=null)view.clear();
     }
     public void onInputDeviceAdded(int id){}
     public void onInputDeviceChanged(int id){onInputDeviceRemoved(id);}
     public void onInputDeviceRemoved(int id){
         java.util.Iterator<Long> keys=heldKeys.keySet().iterator();while(keys.hasNext())if((int)(keys.next()>>>32)==id)keys.remove();
-        padSticks.remove(id);padHats.remove(id);publishPhysical();if(view!=null)view.invalidate();
+        padSticks.remove(id);padHats.remove(id);publishPhysical();digitalInput.resetTo(PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)?touchMask|physicalMask:0);if(view!=null)view.invalidate();
     }
     @Override protected void onResume(){super.onResume();foreground=true;immersive();}
     @Override protected void onPause(){foreground=false;clearInput();super.onPause();}
@@ -385,10 +386,12 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             default:return 0;
         }
     }
+    private void publishDigital(){if(PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping))digitalInput.update(touchMask|physicalMask);else digitalInput.reset();}
     private void publishPhysical(){
         int oldMask=physicalMask,oldAnalog=padAnalog;
         int mask=0;for(int bit:padHats.values())mask|=bit;for(int bit:heldKeys.values())mask|=bit;physicalMask=mask;
-        int analog=0;for(int value:padSticks.values())if(value!=0)analog=value;padAnalog=analog;if(oldMask!=mask||oldAnalog!=analog)telemetry.input();
+        int analog=0;for(int value:padSticks.values())if(value!=0)analog=value;padAnalog=analog;
+        if(oldMask!=mask||oldAnalog!=analog){publishDigital();telemetry.input();if(view!=null)view.invalidate();}
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int bit=button(e.getKeyCode());
@@ -551,7 +554,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         }
         void resetLayout(){if(!editing)return;gesture.finish();String old=draft();defaults();seedSeparated();selected=controls.get(0);history.commit(old,draft());updateVideoBounds();invalidate();}
         void undoLayout(boolean redo){if(!editing)return;gesture.finish();int id=selected==null?SCREEN:selected.id;String data=redo?history.redo(draft()):history.undo(draft());tuning=ControlTuning.options(data);separated=null;defaults();decode(ControlTuning.geometry(data));selected=controls.get(0);for(Control item:controls)if(item.id==id)selected=item;updateVideoBounds();invalidate();}
-        void clear(){gesture.finish();feedback.clear();analogTouch.clear();touchMask=0;touchStick=0;invalidate();}
+        void clear(){gesture.finish();feedback.clear();analogTouch.clear();touchMask=0;touchStick=0;digitalInput.resetTo(PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)?physicalMask:0);invalidate();}
         @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){super.onSizeChanged(w,h,oldW,oldH);clear();separated=null;post(()->updateVideoBounds());}
         Control stickControl(){for(Control c:controls)if(c.id==STICK)return c;return null;}
         float stickTravel(RectF r){return Math.max(1,r.width()*.34f);}
@@ -648,7 +651,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             long stickState=analogTouch.snapshot();boolean changed=touchMask!=mask||touchStick!=stickState;
             boolean pressed=feedback.press(touchMask,mask,android.os.SystemClock.uptimeMillis(),tuning.flashMs);
             boolean captured=!PspAnalogInput.active(touchStick)&&PspAnalogInput.active(stickState);
-            touchMask=mask;touchStick=stickState;if(changed)telemetry.input();invalidate();
+            touchMask=mask;touchStick=stickState;if(changed){publishDigital();telemetry.input();}invalidate();
             if(pressed)postInvalidateDelayed(tuning.flashMs+1);
             if(haptics&&(pressed||captured))performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             return true;

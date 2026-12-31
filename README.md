@@ -1,4 +1,4 @@
-# Open Emu • v0.13.14
+# Open Emu • v0.13.15
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -249,3 +249,6 @@ Shared editor adds Precision (1dp nudges, 2% resizing, fit selected item), Tunin
 
 ## v0.13.14 — Adaptive video enlargement (develop)
 The editor no longer stops enlargement at the initial central zone. Growing a display can progressively narrow the side rails (50–125% range) and reflow controls proportionally; Max video maximizes the central screen(s) while keeping original aspect and side-only controls. Existing layouts retain their sizes until edited. Undo restores previous geometry and tuning; save scope is unchanged. Wider video can require smaller controls. Device ergonomics and complete Android CI remain pending; v0.13.13 main CI passed.
+
+## v0.13.15 — Gameplay responsiveness (develop)
+PSP digital input now shares the synchronized short-tap latch with retro players, retaining quick taps for two native frame calls and clearing pending input on focus loss, pause, touch cancellation or controller disconnect. Physical PSP input redraws immediately even with direct GPU video. No core timing changes; Android and hardware validation pending. Turbo deferred in favor of gameplay and progress management.
