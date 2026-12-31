@@ -104,3 +104,5 @@ Development policy: direct pushes to develop; main reserved for explicit release
 
 - [x] v0.13.23: dedicated retro emulation worker, independent guest clock, latest-frame mailbox, serialized RAM access and DS stylus handoff (develop; full CI/device pending).
 - [ ] Validate gameplay responsiveness, pause/save/restore and DS video on hardware before expanding scope. Calibration/lab remain deferred.
+
+- [x] v0.13.24: preserve control geometry during video enlargement and Max video; reclaim unused space only, otherwise cap at available central area (develop; full CI/device pending).

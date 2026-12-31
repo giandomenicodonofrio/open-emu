@@ -39,14 +39,21 @@ final class PlayerZones {
     float videoCapacity(float aspect,boolean dual){
         return fit(videoZone(aspect,dual,false,false),aspect,Float.MAX_VALUE).width();
     }
-    /** Narrow only as much as necessary. If the requested size is impossible,
-     * retain the widest rails that provide the largest actual video. */
-    static int railForVideo(float w,float h,float pause,int current,float aspect,boolean dual,float desired){
+    interface RailGuard { boolean preservesControls(PlayerZones candidate); }
+    static boolean sameControl(PspSeparatedLayout.Rect a,PspSeparatedLayout.Rect b){
+        return Math.abs(a.cx()-b.cx())<=.01f&&Math.abs(a.cy()-b.cy())<=.01f
+            &&Math.abs(a.width()-b.width())<=.01f&&Math.abs(a.height()-b.height())<=.01f;
+    }
+    /** Reclaim only unused rail space. Never trade control geometry for video size.
+     * If no candidate fits, retain the original rails and cap the display. */
+    static int railForVideo(float w,float h,float pause,int current,float aspect,boolean dual,float desired,RailGuard guard){
         int start=new ControlTuning(current,0,0).railPercent,best=start;
         float max=new PlayerZones(w,h,pause,start).videoCapacity(aspect,dual);
         if(desired<=max+.01f)return start;
         for(int p=start-1;p>=ControlTuning.MIN_RAIL;p--){
-            float capacity=new PlayerZones(w,h,pause,p).videoCapacity(aspect,dual);
+            PlayerZones candidate=new PlayerZones(w,h,pause,p);
+            if(!guard.preservesControls(candidate))continue;
+            float capacity=candidate.videoCapacity(aspect,dual);
             if(capacity>max+.01f){max=capacity;best=p;}
             if(capacity>=desired-.01f)return p;
         }

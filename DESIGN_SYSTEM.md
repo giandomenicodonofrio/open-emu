@@ -80,3 +80,6 @@ Optional Tuning switch, default off. Sample finger minor/major contact diameter 
 
 ## Input latency (v0.13.22)
 Gameplay requests unbuffered touch events on initial down; editor retains normal dispatch. Cached static hit geometry is discarded at layout/size/profile/reset boundaries; floating visuals do not change target acquisition geometry. PSP avoids invalidating the pad when static input is unchanged. Retro latch guarantees one sample for a missed short tap and no extra held samples once observed; PSP retains its two-call safety policy. Existing haptic/visual flash independent of actual emulation input. The performance report measures oldest pending publication to frontend sample with mean and bucketed p95, not actual input-to-photon or Android delivery latency. Device measurements needed.
+
+## Video resize invariant (v0.13.24)
+Supersedes automatic control compaction in v0.13.14. A video resize gesture or Max video may narrow the reserved rails only if every control projects to the same size and center. No button geometry is rewritten. Explicit manual Tuning side-zone width changes remain a separate operation and can reflow controls. Preserve original video aspect, game/console profile and undo. Previously saved layouts are not automatically expanded. Device tests needed.

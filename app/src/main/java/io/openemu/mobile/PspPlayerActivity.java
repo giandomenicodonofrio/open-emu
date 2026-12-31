@@ -475,12 +475,14 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             Control(int id,String label,float ratio,float x,float y,float size){this.id=id;this.index=controls.size();this.label=label;this.ratio=ratio;this.x=x;this.y=y;this.size=size;}
             RectF box(){
                 if(!editing&&(!custom||hideControls&&id==SCREEN)){PspSeparatedLayout.Rect r=geometry(hideControls)[index];return new RectF(r.left,r.top,r.right,r.bottom);}
-                float w=getWidth(),h=getHeight(),fit=Math.min(w,h*ratio);
+                PspSeparatedLayout.Rect r=project(new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent));
+                return new RectF(r.left,r.top,r.right,r.bottom);
+            }
+            PspSeparatedLayout.Rect project(PlayerZones zones){
+                float w=zones.width,h=zones.height,fit=Math.min(w,h*ratio);
                 float cw=id==SCREEN?fit*size:Math.min(fit,Math.min(w,h)*size),ch=cw/ratio;
                 float cx=Math.max(cw/2,Math.min(w-cw/2,x*w)),cy=Math.max(ch/2,Math.min(h-ch/2,y*h));
-                PlayerZones zones=new PlayerZones(w,h,dp(56),tuning.railPercent);
-                PspSeparatedLayout.Rect r=id==SCREEN?PlayerZones.fit(zones.center,ratio,cw):PlayerZones.constrain(zones.side(id==DPAD||id==STICK||id==256||id==4),ratio,cw,cx,cy);
-                return new RectF(r.left,r.top,r.right,r.bottom);
+                return id==SCREEN?PlayerZones.fit(zones.center,ratio,cw):PlayerZones.constrain(zones.side(id==DPAD||id==STICK||id==256||id==4),ratio,cw,cx,cy);
             }
         }
         PadView(){super(PspPlayerActivity.this);setFocusable(true);reloadLayout();}
@@ -558,8 +560,12 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             if(selected==null||Float.isNaN(factor)||Float.isInfinite(factor)||factor<=0)return;PlayerZones z=new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent);RectF b=selected.box();
             boolean display=selected.id==SCREEN;
             if(display&&factor>1){
-                int rail=PlayerZones.railForVideo(z.width,z.height,z.pause,tuning.railPercent,selected.ratio,false,b.width()*factor);
-                if(rail!=tuning.railPercent){reflow(tuning.withRail(rail));z=new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent);}
+                final PlayerZones original=z;
+                int rail=PlayerZones.railForVideo(z.width,z.height,z.pause,tuning.railPercent,selected.ratio,false,b.width()*factor,candidate->{
+                    for(Control item:controls)if(item.id!=SCREEN&&!PlayerZones.sameControl(item.project(original),item.project(candidate)))return false;
+                    return true;
+                });
+                if(rail!=tuning.railPercent){tuning=tuning.withRail(rail);clearTouchGeometry();separated=null;z=new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent);}
             }
             PspSeparatedLayout.Rect lane=display?z.center:z.side(selected.id==DPAD||selected.id==STICK||selected.id==256||selected.id==4);
             float base=display?Math.min(z.width,z.height*selected.ratio):Math.min(z.width,z.height);

@@ -111,8 +111,16 @@ final class GameSurface extends View {
         boolean display=selected.display();
         if(display&&factor>1){
             float requested=b.w*factor;
-            int rail=PlayerZones.railForVideo(z.width,z.height,z.pause,tuning.railPercent,selected.ratio,system==ConsoleSystem.NINTENDO_DS,requested);
-            if(rail!=tuning.railPercent){reflow(tuning.withRail(rail));z=zones();}
+            final PlayerZones original=z;
+            int rail=PlayerZones.railForVideo(z.width,z.height,z.pause,tuning.railPercent,selected.ratio,system==ConsoleSystem.NINTENDO_DS,requested,candidate->{
+                for(GameLayout.Element item:layout.elements)if(!item.display()){
+                    PspSeparatedLayout.Rect before=SeparatedRetroLayout.project(layout,item,original,profile,false,true);
+                    PspSeparatedLayout.Rect after=SeparatedRetroLayout.project(layout,item,candidate,profile,false,true);
+                    if(!PlayerZones.sameControl(before,after))return false;
+                }
+                return true;
+            });
+            if(rail!=tuning.railPercent){tuning=tuning.withRail(rail);zones=null;z=zones();}
         }
         PspSeparatedLayout.Rect lane=display?SeparatedRetroLayout.screenZone(layout,selected,z,false):z.side(PlayerZones.leftControl(selected.id)!=profile.leftHanded);
         float base=display?Math.min(z.width,z.height*selected.ratio):Math.min(z.width,z.height);

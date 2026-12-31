@@ -40,19 +40,50 @@ public final class ControlTuningSmoke {
         for(float aspect:new float[]{160f/144,1.5f,256f/240,4f/3,480f/272}){
             for(boolean dual:new boolean[]{false,true}){
                 PlayerZones old=new PlayerZones(800,360,56,100);
-                int rail=PlayerZones.railForVideo(800,360,56,100,aspect,dual,Float.MAX_VALUE);
+                int rail=PlayerZones.railForVideo(800,360,56,100,aspect,dual,Float.MAX_VALUE,candidate->true);
                 PlayerZones next=new PlayerZones(800,360,56,rail);
                 check(next.videoCapacity(aspect,dual)>=old.videoCapacity(aspect,dual)-.01f,"max never smaller");
                 for(int p=ControlTuning.MIN_RAIL;p<=100;p++)check(next.videoCapacity(aspect,dual)+.02f>=new PlayerZones(800,360,56,p).videoCapacity(aspect,dual),"max capacity");
-                check(PlayerZones.railForVideo(800,360,56,100,aspect,dual,old.videoCapacity(aspect,dual))==100,"no unnecessary shrink");
+                check(PlayerZones.railForVideo(800,360,56,100,aspect,dual,old.videoCapacity(aspect,dual),candidate->true)==100,"no unnecessary shrink");
                 PspSeparatedLayout.Rect r=PlayerZones.fit(old.left,1,old.left.width()*.6f);
                 PspSeparatedLayout.Rect moved=PlayerZones.reflow(r,old.left,next.left,1);
                 check(!moved.overlaps(next.center)&&moved.width()<=r.width()+.01f,"reflow keeps controls outside video");
             }
         }
         PlayerZones before=new PlayerZones(640,360,56,100);
-        int compact=PlayerZones.railForVideo(640,360,56,100,PspSeparatedLayout.ASPECT,false,Float.MAX_VALUE);
+        int compact=PlayerZones.railForVideo(640,360,56,100,PspSeparatedLayout.ASPECT,false,Float.MAX_VALUE,candidate->true);
         check(new PlayerZones(640,360,56,compact).videoCapacity(PspSeparatedLayout.ASPECT,false)>before.videoCapacity(PspSeparatedLayout.ASPECT,false)*1.20f,"PSP meaningful growth");
+        // Fully occupied side lanes: video cannot expand at the expense of controls.
+        PlayerZones occupied=new PlayerZones(640,360,56,100);
+        int locked=PlayerZones.railForVideo(640,360,56,100,PspSeparatedLayout.ASPECT,false,Float.MAX_VALUE,
+            candidate->PlayerZones.sameControl(PlayerZones.fit(occupied.left,1,Float.MAX_VALUE),PlayerZones.fit(candidate.left,1,Float.MAX_VALUE)));
+        check(locked==100,"full lane stays locked");
+        // Small controls near the outer edge leave useful free space.
+        PspSeparatedLayout.Rect small=new PspSeparatedLayout.Rect(32,170,32,32);
+        int free=PlayerZones.railForVideo(640,360,56,100,PspSeparatedLayout.ASPECT,false,Float.MAX_VALUE,
+            candidate->PlayerZones.sameControl(small,PlayerZones.constrain(candidate.left,1,32,32,170)));
+        PlayerZones enlarged=new PlayerZones(640,360,56,free);
+        check(free<100&&enlarged.videoCapacity(PspSeparatedLayout.ASPECT,false)>occupied.videoCapacity(PspSeparatedLayout.ASPECT,false),"unused space reclaimed");
+        // Real retro projection, every console and handedness, multiple viewports.
+        for(int[] dim:new int[][]{{320,480},{640,360},{800,360},{920,280},{1024,768},{2400,1080}})
+        for(ConsoleSystem system:ConsoleSystem.values())for(boolean left:new boolean[]{false,true}){
+            PlayerProfile profile=new PlayerProfile(0,100,65,0,left,true,false,false);
+            PlayerZones original=new PlayerZones(dim[0],dim[1],56,100);
+            GameLayout layout=GameLayout.decode(system,dim[0]>dim[1],profile,null,dim[0],dim[1]);
+            SeparatedRetroLayout.seed(layout,original,profile);
+            PlayerZones.RailGuard guard=candidate->{
+                for(GameLayout.Element e:layout.elements)if(!e.display()&&!PlayerZones.sameControl(
+                    SeparatedRetroLayout.project(layout,e,original,profile,false,true),
+                    SeparatedRetroLayout.project(layout,e,candidate,profile,false,true)))return false;
+                return true;
+            };
+            float aspect=layout.find(GameLayout.DISPLAY).ratio;boolean dual=system==ConsoleSystem.NINTENDO_DS;
+            int rail=PlayerZones.railForVideo(dim[0],dim[1],56,100,aspect,dual,Float.MAX_VALUE,guard);
+            PlayerZones next=new PlayerZones(dim[0],dim[1],56,rail);
+            check(guard.preservesControls(next),"all projected controls preserved");
+            check(next.videoCapacity(aspect,dual)+.01f>=original.videoCapacity(aspect,dual),"video never shrinks");
+            SeparatedRetroLayoutSmoke.verify(layout,next,profile,true);
+        }
         ControlFeedback f=new ControlFeedback();check(f.press(0,1,100,150),"press");check(f.visual(0,249)==1&&f.visual(0,250)==0,"duration");
         f.clear();f.press(0,1,100,0);check(f.visual(0,100)==0,"no persistence");
         System.out.println("Control tuning, snapshots, geometry and variable touch feedback passed");
