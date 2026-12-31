@@ -34,6 +34,15 @@ final class GameSurface extends View {
     private final ControlFeedback feedback=new ControlFeedback();
     private final TouchHaptics touchHaptics=new TouchHaptics();
     private final SmartTouch smartTouch=new SmartTouch();
+    private SmartTouch.Target[] cachedTargets;
+    private SmartTouch.Target[] targets(){
+        if(cachedTargets==null){
+            PlayerZones z=zones();java.util.ArrayList<SmartTouch.Target> list=new java.util.ArrayList<>();
+            for(GameLayout.Element item:layout.elements)if(!item.display())list.add(new SmartTouch.Target(item.id,SeparatedRetroLayout.project(layout,item,z,profile,false,custom)));
+            cachedTargets=list.toArray(new SmartTouch.Target[0]);
+        }
+        return cachedTargets;
+    }
     private final LayoutEditModel.History history=new LayoutEditModel.History();
     private final LayoutGesture gesture=new LayoutGesture(new LayoutGesture.Target(){
         public boolean select(float x,float y){return selectAt(x,y);}
@@ -157,7 +166,7 @@ final class GameSurface extends View {
         placeSelected(x,y,0);history.commit(old,draft());invalidate();
     }
     void undoLayout(boolean redo){if(!editing)return;gesture.finish();int id=selected==null?GameLayout.DISPLAY:selected.id;String data=redo?history.redo(draft()):history.undo(draft());tuning=ControlTuning.options(data);zones=null;layout=GameLayout.decode(system,landscape(),profile,ControlTuning.geometry(data),getWidth(),getHeight());selected=layout.find(id);invalidate();}
-    void reset(){touchHaptics.reset();smartTouch.clear();feedback.clear();keys=0;stylusId=-1;gesture.finish();input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
+    void reset(){cachedTargets=null;touchHaptics.reset();smartTouch.clear();feedback.clear();keys=0;stylusId=-1;gesture.finish();input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
     private void rect(Canvas c,float x,float y,float w,float h,float rad,int color){
         p.setColor(color);p.setStyle(Paint.Style.FILL);dst.set(x,y,x+w,y+h);c.drawRoundRect(dst,rad,rad,p);
     }
@@ -249,13 +258,11 @@ final class GameSurface extends View {
             else stylus.changed(Math.max(0,Math.min(255,(int)((e.getX(i)-b.left)*256/b.w))),Math.max(0,Math.min(191,(int)((e.getY(i)-b.top)*192/b.h))),true);
         }
         int mask=0;
-        if(action==MotionEvent.ACTION_DOWN)smartTouch.clear();
+        if(action==MotionEvent.ACTION_DOWN){smartTouch.clear();requestUnbufferedDispatch(e);}
         if(skip>=0)smartTouch.release(e.getPointerId(skip));
         if(!hidden){
             PlayerZones z=zones();float density=getResources().getDisplayMetrics().density,margin=tuning.hitDp*density;
-            java.util.ArrayList<SmartTouch.Target> list=new java.util.ArrayList<>();
-            for(GameLayout.Element item:layout.elements)if(!item.display())list.add(new SmartTouch.Target(item.id,SeparatedRetroLayout.project(layout,item,z,profile,false,custom)));
-            SmartTouch.Target[] targets=list.toArray(new SmartTouch.Target[0]);
+            SmartTouch.Target[] targets=targets();
             if((action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN)&&e.getPointerId(index)!=stylusId)
                 smartTouch.begin(e.getPointerId(index),targets,z,e.getX(index),e.getY(index),margin,density,tuning,
                     e.getToolType(index)==MotionEvent.TOOL_TYPE_FINGER?e.getTouchMinor(index):0,

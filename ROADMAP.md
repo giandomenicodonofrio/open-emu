@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.21 (develop). Code implementation is not device validation.
+Updated for v0.13.22 (develop). Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -98,3 +98,6 @@ Development policy: direct pushes to develop; main reserved for explicit release
 
 - [x] v0.13.21: optional bounded thumb contact assistance, exact-hit precedence, ambiguity rejection and per-layout persistence (develop; full CI/device pending).
 - [ ] Touch Experience next: calibration, control laboratory, input latency and ergonomic validation.
+
+- [x] v0.13.22: input latency optimization — unbuffered touch dispatch, cached hit geometry, reduced redundant PSP redraws, one-frame retro latch and publication-to-sample p95 diagnostics (develop; full CI/device pending).
+- [ ] Touch Experience remaining: calibration, control laboratory and ergonomic validation. Calibration/lab deferred at user request.

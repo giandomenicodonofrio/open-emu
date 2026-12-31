@@ -27,7 +27,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     private static native void nativeSurface(Surface surface);
     private volatile boolean stopping,foreground,paused,focused,ready;
     private volatile int touchMask,physicalMask,padAnalog;
-    private final InputLatch digitalInput=new InputLatch();
+    private final InputLatch digitalInput=new InputLatch(2);
     private volatile long touchStick;
     private int touchDead=8,padDead=15;
     private int controlOpacity=65;
@@ -396,7 +396,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         int oldMask=physicalMask,oldAnalog=padAnalog;
         int mask=0;for(int bit:padHats.values())mask|=bit;for(int bit:heldKeys.values())mask|=bit;physicalMask=mask;
         int analog=0;for(int value:padSticks.values())if(value!=0)analog=value;padAnalog=analog;
-        if(oldMask!=mask||oldAnalog!=analog){publishDigital();telemetry.input();if(view!=null)view.invalidate();}
+        if(oldMask!=mask||oldAnalog!=analog){telemetry.input();publishDigital();if(view!=null)view.invalidate();}
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int bit=button(e.getKeyCode());
@@ -445,6 +445,21 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         final ControlFeedback feedback=new ControlFeedback();
         final TouchHaptics touchHaptics=new TouchHaptics();
         final SmartTouch smartTouch=new SmartTouch();
+        SmartTouch.Target[] cachedTargets;
+        PlayerZones cachedTouchZones;
+        RectF cachedStickBox;
+        void clearTouchGeometry(){cachedTargets=null;cachedTouchZones=null;cachedStickBox=null;}
+        void prepareTouchGeometry(){
+            if(cachedTargets!=null)return;
+            PspSeparatedLayout.Rect[] boxes=touchBoxes();
+            cachedTouchZones=new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent);
+            cachedTargets=new SmartTouch.Target[controls.size()-1];
+            for(int k=1;k<controls.size();k++){
+                PspSeparatedLayout.Rect b=boxes[k];int id=controls.get(k).id;
+                cachedTargets[k-1]=new SmartTouch.Target(id,b);
+                if(id==STICK)cachedStickBox=new RectF(b.left,b.top,b.right,b.bottom);
+            }
+        }
         final LayoutEditModel.History history=new LayoutEditModel.History();
         final LayoutGesture gesture=new LayoutGesture(new LayoutGesture.Target(){
             public boolean select(float x,float y){Control item=hit(x,y,true);if(item==null)return false;selected=item;invalidate();return true;}
@@ -474,8 +489,8 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             if(separated==null||w!=geometryW||h!=geometryH||hidden!=geometryHidden){geometryW=w;geometryH=h;geometryHidden=hidden;separated=PspSeparatedLayout.calculate(w,h,dp(56),hidden,tuning.railPercent);}
             return separated;
         }
-        void invalidateGeometry(){separated=null;updateVideoBounds();invalidate();}
-        void reloadLayout(){defaults();tuning=store().tuning();String data=store().load();custom=data!=null&&!data.isEmpty();decode(data);separated=null;}
+        void invalidateGeometry(){clearTouchGeometry();separated=null;updateVideoBounds();invalidate();}
+        void reloadLayout(){clearTouchGeometry();defaults();tuning=store().tuning();String data=store().load();custom=data!=null&&!data.isEmpty();decode(data);separated=null;}
         void seedSeparated(){
             if(getWidth()<=0||getHeight()<=0)return;
             PspSeparatedLayout.Rect[] rects=geometry(false);
@@ -561,7 +576,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         }
         void resetLayout(){if(!editing)return;gesture.finish();String old=draft();defaults();seedSeparated();selected=controls.get(0);history.commit(old,draft());updateVideoBounds();invalidate();}
         void undoLayout(boolean redo){if(!editing)return;gesture.finish();int id=selected==null?SCREEN:selected.id;String data=redo?history.redo(draft()):history.undo(draft());tuning=ControlTuning.options(data);separated=null;defaults();decode(ControlTuning.geometry(data));selected=controls.get(0);for(Control item:controls)if(item.id==id)selected=item;updateVideoBounds();invalidate();}
-        void clear(){gesture.finish();touchHaptics.reset();smartTouch.clear();feedback.clear();analogTouch.clear();touchMask=0;touchStick=0;digitalInput.resetTo(PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)?physicalMask:0);invalidate();}
+        void clear(){clearTouchGeometry();gesture.finish();touchHaptics.reset();smartTouch.clear();feedback.clear();analogTouch.clear();touchMask=0;touchStick=0;digitalInput.resetTo(PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)?physicalMask:0);invalidate();}
         @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){super.onSizeChanged(w,h,oldW,oldH);clear();separated=null;post(()->updateVideoBounds());}
         Control stickControl(){for(Control c:controls)if(c.id==STICK)return c;return null;}
         float stickTravel(RectF r){return Math.max(1,r.width()*.34f);}
@@ -627,13 +642,12 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             int a=e.getActionMasked(),i=e.getActionIndex();
             if(editing)return gesture.handle(e);
             if(a==MotionEvent.ACTION_CANCEL||hideControls||!PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)){clear();return true;}
-            PspSeparatedLayout.Rect[] boxes=touchBoxes();
-            Control stick=stickControl();RectF stickBox=stick==null?null:stick.box();
-            PlayerZones z=new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent);
+            prepareTouchGeometry();
+            RectF stickBox=cachedStickBox;
+            PlayerZones z=cachedTouchZones;
             float density=getResources().getDisplayMetrics().density,margin=tuning.hitDp*density;
-            SmartTouch.Target[] targets=new SmartTouch.Target[controls.size()-1];
-            for(int k=1;k<controls.size();k++)targets[k-1]=new SmartTouch.Target(controls.get(k).id,boxes[k]);
-            if(a==MotionEvent.ACTION_DOWN){analogTouch.clear();smartTouch.clear();}
+            SmartTouch.Target[] targets=cachedTargets;
+            if(a==MotionEvent.ACTION_DOWN){analogTouch.clear();smartTouch.clear();requestUnbufferedDispatch(e);}
             if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
                 int target=smartTouch.begin(e.getPointerId(i),targets,z,e.getX(i),e.getY(i),margin,density,tuning,
                     e.getToolType(i)==MotionEvent.TOOL_TYPE_FINGER?e.getTouchMinor(i):0,
@@ -662,7 +676,8 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             long now=android.os.SystemClock.uptimeMillis();int previous=touchMask;
             boolean stickBefore=PspAnalogInput.active(touchStick),stickAfter=PspAnalogInput.active(stickState);
             boolean pressed=feedback.press(previous,mask,now,tuning.flashMs);
-            touchMask=mask;touchStick=stickState;if(changed){publishDigital();telemetry.input();}invalidate();
+            touchMask=mask;touchStick=stickState;if(changed){telemetry.input();publishDigital();}
+            if(changed||tuning.floatingDpad||tuning.floatingStick)invalidate();
             if(pressed)postInvalidateDelayed(tuning.flashMs+1);
             TouchHapticUi.play(this,touchHaptics.event(haptics,tuning.hapticMode,tuning.hapticRelease,previous,mask,stickBefore,stickAfter,a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN,skip>=0,now));
             return true;

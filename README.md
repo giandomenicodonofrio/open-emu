@@ -1,4 +1,4 @@
-# Open Emu • v0.13.21
+# Open Emu • v0.13.22
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -272,3 +272,6 @@ Standard, Subtle and Off haptic modes in the editor Tuning panel, plus optional 
 
 ## v0.13.21 — Thumb contact assistance (develop)
 Optional per-layout Thumb contact assistance uses Android finger contact major/minor diameters at pointer-down. A conservative radius (quarter minor diameter, capped at 6dp and 20% of target size) supplements the existing hit tolerance only when normal selection fails. Face buttons only; ambiguous assisted hits within 2dp are rejected, exact normal hits and intentional slides retain priority. Contact radius remains stable for each pointer; unsupported data, non-finger input and strict zero-margin mode fall back to normal behavior. No chords, video activation or changes to DS stylus/PSP analog capture. Saved tuning remains backward-readable; new nine-field settings only when enabled. Host regression cases added; Android and hardware validation pending.
+
+## v0.13.22 — Input latency optimization (develop)
+Request unbuffered Android touch dispatch during gameplay (not editing); reuse hit-test geometry across touch events, invalidate on layout/profile/size/visibility resets, and avoid redundant PSP redraws when static controls have not changed. Retro digital latch preserves an unsampled tap for one frontend frame rather than two, releases immediately after a sampled press, and retains opposite-direction suppression. PSP keeps two calls for short-tap protection until device polling is validated. Diagnostics preserve the oldest pending publication and report mean/p95 delay to the frontend sampling boundary, not touch-to-photon. No timing benchmarks or Android build yet. Calibration and control laboratory deferred at user request.

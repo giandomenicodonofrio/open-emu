@@ -19,6 +19,10 @@ public final class PerformanceSmoke {
         w.markInput(t+12_900_000_000L);w.poll(t+13_000_000_000L);
         w.sampleInput(t+13_010_000_000L);s=w.poll(t+14_000_000_000L);
         near(s.meanInputMs,110);
+        w.reset(t);
+        w.markInput(t+1_000_000);w.markInput(t+5_000_000);w.sampleInput(t+11_000_000);
+        w.markInput(t+20_000_000);w.sampleInput(t+19_000_000);w.sampleInput(t+21_000_000);
+        s=w.poll(t+1_000_000_000);check(s.inputs==2&&s.inputP95==11,"oldest pending and input p95");near(s.meanInputMs,5.5);
         PerformanceSession session=new PerformanceSession();
         w.reset(t);w.step(1_000_000_000L,10_000_000L);w.output();session.add(w.poll(t+1_000_000_000L));
         w.step(1_000_000_000L,30_000_000L);w.output();session.add(w.poll(t+3_000_000_000L));
