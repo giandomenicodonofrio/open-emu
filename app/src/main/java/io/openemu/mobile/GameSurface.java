@@ -97,8 +97,14 @@ final class GameSurface extends View {
     }
     void selectElement(int i){if(editing&&i>=0&&i<layout.elements.size()){selected=layout.elements.get(i);invalidate();}}
     private void resizeRaw(float factor){
-        if(selected==null)return;PlayerZones z=zones();GameLayout.Box b=box(selected);
-        boolean display=selected.display();PspSeparatedLayout.Rect lane=display?SeparatedRetroLayout.screenZone(layout,selected,z,false):z.side(PlayerZones.leftControl(selected.id)!=profile.leftHanded);
+        if(selected==null||(Float.isNaN(factor)||Float.isInfinite(factor))||factor<=0)return;PlayerZones z=zones();GameLayout.Box b=box(selected);
+        boolean display=selected.display();
+        if(display&&factor>1){
+            float requested=b.w*factor;
+            int rail=PlayerZones.railForVideo(z.width,z.height,z.pause,tuning.railPercent,selected.ratio,system==ConsoleSystem.NINTENDO_DS,requested);
+            if(rail!=tuning.railPercent){reflow(tuning.withRail(rail));z=zones();}
+        }
+        PspSeparatedLayout.Rect lane=display?SeparatedRetroLayout.screenZone(layout,selected,z,false):z.side(PlayerZones.leftControl(selected.id)!=profile.leftHanded);
         float base=display?Math.min(z.width,z.height*selected.ratio):Math.min(z.width,z.height);
         float width=PlayerZones.resizedWidth(lane,selected.ratio,b.w,factor,base,display?.15f:.07f,display?1:.65f);
         selected.size=width/base;if(!display)placeSelected(b.cx(),b.cy(),0);invalidate();
@@ -106,7 +112,30 @@ final class GameSurface extends View {
     void resizeSelected(float factor){if(editing&&selected!=null){gesture.finish();String old=draft();resizeRaw(factor);history.commit(old,draft());}}
     private String draft(){return ControlTuning.snapshot(layout.encode(),tuning);}
     ControlTuning tuning(){return tuning;}
-    void tuning(ControlTuning value){if(!editing)return;gesture.finish();String old=draft();tuning=value;zones=null;history.commit(old,draft());invalidate();}
+    private void reflow(ControlTuning value){
+        PlayerZones from=zones(),to=new PlayerZones(from.width,from.height,from.pause,value.railPercent);
+        if(value.railPercent!=tuning.railPercent){
+            for(GameLayout.Element e:layout.elements){
+                GameLayout.Box b=box(e);
+                if(e.display()){
+                    float before=PlayerZones.fit(SeparatedRetroLayout.screenZone(layout,e,from,false),e.ratio,Float.MAX_VALUE).width();
+                    float after=PlayerZones.fit(SeparatedRetroLayout.screenZone(layout,e,to,false),e.ratio,Float.MAX_VALUE).width();
+                    e.size=Math.min(1,b.w/Math.max(.001f,before)*after/Math.min(to.width,to.height*e.ratio));
+                }else{
+                    boolean left=PlayerZones.leftControl(e.id)!=profile.leftHanded;
+                    PspSeparatedLayout.Rect r=PlayerZones.reflow(new PspSeparatedLayout.Rect(b.cx(),b.cy(),b.w,b.h),from.side(left),to.side(left),e.ratio);
+                    e.x=r.cx()/to.width;e.y=r.cy()/to.height;e.size=r.width()/Math.min(to.width,to.height);
+                }
+            }
+        }
+        tuning=value;zones=to;
+    }
+    void maximizeVideo(){
+        if(!editing)return;gesture.finish();String old=draft();selected=layout.find(GameLayout.DISPLAY);resizeRaw(100f);
+        if(system==ConsoleSystem.NINTENDO_DS){GameLayout.Element first=selected;selected=layout.find(GameLayout.TOUCH_DISPLAY);resizeRaw(100f);selected=first;}
+        history.commit(old,draft());invalidate();
+    }
+    void tuning(ControlTuning value){if(!editing)return;gesture.finish();String old=draft();reflow(value);history.commit(old,draft());invalidate();}
     boolean preview(){return preview;}
     void preview(boolean enabled){preview=enabled;invalidate();}
     void nudge(int dx,int dy){if(!editing||selected==null||selected.display())return;gesture.finish();String old=draft();GameLayout.Box b=box(selected);float d=getResources().getDisplayMetrics().density;placeSelected(b.cx()+dx*d,b.cy()+dy*d,0);history.commit(old,draft());}

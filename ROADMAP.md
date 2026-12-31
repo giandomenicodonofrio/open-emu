@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.13 (develop). Code implementation is not device validation.
+Updated for v0.13.14 (develop). Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -70,8 +70,10 @@ The persistent signing gate remains open until the owner configures the key and 
 
 - [x] v0.13.11: mandatory separated control zones for all seven systems, DS touch isolation, safe custom layout projection and retro hit tolerance (CI verified; device pending)
 
-- [x] v0.13.12: configurable editor precision, finer default, free movement within control lanes and universal touch feedback (develop; full CI intentionally deferred until main)
+- [x] v0.13.12: configurable editor precision, finer default, free movement within control lanes and universal touch feedback (CI verified v0.13.13; device pending)
 
 Development policy: direct pushes to develop; main reserved for explicit release integration. Existing workflow push filter is main only. Manual dispatch is supported.
 
-- [x] v0.13.13: shared precision nudge/resize, configurable side zones, touch margin and short-tap feedback duration, hit-target preview, scoped tuning and undo/redo (develop; Android CI/device pending)
+- [x] v0.13.13: shared precision nudge/resize, configurable side zones, touch margin and short-tap feedback duration, hit-target preview, scoped tuning and undo/redo (CI verified v0.13.13; device pending)
+
+- [x] v0.13.14: adaptive central video enlargement, proportional side-control reflow, Max video and narrower rail range (develop; full CI/device pending). Turbo remains planned for a subsequent version.

@@ -279,6 +279,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                         public String[] names(){return view.elementNames();}
                         public void select(int i){view.selectElement(i);}
                         public void resize(float factor){view.resizeSelected(factor);}
+                        public void maximizeVideo(){view.maximizeVideo();}
                         public void nudge(int dx,int dy){view.nudge(dx,dy);}
                         public ControlTuning tuning(){return view.tuning;}
                         public void tuning(ControlTuning value){view.applyTuning(value);}
@@ -508,11 +509,34 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             updateVideoBounds();invalidate();
         }
         String draft(){return ControlTuning.snapshot(encode(),tuning);}
-        void applyTuning(ControlTuning value){if(!editing)return;gesture.finish();String old=draft();tuning=value;history.commit(old,draft());invalidateGeometry();}
+        void reflow(ControlTuning value){
+            PlayerZones from=new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent),to=new PlayerZones(getWidth(),getHeight(),dp(56),value.railPercent);
+            if(value.railPercent!=tuning.railPercent){
+                for(Control item:controls){
+                    RectF b=item.box();
+                    if(item.id==SCREEN){
+                        float before=from.videoCapacity(item.ratio,false),after=to.videoCapacity(item.ratio,false);
+                        item.size=Math.min(1,b.width()/Math.max(.001f,before)*after/Math.min(to.width,to.height*item.ratio));
+                    }else{
+                        boolean left=item.id==DPAD||item.id==STICK||item.id==256||item.id==4;
+                        PspSeparatedLayout.Rect r=PlayerZones.reflow(new PspSeparatedLayout.Rect(b.centerX(),b.centerY(),b.width(),b.height()),from.side(left),to.side(left),item.ratio);
+                        item.x=r.cx()/to.width;item.y=r.cy()/to.height;item.size=r.width()/Math.min(to.width,to.height);
+                    }
+                }
+            }
+            tuning=value;separated=null;
+        }
+        void maximizeVideo(){if(!editing)return;gesture.finish();String old=draft();selected=controls.get(0);resizeRaw(100f);history.commit(old,draft());invalidate();}
+        void applyTuning(ControlTuning value){if(!editing)return;gesture.finish();String old=draft();reflow(value);history.commit(old,draft());invalidateGeometry();}
         void nudge(int dx,int dy){if(!editing||selected==null||selected.id==SCREEN)return;gesture.finish();String old=draft();RectF b=selected.box();float density=getResources().getDisplayMetrics().density;moveSelected(b.centerX()+dx*density,b.centerY()+dy*density,false);history.commit(old,draft());}
         void resizeRaw(float factor){
-            if(selected==null)return;PlayerZones z=new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent);RectF b=selected.box();
-            boolean display=selected.id==SCREEN;PspSeparatedLayout.Rect lane=display?z.center:z.side(selected.id==DPAD||selected.id==STICK||selected.id==256||selected.id==4);
+            if(selected==null||Float.isNaN(factor)||Float.isInfinite(factor)||factor<=0)return;PlayerZones z=new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent);RectF b=selected.box();
+            boolean display=selected.id==SCREEN;
+            if(display&&factor>1){
+                int rail=PlayerZones.railForVideo(z.width,z.height,z.pause,tuning.railPercent,selected.ratio,false,b.width()*factor);
+                if(rail!=tuning.railPercent){reflow(tuning.withRail(rail));z=new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent);}
+            }
+            PspSeparatedLayout.Rect lane=display?z.center:z.side(selected.id==DPAD||selected.id==STICK||selected.id==256||selected.id==4);
             float base=display?Math.min(z.width,z.height*selected.ratio):Math.min(z.width,z.height);
             selected.size=PlayerZones.resizedWidth(lane,selected.ratio,b.width(),factor,base,.08f,display?1:.65f)/base;
             if(display){updateVideoBounds();invalidate();}else moveSelected(b.centerX(),b.centerY(),false);

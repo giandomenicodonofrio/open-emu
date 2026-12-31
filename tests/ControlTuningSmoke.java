@@ -5,12 +5,12 @@ public final class ControlTuningSmoke {
         check(ControlTuning.DEFAULT.encode().equals("100,6,75"),"default");
         check(ControlTuning.decode("130,-1,999").encode().equals("125,0,150"),"clamp");
         check(ControlTuning.decode("invalid").encode().equals("100,6,75"),"invalid");
-        check(ControlTuning.valid("80,12,0")&&!ControlTuning.valid("79,12,0"),"validation");
+        check(ControlTuning.valid("50,12,0")&&!ControlTuning.valid("49,12,0"),"validation");
         check(ControlTuning.geometry(ControlTuning.snapshot("1;0,.5,.5,1",new ControlTuning(125,12,150))).equals("1;0,.5,.5,1"),"geometry");
         check(ControlTuning.options(ControlTuning.snapshot("geom",new ControlTuning(125,12,150))).railPercent==125,"undo options");
         check(ControlTuning.margin(20,12,12)==3,"margin cap");
         for(int[] dim:new int[][]{{320,480},{640,360},{800,360},{920,280},{1024,768},{2400,1080}})
-        for(int rail:new int[]{80,100,125}){
+        for(int rail:new int[]{50,65,80,100,125}){
             PlayerZones z=new PlayerZones(dim[0],dim[1],56,rail);
             check(!z.center.overlaps(z.left)&&!z.center.overlaps(z.right),"zone separation");
             float fit=PlayerZones.resizedWidth(z.left,1,100,100,Math.min(z.width,z.height),.07f,.65f);
@@ -26,6 +26,23 @@ public final class ControlTuningSmoke {
                 SeparatedRetroLayoutSmoke.verify(l,z,profile,false);
             }
         }
+        // Verify maximum screen growth on a normal landscape phone, all seven cores.
+        for(float aspect:new float[]{160f/144,1.5f,256f/240,4f/3,480f/272}){
+            for(boolean dual:new boolean[]{false,true}){
+                PlayerZones old=new PlayerZones(800,360,56,100);
+                int rail=PlayerZones.railForVideo(800,360,56,100,aspect,dual,Float.MAX_VALUE);
+                PlayerZones next=new PlayerZones(800,360,56,rail);
+                check(next.videoCapacity(aspect,dual)>=old.videoCapacity(aspect,dual)-.01f,"max never smaller");
+                for(int p=ControlTuning.MIN_RAIL;p<=100;p++)check(next.videoCapacity(aspect,dual)+.02f>=new PlayerZones(800,360,56,p).videoCapacity(aspect,dual),"max capacity");
+                check(PlayerZones.railForVideo(800,360,56,100,aspect,dual,old.videoCapacity(aspect,dual))==100,"no unnecessary shrink");
+                PspSeparatedLayout.Rect r=PlayerZones.fit(old.left,1,old.left.width()*.6f);
+                PspSeparatedLayout.Rect moved=PlayerZones.reflow(r,old.left,next.left,1);
+                check(!moved.overlaps(next.center)&&moved.width()<=r.width()+.01f,"reflow keeps controls outside video");
+            }
+        }
+        PlayerZones before=new PlayerZones(640,360,56,100);
+        int compact=PlayerZones.railForVideo(640,360,56,100,PspSeparatedLayout.ASPECT,false,Float.MAX_VALUE);
+        check(new PlayerZones(640,360,56,compact).videoCapacity(PspSeparatedLayout.ASPECT,false)>before.videoCapacity(PspSeparatedLayout.ASPECT,false)*1.20f,"PSP meaningful growth");
         ControlFeedback f=new ControlFeedback();check(f.press(0,1,100,150),"press");check(f.visual(0,249)==1&&f.visual(0,250)==0,"duration");
         f.clear();f.press(0,1,100,0);check(f.visual(0,100)==0,"no persistence");
         System.out.println("Control tuning, snapshots, geometry and variable touch feedback passed");

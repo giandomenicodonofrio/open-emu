@@ -6,19 +6,7 @@ final class SeparatedRetroLayout {
     private SeparatedRetroLayout(){}
     private static boolean left(GameLayout.Element e,PlayerProfile p){return PlayerZones.leftControl(e.id)!=p.leftHanded;}
     static PspSeparatedLayout.Rect screenZone(GameLayout l,GameLayout.Element e,PlayerZones z,boolean hidden){
-        PspSeparatedLayout.Rect area=hidden?z.fullCenter():z.center;
-        if(l.system!=ConsoleSystem.NINTENDO_DS)return area;
-        // Choose arrangement that maximizes equal-sized DS screens in the center.
-        float gap=Math.min(z.gap,Math.min(area.width(),area.height())*.04f);
-        float side=Math.min((area.width()-gap)/2,area.height()*e.ratio);
-        float stack=Math.min(area.width(),(area.height()-gap)/2*e.ratio);
-        boolean second=e.id==GameLayout.TOUCH_DISPLAY;
-        if(side>=stack){
-            float mid=area.cx();
-            return second?PlayerZones.rect(mid+gap/2,area.top,area.right,area.bottom):PlayerZones.rect(area.left,area.top,mid-gap/2,area.bottom);
-        }
-        float mid=area.cy();
-        return second?PlayerZones.rect(area.left,mid+gap/2,area.right,area.bottom):PlayerZones.rect(area.left,area.top,area.right,mid-gap/2);
+        return z.videoZone(e.ratio,l.system==ConsoleSystem.NINTENDO_DS,e.id==GameLayout.TOUCH_DISPLAY,hidden);
     }
     static PspSeparatedLayout.Rect defaultRect(GameLayout l,GameLayout.Element e,PlayerZones z,PlayerProfile p,boolean hidden){
         if(e.display())return PlayerZones.fit(screenZone(l,e,z,hidden),e.ratio,Float.MAX_VALUE);

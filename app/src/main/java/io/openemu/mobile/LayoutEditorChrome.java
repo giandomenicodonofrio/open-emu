@@ -18,6 +18,7 @@ final class LayoutEditorChrome {
         String[] names();
         void select(int i);
         void resize(float factor);
+        void maximizeVideo();
         void nudge(int dx,int dy);
         ControlTuning tuning();
         void tuning(ControlTuning value);
@@ -42,6 +43,7 @@ final class LayoutEditorChrome {
         LinearLayout tools=new LinearLayout(a);
         HorizontalScrollView scroll=new HorizontalScrollView(a);scroll.setHorizontalScrollBarEnabled(true);scroll.addView(tools);
         bar.addView(scroll,new LinearLayout.LayoutParams(0,dp(a,48),1));
+        tools.addView(button(a,"Max video","Enlarge video and compact side controls",v->target.maximizeVideo()));
         tools.addView(button(a,target.customLayout()?"Game layout":"Console layout","Current layout source",v->new AlertDialog.Builder(a).setTitle("Layout profile").setMessage(target.customLayout()?"This game has a custom layout. Done lets you keep the override, change the console default or return to inheritance.":"This game inherits the console layout. Done lets you save a game-only override or change the default.").setPositiveButton("OK",null).show()));
         tools.addView(button(a,"Select","Select layout element",v->new AlertDialog.Builder(a).setTitle("Select layout element").setItems(target.names(),(d,i)->target.select(i)).show()));
         tools.addView(button(a,"Precision","Fine position and size",v->precision(a,target)));
@@ -73,7 +75,7 @@ final class LayoutEditorChrome {
     }
     private static void precision(Activity a,Target target){
         LinearLayout form=SettingsUi.form(a);
-        form.addView(ProductUi.text(a,"Move the selected control by 1 dp per tap, or adjust its size by 2%. The display stays centered.",14,DesignTokens.SECONDARY,false));
+        form.addView(ProductUi.text(a,"Move a control by 1 dp or change its size by 2%. Enlarging the video automatically compacts the side controls if needed. Undo restores the previous layout.",14,DesignTokens.SECONDARY,false));
         for(String[] labels:new String[][]{{"←","↑","↓","→"},{"− 2%","+ 2%","Fit"}}){
             LinearLayout row=new LinearLayout(a);
             for(String label:labels){
@@ -93,14 +95,14 @@ final class LayoutEditorChrome {
     }
     private static void tuning(Activity a,Target target){
         ControlTuning old=target.tuning();LinearLayout form=SettingsUi.form(a);
-        form.addView(ProductUi.text(a,"Wider control zones leave less space for video. Fit the selected display to maximize its new central area.",14,DesignTokens.SECONDARY,false));
-        android.widget.SeekBar rail=slider(a,form,"Side zone width",80,125,old.railPercent,"%");
+        form.addView(ProductUi.text(a,"Narrower side zones leave more space for video and compact the controls. Max video finds the largest central display without overlapping the controls.",14,DesignTokens.SECONDARY,false));
+        android.widget.SeekBar rail=slider(a,form,"Side zone width",ControlTuning.MIN_RAIL,ControlTuning.MAX_RAIL,old.railPercent,"%");
         android.widget.SeekBar hit=slider(a,form,"Touch margin",0,12,old.hitDp," dp");
         android.widget.SeekBar flash=slider(a,form,"Short-tap highlight",0,150,old.flashMs," ms");
         android.widget.Switch preview=new android.widget.Switch(a);preview.setText("Show touch target outlines");preview.setTextColor(DesignTokens.TEXT);preview.setChecked(target.preview());form.addView(preview);
         new AlertDialog.Builder(a).setTitle("Layout tuning").setView(SettingsUi.scroll(form))
             .setNegativeButton("Cancel",null).setNeutralButton("Defaults",(x,y)->{target.tuning(ControlTuning.DEFAULT);target.preview(preview.isChecked());})
-            .setPositiveButton("Apply",(x,y)->{target.tuning(new ControlTuning(80+rail.getProgress(),hit.getProgress(),flash.getProgress()));target.preview(preview.isChecked());}).show();
+            .setPositiveButton("Apply",(x,y)->{target.tuning(new ControlTuning(ControlTuning.MIN_RAIL+rail.getProgress(),hit.getProgress(),flash.getProgress()));target.preview(preview.isChecked());}).show();
     }
     static void hitGuide(Canvas canvas,Paint paint,PspSeparatedLayout.Rect r,PspSeparatedLayout.Rect lane,float requested,boolean circle){
         float margin=ControlTuning.margin(r.width(),r.height(),requested);
