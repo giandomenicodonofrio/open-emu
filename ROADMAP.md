@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.18 (develop). Code implementation is not device validation.
+Updated for v0.13.19 (develop). Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -89,3 +89,6 @@ Development policy: direct pushes to develop; main reserved for explicit release
 
 - [x] v0.13.18: Smart Touch Engine — bounded hit regions, per-pointer sticky buttons, slide transitions and directional hysteresis (develop; full CI/device pending).
 - [ ] Next: adaptive theme and remaining Product Design, PSP data protection and save states. Turbo and skins deferred.
+
+- [x] v0.13.19: optional floating D-pad/PSP analog, relative origin, configurable D-pad dead zone and safe visual placement (develop; full CI/device pending).
+- [ ] Touch Experience next: haptic refinement, contact area, calibration, control laboratory, latency and ergonomic validation.

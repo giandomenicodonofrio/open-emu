@@ -4,17 +4,20 @@ package io.openemu.mobile;
 final class ControlTuning {
     static final int MIN_RAIL=50, MAX_RAIL=125;
     static final ControlTuning DEFAULT=new ControlTuning(100,6,75);
-    final int railPercent,hitDp,flashMs;
-    ControlTuning(int railPercent,int hitDp,int flashMs){
+    final int railPercent,hitDp,flashMs,dpadDead;
+    final boolean floatingDpad,floatingStick;
+    ControlTuning(int railPercent,int hitDp,int flashMs){this(railPercent,hitDp,flashMs,false,false,10);}
+    ControlTuning(int railPercent,int hitDp,int flashMs,boolean floatingDpad,boolean floatingStick,int dpadDead){
+        this.floatingDpad=floatingDpad;this.floatingStick=floatingStick;this.dpadDead=Math.max(5,Math.min(20,dpadDead));
         this.railPercent=Math.max(MIN_RAIL,Math.min(MAX_RAIL,railPercent));
         this.hitDp=Math.max(0,Math.min(12,hitDp));
         this.flashMs=Math.max(0,Math.min(150,flashMs));
     }
-    ControlTuning withRail(int percent){return new ControlTuning(percent,hitDp,flashMs);}
-    String encode(){return railPercent+","+hitDp+","+flashMs;}
+    ControlTuning withRail(int percent){return new ControlTuning(percent,hitDp,flashMs,floatingDpad,floatingStick,dpadDead);}
+    String encode(){String base=railPercent+","+hitDp+","+flashMs;return !floatingDpad&&!floatingStick&&dpadDead==10?base:base+","+(floatingDpad?1:0)+","+(floatingStick?1:0)+","+dpadDead;}
     static ControlTuning decode(String s){
         if(s==null)return DEFAULT;
-        try{String[] a=s.split(",",-1);if(a.length==3)return new ControlTuning(Integer.parseInt(a[0]),Integer.parseInt(a[1]),Integer.parseInt(a[2]));}
+        try{String[] a=s.split(",",-1);if(a.length==3)return new ControlTuning(Integer.parseInt(a[0]),Integer.parseInt(a[1]),Integer.parseInt(a[2]));if(a.length==6&&(a[3].equals("0")||a[3].equals("1"))&&(a[4].equals("0")||a[4].equals("1")))return new ControlTuning(Integer.parseInt(a[0]),Integer.parseInt(a[1]),Integer.parseInt(a[2]),a[3].equals("1"),a[4].equals("1"),Integer.parseInt(a[5]));}
         catch(NumberFormatException ignored){}
         return DEFAULT;
     }

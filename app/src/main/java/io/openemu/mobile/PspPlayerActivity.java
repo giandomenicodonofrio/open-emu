@@ -599,7 +599,9 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             }
             int visualMask=editing?0:feedback.visual(touchMask,android.os.SystemClock.uptimeMillis())|physicalMask;
             if(!hideControls||editing)for(Control item:controls)if(item.id!=SCREEN){
-                RectF r=item.box();int mask=visualMask;boolean pressed=item.id>0&&(mask&item.id)!=0;
+                RectF r=item.box();
+                if(!editing&&(item.id==DPAD||item.id==STICK)){PspSeparatedLayout.Rect floating=smartTouch.visualBox(item.id);if(floating!=null)r=new RectF(floating.left,floating.top,floating.right,floating.bottom);}
+                int mask=visualMask;boolean pressed=item.id>0&&(mask&item.id)!=0;
                 if(item.id==DPAD){
                     float w=r.width()/3,h=r.height()/3;
                     round(c,new RectF(r.left+w,r.top,r.right-w,r.bottom),false);
@@ -632,8 +634,8 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             for(int k=1;k<controls.size();k++)targets[k-1]=new SmartTouch.Target(controls.get(k).id,boxes[k]);
             if(a==MotionEvent.ACTION_DOWN){analogTouch.clear();smartTouch.clear();}
             if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
-                int target=smartTouch.begin(e.getPointerId(i),targets,z,e.getX(i),e.getY(i),margin,density);
-                if(target==STICK&&stickBox!=null)analogTouch.capture(e.getPointerId(i));
+                int target=smartTouch.begin(e.getPointerId(i),targets,z,e.getX(i),e.getY(i),margin,density,tuning);
+                if(target==STICK&&stickBox!=null&&!analogTouch.capture(e.getPointerId(i)))smartTouch.release(e.getPointerId(i));
             }
             int skip=a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP?i:-1,mask=0;
             if(skip>=0){analogTouch.release(e.getPointerId(skip));smartTouch.release(e.getPointerId(skip));}
@@ -645,13 +647,13 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                     float travel=stickTravel(stickBox);
                     // Preserve direction even when the finger leaves the circle:
                     // normalize the vector BEFORE clipping each component.
-                    float x=(e.getX(index)-stickBox.centerX())/travel,y=(e.getY(index)-stickBox.centerY())/travel;
+                    float x=(e.getX(index)-smartTouch.originX(owner,stickBox.centerX()))/travel,y=(e.getY(index)-smartTouch.originY(owner,stickBox.centerY()))/travel;
                     float len=(float)Math.hypot(x,y);if(len>1){x/=len;y/=len;}
                     analogTouch.move(owner,x,y,touchDead/100f,precision);
                 }
             }
             for(int k=0;k<e.getPointerCount();k++)if(k!=skip&&!analogTouch.owns(e.getPointerId(k)))
-                mask|=smartTouch.move(e.getPointerId(k),targets,z,e.getX(k),e.getY(k),margin,density);
+                mask|=smartTouch.move(e.getPointerId(k),targets,z,e.getX(k),e.getY(k),margin,density,tuning);
             if((mask&48)==48)mask&=~48;if((mask&192)==192)mask&=~192;
             long stickState=analogTouch.snapshot();boolean changed=touchMask!=mask||touchStick!=stickState;
             boolean pressed=feedback.press(touchMask,mask,android.os.SystemClock.uptimeMillis(),tuning.flashMs);

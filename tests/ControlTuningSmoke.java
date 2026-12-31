@@ -3,6 +3,11 @@ public final class ControlTuningSmoke {
     static void check(boolean b,String why){if(!b)throw new AssertionError(why);}
     public static void main(String[] args){
         check(ControlTuning.DEFAULT.encode().equals("100,6,75"),"default");
+        ControlTuning dynamic=new ControlTuning(100,6,75,true,true,15);
+        check(ControlTuning.valid(dynamic.encode())&&ControlTuning.decode(dynamic.encode()).floatingDpad&&ControlTuning.decode(dynamic.encode()).floatingStick,"floating roundtrip");
+        check(dynamic.withRail(80).dpadDead==15&&dynamic.withRail(80).floatingStick,"rail preserves mode");
+        check(!ControlTuning.valid("100,6,75,2,1,15"),"bad mode");
+        check(!ControlTuning.decode("100,6,75").floatingDpad,"legacy fixed");
         check(ControlTuning.decode("130,-1,999").encode().equals("125,0,150"),"clamp");
         check(ControlTuning.decode("invalid").encode().equals("100,6,75"),"invalid");
         check(ControlTuning.valid("50,12,0")&&!ControlTuning.valid("49,12,0"),"validation");

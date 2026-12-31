@@ -20,6 +20,9 @@ final class SmartTouch {
     private static final class Finger {
         final int lane;
         int target, directions;
+        boolean floating;
+        float originX,originY;
+        PspSeparatedLayout.Rect visual;
         Finger(int lane){this.lane=lane;}
     }
     private final HashMap<Integer,Finger> fingers=new HashMap<>();
@@ -55,16 +58,32 @@ final class SmartTouch {
         }
         return best;
     }
-    int begin(int pointer,Target[] targets,PlayerZones z,float x,float y,float margin,float density){
+    int begin(int pointer,Target[] targets,PlayerZones z,float x,float y,float margin,float density){return begin(pointer,targets,z,x,y,margin,density,ControlTuning.DEFAULT);}
+    int begin(int pointer,Target[] targets,PlayerZones z,float x,float y,float margin,float density,ControlTuning tuning){
         int side=lane(z,x,y);Finger finger=new Finger(side);fingers.put(pointer,finger);
         if(side==0)return NONE;
         Target best=pick(targets,z,side,x,y,margin,density,true);
         finger.target=best==null?NONE:best.id;
+        if(best!=null&&(best.id==DPAD&&tuning.floatingDpad||best.id==STICK&&tuning.floatingStick)){
+            for(Finger other:fingers.values())if(other!=finger&&other.target==best.id&&other.floating){finger.target=NONE;return NONE;}
+            finger.floating=true;finger.originX=x;finger.originY=y;
+            PspSeparatedLayout.Rect area=side<0?z.left:z.right;
+            PspSeparatedLayout.Rect moved=PlayerZones.constrain(area,best.box.width()/best.box.height(),best.box.width(),x,y);
+            // Avoid covering other controls; keep original visible base if the shifted one collides.
+            for(Target other:targets)if(other!=best&&moved.overlaps(other.box)){moved=best.box;break;}
+            finger.visual=moved;
+        }
         return finger.target;
     }
-    int move(int pointer,Target[] targets,PlayerZones z,float x,float y,float margin,float density){
+    int move(int pointer,Target[] targets,PlayerZones z,float x,float y,float margin,float density){return move(pointer,targets,z,x,y,margin,density,ControlTuning.DEFAULT);}
+    int move(int pointer,Target[] targets,PlayerZones z,float x,float y,float margin,float density,ControlTuning tuning){
         Finger f=fingers.get(pointer);
         if(f==null||f.lane==0||f.target==STICK)return NONE;
+        if(f.floating&&f.target==DPAD){
+            if(lane(z,x,y)!=f.lane){f.directions=0;return NONE;}
+            Target pad=find(targets,DPAD);if(pad==null)return NONE;
+            f.directions=directions((x-f.originX)/pad.box.width(),(y-f.originY)/pad.box.height(),f.directions,tuning.dpadDead/100f);return f.directions;
+        }
         if(lane(z,x,y)!=f.lane){f.target=NONE;f.directions=0;return NONE;}
         Target old=find(targets,f.target),candidate=pick(targets,z,f.lane,x,y,margin,density,false);
         Target selected=candidate;
@@ -82,17 +101,21 @@ final class SmartTouch {
         f.target=id;
         if(id!=DPAD)return id;
         float dx=(x-selected.box.cx())/selected.box.width(),dy=(y-selected.box.cy())/selected.box.height();
-        f.directions=directions(dx,dy,f.directions);
+        f.directions=directions(dx,dy,f.directions,tuning.dpadDead/100f);
         return f.directions;
     }
-    static int directions(float dx,float dy,int prior){
+    static int directions(float dx,float dy,int prior){return directions(dx,dy,prior,.10f);}
+    static int directions(float dx,float dy,int prior,float dead){
         float ax=Math.abs(dx),ay=Math.abs(dy);
         int horizontal=dx<0?32:16,vertical=dy<0?64:128,mask=0;
         boolean hadX=(prior&horizontal)!=0,hadY=(prior&vertical)!=0;
-        if(ax>(hadX?.065f:.10f)&&ax>=ay*(hadX?.58f:.72f))mask|=horizontal;
-        if(ay>(hadY?.065f:.10f)&&ay>=ax*(hadY?.58f:.72f))mask|=vertical;
+        if(ax>(hadX?dead*.65f:dead)&&ax>=ay*(hadX?.58f:.72f))mask|=horizontal;
+        if(ay>(hadY?dead*.65f:dead)&&ay>=ax*(hadY?.58f:.72f))mask|=vertical;
         return mask;
     }
+    PspSeparatedLayout.Rect visualBox(int id){for(Finger f:fingers.values())if(f.floating&&f.target==id)return f.visual;return null;}
+    float originX(int pointer,float fallback){Finger f=fingers.get(pointer);return f!=null&&f.floating?f.originX:fallback;}
+    float originY(int pointer,float fallback){Finger f=fingers.get(pointer);return f!=null&&f.floating?f.originY:fallback;}
     void release(int pointer){fingers.remove(pointer);}
     void clear(){fingers.clear();}
 }

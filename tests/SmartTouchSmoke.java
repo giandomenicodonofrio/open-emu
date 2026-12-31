@@ -27,6 +27,21 @@ public final class SmartTouchSmoke {
         eq(s.move(11,targets,z,710,150,6,1),1,"independent multitouch");
         eq(s.begin(16,targets,z,790,10,6,1),0,"pause protected");
         s.clear();eq(s.move(11,targets,z,710,150,6,1),0,"clear");
-        System.out.println("Smart touch: acquisition, retention, slide, diagonals, multitouch, analog and protected zones passed");
+        ControlTuning floating=new ControlTuning(100,6,75,true,true,10);
+        eq(s.begin(20,targets,z,80,150,6,1,floating),SmartTouch.DPAD,"floating pad");
+        eq(s.move(20,targets,z,80,150,6,1,floating),0,"floating neutral at down");
+        eq(s.move(20,targets,z,100,130,6,1,floating),16|64,"relative diagonal");
+        if(s.visualBox(SmartTouch.DPAD)==null||s.visualBox(SmartTouch.DPAD).overlaps(z.center))throw new AssertionError("visual lane");
+        eq(s.begin(21,targets,z,70,145,6,1,floating),0,"single floating pad owner");
+        eq(s.move(20,targets,z,400,150,6,1,floating),0,"floating video neutral");
+        eq(s.begin(22,targets,z,710,150,6,1,floating),1,"independent face button");
+        eq(s.move(22,targets,z,710,150,6,1,floating),1,"face held");
+        s.release(20);if(s.visualBox(SmartTouch.DPAD)!=null)throw new AssertionError("floating release");
+        eq(s.begin(23,targets,z,80,255,6,1,floating),SmartTouch.STICK,"floating stick");
+        if(s.originX(23,70)!=80||s.originY(23,250)!=255)throw new AssertionError("relative stick origin");
+        eq(s.move(23,targets,z,90,145,6,1,floating),0,"no stick digital conversion");
+        s.clear();if(s.visualBox(SmartTouch.STICK)!=null)throw new AssertionError("cancel clears visual");
+        eq(SmartTouch.directions(.12f,0,0,.20f),0,"adjustable dead zone");
+        System.out.println("Smart touch and floating directional controls passed");
     }
 }

@@ -183,7 +183,9 @@ final class GameSurface extends View {
         dst.set(x,y,x+w,y+h);p.setColor(ControlAppearance.stroke(pressed,editing?85:profile.opacity));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(getResources().getDisplayMetrics().density);c.drawRoundRect(dst,radius,radius,p);p.setStyle(Paint.Style.FILL);
     }
     private void control(Canvas c,GameLayout.Element e,int visualKeys){
-        GameLayout.Box b=box(e);float x=b.left,y=b.top,w=b.w,h=b.h;
+        GameLayout.Box b=box(e);
+        if(!editing&&e.id==GameLayout.DPAD){PspSeparatedLayout.Rect floating=smartTouch.visualBox(e.id);if(floating!=null)b=new GameLayout.Box(floating.left,floating.top,floating.width(),floating.height());}
+        float x=b.left,y=b.top,w=b.w,h=b.h;
         if(e.id==GameLayout.DPAD){
             rect(c,x+w/3,y,w/3,h,w*.075f,color(false));rect(c,x,y+h/3,w,h/3,w*.075f,color(false));
             if((visualKeys&64)!=0)rect(c,x+w/3,y,w/3,h/3,w*.06f,color(true));
@@ -255,13 +257,14 @@ final class GameSurface extends View {
             for(GameLayout.Element item:layout.elements)if(!item.display())list.add(new SmartTouch.Target(item.id,SeparatedRetroLayout.project(layout,item,z,profile,false,custom)));
             SmartTouch.Target[] targets=list.toArray(new SmartTouch.Target[0]);
             if((action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN)&&e.getPointerId(index)!=stylusId)
-                smartTouch.begin(e.getPointerId(index),targets,z,e.getX(index),e.getY(index),margin,density);
+                smartTouch.begin(e.getPointerId(index),targets,z,e.getX(index),e.getY(index),margin,density,tuning);
             for(int i=0;i<e.getPointerCount();i++)if(i!=skip&&e.getPointerId(i)!=stylusId)
-                mask|=smartTouch.move(e.getPointerId(i),targets,z,e.getX(i),e.getY(i),margin,density);
+                mask|=smartTouch.move(e.getPointerId(i),targets,z,e.getX(i),e.getY(i),margin,density,tuning);
         }
         if((mask&48)==48)mask&=~48;if((mask&192)==192)mask&=~192;
         if(mask!=keys){boolean pressed=feedback.press(keys,mask,android.os.SystemClock.uptimeMillis(),tuning.flashMs);keys=mask;input.changed(mask);invalidate();
             if(pressed){postInvalidateDelayed(tuning.flashMs+1);if(profile.haptics)performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);}}
+        if(tuning.floatingDpad)invalidate();
         if(action==MotionEvent.ACTION_UP)performClick();return true;
     }
     @Override public boolean performClick(){super.performClick();return true;}

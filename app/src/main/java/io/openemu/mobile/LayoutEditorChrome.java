@@ -100,10 +100,15 @@ final class LayoutEditorChrome {
         android.widget.SeekBar hit=slider(a,form,"Touch forgiveness",0,12,old.hitDp," dp");
         form.addView(ProductUi.text(a,"0 = exact targets; higher values expand acquisition and stabilize a held button. Slide onto another button to switch.",13,DesignTokens.SECONDARY,false));
         android.widget.SeekBar flash=slider(a,form,"Short-tap highlight",0,150,old.flashMs," ms");
+        android.widget.Switch floatingPad=new android.widget.Switch(a);floatingPad.setText("Floating D-pad");floatingPad.setTextColor(DesignTokens.TEXT);floatingPad.setChecked(old.floatingDpad);form.addView(floatingPad);
+        form.addView(ProductUi.text(a,"Touch near the D-pad to set a neutral origin, then move your thumb. The direction stays owned by that finger until release.",13,DesignTokens.SECONDARY,false));
+        android.widget.SeekBar dead=slider(a,form,"D-pad dead zone",5,20,old.dpadDead,"%");
+        android.widget.Switch floatingStick=new android.widget.Switch(a);floatingStick.setText("Floating analog stick (PSP)");floatingStick.setTextColor(DesignTokens.TEXT);floatingStick.setChecked(old.floatingStick);
+        if(a instanceof PspPlayerActivity)form.addView(floatingStick);
         android.widget.Switch preview=new android.widget.Switch(a);preview.setText("Show touch target outlines");preview.setTextColor(DesignTokens.TEXT);preview.setChecked(target.preview());form.addView(preview);
         new AlertDialog.Builder(a).setTitle("Layout tuning").setView(SettingsUi.scroll(form))
             .setNegativeButton("Cancel",null).setNeutralButton("Defaults",(x,y)->{target.tuning(ControlTuning.DEFAULT);target.preview(preview.isChecked());})
-            .setPositiveButton("Apply",(x,y)->{target.tuning(new ControlTuning(ControlTuning.MIN_RAIL+rail.getProgress(),hit.getProgress(),flash.getProgress()));target.preview(preview.isChecked());}).show();
+            .setPositiveButton("Apply",(x,y)->{target.tuning(new ControlTuning(ControlTuning.MIN_RAIL+rail.getProgress(),hit.getProgress(),flash.getProgress(),floatingPad.isChecked(),floatingStick.isChecked(),5+dead.getProgress()));target.preview(preview.isChecked());}).show();
     }
     static void hitGuide(Canvas canvas,Paint paint,PspSeparatedLayout.Rect r,PspSeparatedLayout.Rect lane,float requested,float density,boolean circle){
         float margin=SmartTouch.acquire(new SmartTouch.Target(circle?SmartTouch.STICK:1,r),requested,density);

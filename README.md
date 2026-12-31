@@ -1,4 +1,4 @@
-# Open Emu • v0.13.18
+# Open Emu • v0.13.19
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -263,3 +263,6 @@ Six retro cores retain their guest frame periods and round deadlines toward the 
 
 ## v0.13.18 — Smart Touch Engine (develop)
 Shared per-pointer digital target ownership for all seven consoles. Bounded nearest-target acquisition, larger retention region, immediate intentional slide transitions and directional hysteresis for D-pad diagonals. Existing touch margin becomes Touch forgiveness (0 = exact acquisition and retention); saved tuning format unchanged. Analog capture remains down-only and DS stylus stays independent. Pointer IDs are cleared on cancel/reset; digital touches cannot start on video or cross into another control lane. Hit guides show the acquisition region, not the larger retention region. Android and hardware validation pending; no automatic build on develop.
+
+## v0.13.19 — Floating directional controls (develop)
+Optional floating D-pad for all seven consoles and floating PSP analog stick use the initial touch as a neutral origin. Directional input stays relative to that origin; D-pad dead zone configurable 5–20% of target dimension with hysteresis. Analog uses existing radial dead zone and response. Visual bases may shift inside their side lane, falling back to original geometry if they would overlap a neighbor. Fixed modes remain defaults, legacy tuning strings are supported; extended tuning persists per game/console and participates in undo. D-pad releases directions outside its lane; analog retains existing pointer ownership until release. No video overlay. Host regression cases added; Android/device validation pending.
