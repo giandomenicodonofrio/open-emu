@@ -13,7 +13,11 @@ final class NdsCore implements EmulationCore {
     private int produced,x,y;
     private boolean down,pendingTouch;
     private final Object touchGate=new Object();
-    private void applyTouch(){synchronized(touchGate){nativeTouch(x,y,down||pendingTouch);pendingTouch=false;}}
+    private void applyTouch(){
+        int tx,ty;boolean pressed;
+        synchronized(touchGate){tx=x;ty=y;pressed=down||pendingTouch;pendingTouch=false;}
+        nativeTouch(tx,ty,pressed);
+    }
     public int open(byte[] rom,byte[] save){return -1;}
     int openFile(java.io.File rom,byte[] save){resetTouch();return nativeOpenFile(rom.getAbsolutePath(),save);}
     public boolean frame(int keys,int[] video,short[] sound){applyTouch();produced=nativeFrame(keys,video,sound);return produced>=0;}

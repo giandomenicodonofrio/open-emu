@@ -44,8 +44,8 @@ final class RetroWorker implements AutoCloseable {
     void refresh(int hz){displayHz=hz;}
     String failure(){return failure;}
     /** UI thread only; copy into UI-owned bitmap without waiting for producer. */
+    void renderCallbackStarted(){renderQueued.set(false);}
     boolean present(){
-        renderQueued.set(false);
         return !stopping&&mailbox.consume(()->destination.drawBitmap(staging,0,0,copyPaint));
     }
     private void run(){

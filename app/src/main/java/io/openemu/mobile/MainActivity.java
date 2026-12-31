@@ -1423,14 +1423,17 @@ public final class MainActivity extends Activity {
             initAudio();lastSave=System.nanoTime();
             final RetroWorker[] owner=new RetroWorker[1];
             PspAudioOutput output=muted||speed!=1?null:gameAudio;
-            owner[0]=new RetroWorker(core,coreGate,inputLatch,output,telemetry,activeSystem.label,speed,Math.round(cadence.actualHz()),bitmap,()->runOnUiThread(()->presentRetro(owner[0])));
+            owner[0]=new RetroWorker(core,coreGate,inputLatch,output,telemetry,activeSystem.label,speed,Math.round(cadence.actualHz()),bitmap,()->runOnUiThread(()->{owner[0].renderCallbackStarted();presentRetro(owner[0]);}));
             retroWorker=owner[0];retroWorker.start();Choreographer.getInstance().postFrameCallback(tick);
         }
     }
     private void presentRetro(RetroWorker source){
         if(source==null||source!=retroWorker||!canRunPlayer())return;
         if(source.failure()!=null){
-            String reason=source.failure();paused=true;stopLoop();releaseAudio();saveGame();if(screen!=null){screen.reset();screen.setRunning(false);}
+            String reason=source.failure();paused=true;stopLoop();releaseAudio();
+            // Preserve the last successful on-disk save if the failed core cannot return RAM.
+            try{saveGame();}catch(RuntimeException ignored){}core.close();loaded=false;clearInput();
+            if(screen!=null){screen.reset();screen.setRunning(false);}
             toast("Emulation stopped: "+reason);return;
         }
         if(source.present()&&screen!=null)screen.invalidate();
