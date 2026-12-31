@@ -1,4 +1,4 @@
-# Open Emu • v0.13.22
+# Open Emu • v0.13.23
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -275,3 +275,6 @@ Optional per-layout Thumb contact assistance uses Android finger contact major/m
 
 ## v0.13.22 — Input latency optimization (develop)
 Request unbuffered Android touch dispatch during gameplay (not editing); reuse hit-test geometry across touch events, invalidate on layout/profile/size/visibility resets, and avoid redundant PSP redraws when static controls have not changed. Retro digital latch preserves an unsampled tap for one frontend frame rather than two, releases immediately after a sampled press, and retains opposite-direction suppression. PSP keeps two calls for short-tap protection until device polling is validated. Diagnostics preserve the oldest pending publication and report mean/p95 delay to the frontend sampling boundary, not touch-to-photon. No timing benchmarks or Android build yet. Calibration and control laboratory deferred at user request.
+
+## v0.13.23 — Retro emulation worker (develop)
+Six retro cores now step on a dedicated worker with monotonic guest deadlines, independent of display callbacks. Latest-frame mailbox coalesces stale frames and never blocks UI presentation; worker-owned staging bitmap is copied into the UI-owned bitmap only after completion. DS retains direct native bitmap output into staging, with an additional frontend copy. Core RAM snapshots are serialized with frame calls; state restore, close and lifecycle transitions stop/join the worker first. DS stylus state uses a separate synchronization gate, with native touch applied at the next worker step. UI autosave file I/O and lifecycle join remain synchronous. PSP unchanged. No measured latency/FPS gains yet; Android and hardware tests pending.

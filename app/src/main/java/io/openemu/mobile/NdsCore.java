@@ -12,10 +12,12 @@ final class NdsCore implements EmulationCore {
     private static native void nativeClose();
     private int produced,x,y;
     private boolean down,pendingTouch;
+    private final Object touchGate=new Object();
+    private void applyTouch(){synchronized(touchGate){nativeTouch(x,y,down||pendingTouch);pendingTouch=false;}}
     public int open(byte[] rom,byte[] save){return -1;}
     int openFile(java.io.File rom,byte[] save){resetTouch();return nativeOpenFile(rom.getAbsolutePath(),save);}
-    public boolean frame(int keys,int[] video,short[] sound){nativeTouch(x,y,down||pendingTouch);pendingTouch=false;produced=nativeFrame(keys,video,sound);return produced>=0;}
-    boolean step(int keys,short[] sound){nativeTouch(x,y,down||pendingTouch);pendingTouch=false;produced=nativeStep(keys,sound);return produced>=0;}
+    public boolean frame(int keys,int[] video,short[] sound){applyTouch();produced=nativeFrame(keys,video,sound);return produced>=0;}
+    boolean step(int keys,short[] sound){applyTouch();produced=nativeStep(keys,sound);return produced>=0;}
     boolean present(android.graphics.Bitmap bitmap,int[] fallback){
         if(nativePresent(bitmap))return true;
         if(!nativeCopyArgb(fallback))return false;
@@ -25,8 +27,8 @@ final class NdsCore implements EmulationCore {
     public byte[] snapshot(){return null;}
     public boolean restore(byte[] state,int[] frame){return false;}
     public boolean supportsStates(){return false;}
-    public void touch(int x,int y,boolean down){if(down){this.x=x;this.y=y;pendingTouch=true;}this.down=down;}
-    public void resetTouch(){down=false;pendingTouch=false;nativeTouch(0,0,false);}
+    public void touch(int x,int y,boolean down){synchronized(touchGate){if(down){this.x=x;this.y=y;pendingTouch=true;}this.down=down;}}
+    public void resetTouch(){synchronized(touchGate){x=y=0;down=false;pendingTouch=false;}}
     public void close(){nativeClose();}
     public int width(){return 256;}
     public int height(){return 384;}

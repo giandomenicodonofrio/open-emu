@@ -49,7 +49,6 @@ public final class MainActivity extends Activity {
     private EmulationCore core=dmgCore;
     private ConsoleSystem activeSystem=DMG;
     private int[] frame=new int[160*144];
-    private short[] sound=new short[dmgCore.audioCount()];
     private Bitmap bitmap=Bitmap.createBitmap(core.width(),core.height(),Bitmap.Config.ARGB_8888);
     private int touchKeys, gamepadKeys, speed=1;
     private final InputLatch inputLatch=new InputLatch();
@@ -57,7 +56,9 @@ public final class MainActivity extends Activity {
     private String pendingGame;
     private byte[] pendingExport;
     private long lastSave;
-    private final FramePacer pacer=new FramePacer();
+    private final Object coreGate=new Object();
+    private RetroWorker retroWorker;
+    private String lastOverlay;
     private final DisplayCadence cadence=new DisplayCadence(this);
     private boolean loaded,paused,foreground,muted,importing;
     private boolean backupBusy,coverBusy;
@@ -1223,21 +1224,22 @@ public final class MainActivity extends Activity {
             byte[] bytes=verifiedRom(f,target);
             if(loaded&&!saveGame())return;
             stopLoop();releaseAudio();core.close();loaded=false;gameId=id(f);
-            activeSystem=target;core=coreManager.select(target);sound=new short[core.audioCount()];
+            activeSystem=target;core=coreManager.select(target);
             frame=new int[core.width()*core.height()];bitmap=Bitmap.createBitmap(core.width(),core.height(),Bitmap.Config.ARGB_8888);
             File sf=saveFile(".sav");
             byte[] saved=sf.isFile()?readAtomic(sf,saveLimit()):new byte[0];
             int result=openCore(f,bytes,saved);
             if(result!=0){core.close();throw new IOException("Unsupported or damaged ROM ("+result+")");}
-            loaded=true;paused=false;clearInput();lastRam=core.save();newSession=true;
+            loaded=true;paused=false;clearInput();lastRam=readCoreSave();newSession=true;
             telemetry.session(activeSystem.label);
             bitmap.eraseColor(0xffe6efba);
             getPreferences(0).edit().putString("last",gameId).putString("last_system",activeSystem.id).apply();showPlayer(f);
         }catch(Exception e){if(!loaded)returnToBrowse();toast("Cannot start game: "+e.getMessage());}
     }
+    private byte[] readCoreSave(){synchronized(coreGate){return core.save();}}
     private boolean saveGame(){
         if(!loaded||gameId==null)return true;
-        byte[] ram=core.save();if(ram==null){toast("Save unavailable");return false;}if(ram.length==0||Arrays.equals(lastRam,ram))return true;
+        byte[] ram=readCoreSave();if(ram==null){toast("Save unavailable");return false;}if(ram.length==0||Arrays.equals(lastRam,ram))return true;
         try{atomicWrite(saveFile(".sav"),ram);lastRam=ram;return true;}
         catch(IOException e){toast("Save failed: "+e.getMessage());return false;}
     }
@@ -1302,6 +1304,7 @@ public final class MainActivity extends Activity {
         return md.digest(data);
     }
     private boolean saveState(File f){
+        paused=true;stopLoop();
         try{
             byte[] data=core.snapshot();
             if(data==null||data.length==0||data.length>STATE_LIMIT-32)throw new IOException("State unavailable");
@@ -1312,10 +1315,11 @@ public final class MainActivity extends Activity {
         }catch(Exception e){toast("State save failed: "+e.getMessage());return false;}
     }
     private void backupRam()throws IOException{
-        byte[] current=core.save();
+        byte[] current=readCoreSave();
         if(current!=null&&current.length>0)atomicWrite(saveFile(".previous.sav"),current);
     }
     private boolean loadState(File f){
+        paused=true;stopLoop();
         try{
             byte[] packed=readAtomic(f,STATE_LIMIT);
             if(packed.length<=32)throw new IOException("Invalid state");
@@ -1331,7 +1335,7 @@ public final class MainActivity extends Activity {
     }
     private void exportSave(){
         if(!saveGame())return;
-        byte[] data=core.save();
+        byte[] data=readCoreSave();
         if(data==null||data.length==0){toast("This cartridge has no RAM");return;}
         pendingGame=activeSystem.id+":"+gameId;pendingExport=data;
         Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/octet-stream");i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1339,7 +1343,7 @@ public final class MainActivity extends Activity {
         startActivityForResult(i,EXPORT);
     }
     private void importSave(){
-        if(core.save()==null||core.save().length==0){toast("This cartridge has no RAM");return;}
+        if(readCoreSave()==null||readCoreSave().length==0){toast("This cartridge has no RAM");return;}
         new AlertDialog.Builder(this).setTitle("Replace cartridge save?")
             .setMessage("Choose a raw .sav for this exact game. The game will restart and the current RAM will be backed up.")
             .setPositiveButton("Choose file",(d,w)->{
@@ -1369,7 +1373,7 @@ public final class MainActivity extends Activity {
         }catch(Exception e){toast("Save operation failed: "+e.getMessage());}
     }
     private void replaceSave(byte[] data)throws Exception{
-        byte[] old=core.save();
+        byte[] old=readCoreSave();
         if(old==null||data.length==0||(activeSystem==ConsoleSystem.GAME_BOY_ADVANCE?!(data.length==512||data.length==8192||data.length==32768||data.length==65536||data.length==131072):data.length!=old.length))throw new IOException("RAM size does not match this cartridge");
         File f=new File(romDir(activeSystem),gameId+"."+activeSystem.extension);
         byte[] rom=verifiedRom(f,activeSystem);
@@ -1382,7 +1386,7 @@ public final class MainActivity extends Activity {
             lastRam=old;screen.invalidate();syncLoop();
             throw new IOException("Could not restart game");
         }
-        loaded=true;paused=true;lastRam=core.save();clearInput();
+        loaded=true;paused=true;lastRam=readCoreSave();clearInput();
         bitmap.eraseColor(0xffe6efba);screen.invalidate();syncLoop();
         toast("Cartridge save restored. Tap Resume.");
     }
@@ -1403,43 +1407,43 @@ public final class MainActivity extends Activity {
         gameAudio.active(true);
     }
     private void releaseAudio(){if(gameAudio!=null){gameAudio.close();gameAudio=null;}}
-    private void stopLoop(){Choreographer.getInstance().removeFrameCallback(tick);if(gameAudio!=null)gameAudio.active(false);pacer.reset();previousTick=0;if(telemetry!=null)telemetry.pause(System.nanoTime());recordPlay();}
+    private void stopLoop(){
+        Choreographer.getInstance().removeFrameCallback(tick);
+        RetroWorker old=retroWorker;retroWorker=null;
+        if(gameAudio!=null)gameAudio.active(false);
+        if(old!=null)old.close();
+        previousTick=0;lastOverlay=null;if(telemetry!=null)telemetry.pause(System.nanoTime());recordPlay();
+    }
     private boolean canRunPlayer(){return PlayerMenuModel.canRun(playing&&loaded,foreground,hasWindowFocus(),paused,isFinishing());}
     private void syncLoop(){
         stopLoop();clearInput();
         boolean running=canRunPlayer();
         if(screen!=null){screen.reset();screen.setRunning(running);}
-        if(running){pacer.refresh(cadence.actualHz());initAudio();lastSave=System.nanoTime();Choreographer.getInstance().postFrameCallback(tick);}
+        if(running){
+            initAudio();lastSave=System.nanoTime();
+            final RetroWorker[] owner=new RetroWorker[1];
+            PspAudioOutput output=muted||speed!=1?null:gameAudio;
+            owner[0]=new RetroWorker(core,coreGate,inputLatch,output,telemetry,activeSystem.label,speed,Math.round(cadence.actualHz()),bitmap,()->runOnUiThread(()->presentRetro(owner[0])));
+            retroWorker=owner[0];retroWorker.start();Choreographer.getInstance().postFrameCallback(tick);
+        }
+    }
+    private void presentRetro(RetroWorker source){
+        if(source==null||source!=retroWorker||!canRunPlayer())return;
+        if(source.failure()!=null){
+            String reason=source.failure();paused=true;stopLoop();releaseAudio();saveGame();if(screen!=null){screen.reset();screen.setRunning(false);}
+            toast("Emulation stopped: "+reason);return;
+        }
+        if(source.present()&&screen!=null)screen.invalidate();
     }
     private void tick(long now){
         if(!canRunPlayer())return;
+        RetroWorker worker=retroWorker;if(worker==null)return;
         if(previousTick!=0)playMillis+=LibraryStats.elapsedMillis(previousTick,now);
         previousTick=now;
-        int n=0;
-        NdsCore ds=core instanceof NdsCore?(NdsCore)core:null;
-        int limit=ds==null?speed+2:speed+1;
-        long guestPeriod=core.framePeriod();
-        pacer.begin(now,System.nanoTime(),guestPeriod,speed,limit);
-        while(pacer.shouldStep(System.nanoTime())){
-            n++;
-            int keys=inputLatch.nextFrame();
-            long callStart=System.nanoTime();telemetry.sampleInput(callStart);
-            if(!(ds==null?core.frame(keys,frame,sound):ds.step(keys,sound))){
-                stopLoop();releaseAudio();core.close();loaded=false;toast("Emulation stopped: core error");screen.invalidate();return;
-            }
-            telemetry.step(guestPeriod,System.nanoTime()-callStart);
-            if(gameAudio!=null&&speed==1&&!muted)gameAudio.offer(sound,core.audioProduced());
-            pacer.stepped();
-        }
-        if(n>0){
-            if(ds==null)bitmap.setPixels(frame,0,core.width(),0,0,core.width(),core.height());
-            else if(!ds.present(bitmap,frame)){stopLoop();releaseAudio();core.close();loaded=false;toast("DS video transfer failed");screen.invalidate();return;}
-            telemetry.output();screen.invalidate();
-        }
-        if(telemetry.due(System.nanoTime())){
-        float displayHz=cadence.actualHz();pacer.refresh(displayHz);
-        String audioStats=muted||speed!=1?"Audio muted / speed != 1x":gameAudio==null?"Audio unavailable":gameAudio.stats();
-        if(telemetry.update(System.nanoTime(),activeSystem.label+" · target "+speed+"x · "+Math.round(displayHz)+" Hz · pacing resync "+pacer.resyncs()+" / coalesced "+pacer.coalesced()+" / budget "+pacer.budgetStops(),audioStats)&&showPerformance)PerformanceTelemetry.display(performanceOverlay,true,telemetry.overlay());
+        presentRetro(worker);if(retroWorker!=worker)return;
+        if(showPerformance){
+            String overlay=telemetry.overlay();
+            if(!overlay.equals(lastOverlay)){lastOverlay=overlay;worker.refresh(Math.round(cadence.actualHz()));PerformanceTelemetry.display(performanceOverlay,true,overlay);}
         }
         if(now-lastSave>5_000_000_000L){saveGame();recordPlay();lastSave=now;}
         Choreographer.getInstance().postFrameCallback(tick);

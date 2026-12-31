@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.22 (develop). Code implementation is not device validation.
+Updated for v0.13.23 (develop). Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -101,3 +101,6 @@ Development policy: direct pushes to develop; main reserved for explicit release
 
 - [x] v0.13.22: input latency optimization — unbuffered touch dispatch, cached hit geometry, reduced redundant PSP redraws, one-frame retro latch and publication-to-sample p95 diagnostics (develop; full CI/device pending).
 - [ ] Touch Experience remaining: calibration, control laboratory and ergonomic validation. Calibration/lab deferred at user request.
+
+- [x] v0.13.23: dedicated retro emulation worker, independent guest clock, latest-frame mailbox, serialized RAM access and DS stylus handoff (develop; full CI/device pending).
+- [ ] Validate gameplay responsiveness, pause/save/restore and DS video on hardware before expanding scope. Calibration/lab remain deferred.
