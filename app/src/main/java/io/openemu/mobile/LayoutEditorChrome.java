@@ -93,6 +93,11 @@ final class LayoutEditorChrome {
         bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(android.widget.SeekBar b,int n,boolean user){text.setText(label+" · "+(n+min)+unit);}public void onStartTrackingTouch(android.widget.SeekBar b){}public void onStopTrackingTouch(android.widget.SeekBar b){}});
         return bar;
     }
+    // Android view IDs are opaque; preference values are independent of them.
+    private static int selectedHapticMode(android.widget.RadioButton[] options){
+        for(int i=0;i<options.length;i++)if(options[i].isChecked())return i;
+        return TouchHaptics.NORMAL;
+    }
     private static void tuning(Activity a,Target target){
         ControlTuning old=target.tuning();LinearLayout form=SettingsUi.form(a);
         form.addView(ProductUi.text(a,"Narrower side zones leave more space for video and compact the controls. Max video finds the largest central display without overlapping the controls.",14,DesignTokens.SECONDARY,false));
@@ -110,15 +115,21 @@ final class LayoutEditorChrome {
         form.addView(ProductUi.text(a,"Touch haptics",15,DesignTokens.TEXT,true));
         android.widget.RadioGroup haptic=new android.widget.RadioGroup(a);
         String[] modes={"Standard · click and lighter transitions","Subtle · light ticks only","Off"};
-        for(int i=0;i<modes.length;i++){android.widget.RadioButton item=new android.widget.RadioButton(a);item.setId(i+1);item.setText(modes[i]);item.setTextColor(DesignTokens.TEXT);item.setMinHeight(dp(a,48));haptic.addView(item);}
-        haptic.check(old.hapticMode+1);form.addView(haptic);
+        android.widget.RadioButton[] hapticOptions=new android.widget.RadioButton[modes.length];
+        for(int i=0;i<modes.length;i++){
+            android.widget.RadioButton item=new android.widget.RadioButton(a);
+            item.setId(View.generateViewId());
+            item.setText(modes[i]);item.setTextColor(DesignTokens.TEXT);item.setMinHeight(dp(a,48));
+            hapticOptions[i]=item;haptic.addView(item);
+        }
+        haptic.check(hapticOptions[old.hapticMode].getId());form.addView(haptic);
         android.widget.Switch release=new android.widget.Switch(a);release.setText("Feedback on release");release.setTextColor(DesignTokens.TEXT);release.setChecked(old.hapticRelease);form.addView(release);
         form.addView(ProductUi.text(a,"Uses Android touch feedback. The console vibration setting remains the master switch. No repeated vibration while holding or moving the analog stick.",13,DesignTokens.SECONDARY,false));
-        Button tryHaptic=ProductUi.button(a,"Test feedback",v->{int mode=haptic.getCheckedRadioButtonId()-1;if(mode!=TouchHaptics.OFF)TouchHapticUi.play(v,mode==TouchHaptics.SOFT?TouchHaptics.TICK:TouchHaptics.CLICK);});form.addView(tryHaptic);
+        Button tryHaptic=ProductUi.button(a,"Test feedback",v->{int mode=selectedHapticMode(hapticOptions);if(mode!=TouchHaptics.OFF)TouchHapticUi.play(v,mode==TouchHaptics.SOFT?TouchHaptics.TICK:TouchHaptics.CLICK);});form.addView(tryHaptic);
         android.widget.Switch preview=new android.widget.Switch(a);preview.setText("Show touch target outlines");preview.setTextColor(DesignTokens.TEXT);preview.setChecked(target.preview());form.addView(preview);
         new AlertDialog.Builder(a).setTitle("Layout tuning").setView(SettingsUi.scroll(form))
             .setNegativeButton("Cancel",null).setNeutralButton("Defaults",(x,y)->{target.tuning(ControlTuning.DEFAULT);target.preview(preview.isChecked());})
-            .setPositiveButton("Apply",(x,y)->{target.tuning(new ControlTuning(ControlTuning.MIN_RAIL+rail.getProgress(),hit.getProgress(),flash.getProgress(),floatingPad.isChecked(),floatingStick.isChecked(),5+dead.getProgress(),haptic.getCheckedRadioButtonId()-1,release.isChecked(),thumb.isChecked()));target.preview(preview.isChecked());}).show();
+            .setPositiveButton("Apply",(x,y)->{target.tuning(new ControlTuning(ControlTuning.MIN_RAIL+rail.getProgress(),hit.getProgress(),flash.getProgress(),floatingPad.isChecked(),floatingStick.isChecked(),5+dead.getProgress(),selectedHapticMode(hapticOptions),release.isChecked(),thumb.isChecked()));target.preview(preview.isChecked());}).show();
     }
     static void hitGuide(Canvas canvas,Paint paint,PspSeparatedLayout.Rect r,PspSeparatedLayout.Rect lane,float requested,float density,boolean circle){
         float margin=SmartTouch.acquire(new SmartTouch.Target(circle?SmartTouch.STICK:1,r),requested,density);
