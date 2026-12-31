@@ -61,12 +61,10 @@ public final class MainActivity extends Activity {
     private boolean backupBusy,coverBusy;
     private String gameId;
     private byte[] lastRam=new byte[0];
-    private AudioTrack audio;
-    private PspAudioOutput dsAudio;
+    private PspAudioOutput gameAudio;
     private PerformanceTelemetry telemetry;
     private TextView performanceOverlay;
     private boolean showPerformance;
-    private long audioShortWrites,audioDroppedSamples;
     private String playerTitle;
     private GameSurface screen;
     private FrameLayout playerRoot;
@@ -186,7 +184,7 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(out);
     }
     private void leavePlayer(){
-        playing=false;paused=true;if(activePlayerMenu!=null){AlertDialog old=activePlayerMenu;activePlayerMenu=null;old.dismiss();}clearInput();stopLoop();saveGame();
+        playing=false;paused=true;if(activePlayerMenu!=null){AlertDialog old=activePlayerMenu;activePlayerMenu=null;old.dismiss();}clearInput();stopLoop();releaseAudio();saveGame();
         if(getRequestedOrientation()!=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         applyPlayerInsets();
@@ -1222,7 +1220,7 @@ public final class MainActivity extends Activity {
             ConsoleSystem target=systemOf(f);
             byte[] bytes=verifiedRom(f,target);
             if(loaded&&!saveGame())return;
-            stopLoop();core.close();loaded=false;gameId=id(f);
+            stopLoop();releaseAudio();core.close();loaded=false;gameId=id(f);
             activeSystem=target;core=coreManager.select(target);sound=new short[core.audioCount()];
             frame=new int[core.width()*core.height()];bitmap=Bitmap.createBitmap(core.width(),core.height(),Bitmap.Config.ARGB_8888);
             File sf=saveFile(".sav");
@@ -1230,7 +1228,7 @@ public final class MainActivity extends Activity {
             int result=openCore(f,bytes,saved);
             if(result!=0){core.close();throw new IOException("Unsupported or damaged ROM ("+result+")");}
             loaded=true;paused=false;clearInput();lastRam=core.save();newSession=true;
-            telemetry.session(activeSystem.label);audioShortWrites=audioDroppedSamples=0;
+            telemetry.session(activeSystem.label);
             bitmap.eraseColor(0xffe6efba);
             getPreferences(0).edit().putString("last",gameId).putString("last_system",activeSystem.id).apply();showPlayer(f);
         }catch(Exception e){if(!loaded)returnToBrowse();toast("Cannot start game: "+e.getMessage());}
@@ -1395,19 +1393,15 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Cancel",null).show();
     }
     private void initAudio(){
-        if(muted||speed!=1||audio!=null||dsAudio!=null)return;
-        if(core instanceof NdsCore){dsAudio=new PspAudioOutput(core.sampleRate(),"nds-audio");dsAudio.active(true);return;}
-        try {
-            int min=AudioTrack.getMinBufferSize(core.sampleRate(),AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT);
-            if(min<=0)return;
-            audio=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                .setAudioFormat(new AudioFormat.Builder().setSampleRate(core.sampleRate()).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
-                .setBufferSizeInBytes(Math.max(min,sound.length*2*6)).setTransferMode(AudioTrack.MODE_STREAM).build();
-            audio.play();
-        }catch(RuntimeException e){releaseAudio();}
+        if(muted||speed!=1)return;
+        boolean demanding=core instanceof NdsCore;
+        int rate=core.sampleRate();
+        if(gameAudio!=null&&!gameAudio.reusable(rate,demanding))releaseAudio();
+        if(gameAudio==null)gameAudio=new PspAudioOutput(rate,"retro-audio",demanding);
+        gameAudio.active(true);
     }
-    private void releaseAudio(){if(dsAudio!=null){dsAudio.close();dsAudio=null;}if(audio!=null){try{audio.pause();audio.flush();}catch(RuntimeException ignored){}audio.release();audio=null;}}
-    private void stopLoop(){Choreographer.getInstance().removeFrameCallback(tick);releaseAudio();nextFrame=0;previousTick=0;if(telemetry!=null)telemetry.pause(System.nanoTime());recordPlay();}
+    private void releaseAudio(){if(gameAudio!=null){gameAudio.close();gameAudio=null;}}
+    private void stopLoop(){Choreographer.getInstance().removeFrameCallback(tick);if(gameAudio!=null)gameAudio.active(false);nextFrame=0;previousTick=0;if(telemetry!=null)telemetry.pause(System.nanoTime());recordPlay();}
     private boolean canRunPlayer(){return PlayerMenuModel.canRun(playing&&loaded,foreground,hasWindowFocus(),paused,isFinishing());}
     private void syncLoop(){
         stopLoop();clearInput();
@@ -1429,28 +1423,27 @@ public final class MainActivity extends Activity {
             int keys=inputLatch.nextFrame();
             long callStart=System.nanoTime();telemetry.sampleInput(callStart);
             if(!(ds==null?core.frame(keys,frame,sound):ds.step(keys,sound))){
-                stopLoop();core.close();loaded=false;toast("Emulation stopped: core error");screen.invalidate();return;
+                stopLoop();releaseAudio();core.close();loaded=false;toast("Emulation stopped: core error");screen.invalidate();return;
             }
             telemetry.step(core.framePeriod(),System.nanoTime()-callStart);
-            if(dsAudio!=null)dsAudio.offer(sound,core.audioProduced());
-            if(audio!=null){try{int count=core.audioProduced();int written=audio.write(sound,0,count,AudioTrack.WRITE_NON_BLOCKING);if(written<0)releaseAudio();else if(written<count){audioShortWrites++;audioDroppedSamples+=count-written;}}catch(RuntimeException e){releaseAudio();}}
+            if(gameAudio!=null&&speed==1&&!muted)gameAudio.offer(sound,core.audioProduced());
             nextFrame+=period;
         }
         if(n>0){
             if(ds==null)bitmap.setPixels(frame,0,core.width(),0,0,core.width(),core.height());
-            else if(!ds.present(bitmap,frame)){stopLoop();core.close();loaded=false;toast("DS video transfer failed");screen.invalidate();return;}
+            else if(!ds.present(bitmap,frame)){stopLoop();releaseAudio();core.close();loaded=false;toast("DS video transfer failed");screen.invalidate();return;}
             telemetry.output();screen.postInvalidateOnAnimation();
         }
         if(telemetry.due(System.nanoTime())){
-        String audioStats=muted||speed!=1?"Audio muted / speed != 1x":dsAudio!=null?dsAudio.stats():audio==null?"Audio unavailable":"Audio partial writes "+audioShortWrites+" / dropped PCM shorts "+audioDroppedSamples+(android.os.Build.VERSION.SDK_INT>=24?" / device underruns "+audio.getUnderrunCount():"");
+        String audioStats=muted||speed!=1?"Audio muted / speed != 1x":gameAudio==null?"Audio unavailable":gameAudio.stats();
         if(telemetry.update(System.nanoTime(),activeSystem.label+" · target "+speed+"x",audioStats)&&showPerformance)PerformanceTelemetry.display(performanceOverlay,true,telemetry.overlay());
         }
         if(now-lastSave>5_000_000_000L){saveGame();recordPlay();lastSave=now;}
         Choreographer.getInstance().postFrameCallback(tick);
     }
     @Override protected void onResume(){super.onResume();foreground=true;if(refreshHomeAfterPsp){refreshHomeAfterPsp=false;if(home)showHome();}if(refreshPspDetails!=null){String id=refreshPspDetails;refreshPspDetails=null;if(detailsGame instanceof PspLinks.Game&&((PspLinks.Game)detailsGame).id.equals(id))showDetails(detailsGame);}syncLoop();}
-    @Override protected void onPause(){foreground=false;finishMotion();clearInput();stopLoop();saveGame();super.onPause();}
-    @Override protected void onDestroy(){finishMotion();if(controllers!=null)controllers.close();stopLoop();core.close();super.onDestroy();}
+    @Override protected void onPause(){foreground=false;finishMotion();clearInput();stopLoop();releaseAudio();saveGame();super.onPause();}
+    @Override protected void onDestroy(){finishMotion();if(controllers!=null)controllers.close();stopLoop();releaseAudio();core.close();super.onDestroy();}
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(playing){if(has)applyPlayerInsets();syncLoop();}else if(!has)clearInput();}
     private void clearInput(){touchKeys=gamepadKeys=0;if(controllers!=null)controllers.clear();inputLatch.reset();core.resetTouch();}
     private void updateInput(){if(playing&&loaded&&foreground&&!paused&&hasWindowFocus()){inputLatch.update(touchKeys|gamepadKeys);telemetry.input();}else inputLatch.reset();}

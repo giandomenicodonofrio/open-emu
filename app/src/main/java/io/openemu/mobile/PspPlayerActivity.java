@@ -34,6 +34,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     private boolean precision,haptics=true;
     private InputManager inputManager;
     private volatile boolean muted,hideControls;
+    private volatile PspAudioOutput sessionAudio;
     private final Bitmap bitmap=Bitmap.createBitmap(480,272,Bitmap.Config.ARGB_8888);
     private final Object frameLock=new Object();
     private final java.util.HashMap<Long,Integer> heldKeys=new java.util.HashMap<>();
@@ -199,7 +200,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             opened=true;actualMode=nativeMode();actualScale=nativeScale();recovery.edit().putInt("effective",actualMode).putInt("effectiveScale",actualScale).commit();
             runOnUiThread(()->{if(videoView!=null&&videoView.isAvailable()){SurfaceTexture st=videoView.getSurfaceTexture();if(st!=null)st.setDefaultBufferSize(480*actualScale,272*actualScale);}});
             PspDiagnostics.phase(this,"Native load accepted · "+modeName(actualMode)+" · "+actualScale+"x");
-            audio=new PspAudioOutput();
+            audio=new PspAudioOutput();sessionAudio=audio;
             int[] pixels=new int[480*272];short[] pcm=new short[16384];
             long lastGuest=nativeGuestTime();telemetry.pause(System.nanoTime());
             ready=true;updateStatus("");boolean first=true;
@@ -228,7 +229,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                     if(changed||!direct)view.postInvalidateOnAnimation();
                     telemetry.output();
                 }
-                if(count>0&&!muted)audio.offer(pcm,count);
+                if(count>0&&!muted&&PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping))audio.offer(pcm,count);
                 long guest=nativeGuestTime();
                 long now=System.nanoTime();
                 telemetry.step(Math.max(0,guest-lastGuest)*1000,now-callStart);
@@ -248,7 +249,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         }catch(Exception|LinkageError e){if(!stopping){PspDiagnostics.phase(this,"Player error: "+android.util.Log.getStackTraceString(e));fail(e.getMessage()==null?"Native PSP error":e.getMessage());}}
         finally{
             ready=false;
-            if(audio!=null)audio.close();
+            sessionAudio=null;if(audio!=null)audio.close();
             if(opened)nativeClose();
             if(sessionMarked&&clean)recovery.edit().putBoolean("active",false).commit();
             if(stopping)PspDiagnostics.phase(this,"Player closed normally");
@@ -268,7 +269,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         if(activePlayerMenu!=null||isFinishing())return;
         final boolean wasPaused=paused;
         PlayerMenuModel.State state=new PlayerMenuModel.State(true,ready,wasPaused,hideControls,muted,showStats,true,true,1,actualMode,directPreferred);
-        paused=true;clearInput();
+        paused=true;silenceAudio();clearInput();
         activePlayerMenu=UniversalPlayerChrome.menu(this,title,"PSP",state,action->{
             activePlayerMenu=null;if(stopping||isFinishing())return;
             paused=PlayerMenuModel.restorePaused(wasPaused,action);
@@ -299,7 +300,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 case SETTINGS:paused=true;showAnalogSettings(wasPaused);break;
                 case TOUCH:hideControls=!hideControls;clearInput();view.invalidateGeometry();break;
 
-                case AUDIO:muted=!muted;break;
+                case AUDIO:muted=!muted;if(muted)silenceAudio();break;
                 case STATS:
                     showStats=!showStats;getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putBoolean("show_performance",showStats).apply();
                     PerformanceTelemetry.display(performanceOverlay,showStats,telemetry.overlay());break;
@@ -354,6 +355,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         touchDead=touch;padDead=pad;precision=fine;clearInput();
         getSharedPreferences("psp_layout_v1",MODE_PRIVATE).edit().putInt("analog_touch_dead",touch).putInt("analog_pad_dead",pad).putBoolean("analog_precision",fine).apply();
     }
+    private void silenceAudio(){PspAudioOutput output=sessionAudio;if(output!=null)output.active(false);}
     private void clearInput(){
         touchMask=physicalMask=padAnalog=0;touchStick=0;digitalInput.reset();
         heldKeys.clear();padSticks.clear();padHats.clear();if(view!=null)view.clear();
@@ -365,9 +367,9 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         padSticks.remove(id);padHats.remove(id);publishPhysical();digitalInput.resetTo(PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)?touchMask|physicalMask:0);if(view!=null)view.invalidate();
     }
     @Override protected void onResume(){super.onResume();foreground=true;immersive();}
-    @Override protected void onPause(){foreground=false;clearInput();super.onPause();}
-    @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);focused=has;if(!has)clearInput();else immersive();}
-    @Override protected void onDestroy(){stopping=true;replaceSurface(null);if(inputManager!=null)inputManager.unregisterInputDeviceListener(this);clearInput();super.onDestroy();}
+    @Override protected void onPause(){foreground=false;silenceAudio();clearInput();super.onPause();}
+    @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);focused=has;if(!has){silenceAudio();clearInput();}else immersive();}
+    @Override protected void onDestroy(){stopping=true;silenceAudio();replaceSurface(null);if(inputManager!=null)inputManager.unregisterInputDeviceListener(this);clearInput();super.onDestroy();}
     @Override public void onBackPressed(){if(view!=null&&view.editing)finishEditor(LayoutProfile.Scope.CANCEL);else showMenu();}
     private static int button(int key){
         switch(key){

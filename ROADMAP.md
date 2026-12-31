@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.15 (develop). Code implementation is not device validation.
+Updated for v0.13.16 (develop). Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -80,3 +80,6 @@ Development policy: direct pushes to develop; main reserved for explicit release
 
 - [x] v0.13.15: synchronized PSP short-tap input, immediate controller feedback and capability-aware quick save/load using slot 1 (develop; full CI/device pending).
 - [ ] Next: PSP data protection, PSP/DS save states, retro worker and audio/frame pacing. Turbo deferred.
+
+- [x] v0.13.16: shared asynchronous audio for all seven cores, bounded adaptive prebuffer, sample-rate-aware fades and pause generation isolation (develop; Android/device validation pending).
+- [ ] Next: frame pacing and UI responsiveness, PSP data protection, PSP/DS save states. Turbo deferred.

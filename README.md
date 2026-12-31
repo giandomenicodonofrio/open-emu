@@ -1,4 +1,4 @@
-# Open Emu • v0.13.15
+# Open Emu • v0.13.16
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -254,3 +254,6 @@ The editor no longer stops enlargement at the initial central zone. Growing a di
 PSP digital input now shares the synchronized short-tap latch with retro players, retaining quick taps for two native frame calls and clearing pending input on focus loss, pause, touch cancellation or controller disconnect. Physical PSP input redraws immediately even with direct GPU video. No core timing changes; Android and hardware validation pending. Turbo deferred in favor of gameplay and progress management.
 
 Quick pause actions add Quick save / Quick load for supported state-capable cores using existing slot 1; overwrite/load confirmation, checksum validation, cartridge RAM backup on load and existing state format are preserved. Quick load is shown only when slot 1 exists. Successful operations and cancellation restore the previous pause state; errors keep the player paused. PSP and DS state support is not added here.
+
+## v0.13.16 — Shared audio pipeline (develop)
+All seven cores now use an independent AudioTrack consumer supporting 32768, 44100 and 48000 Hz stereo PCM. FIFO capacity 250ms; initial prefill 50ms for GB/GBC/GBA/NES/SNES, 80ms for DS/PSP, with bounded 10ms increments on starvation (max 120/150ms), decay after 500 uninterrupted blocks and sample-rate-scaled 5ms fades. Device buffer request 40/60ms, subject to Android minimums. Queue telemetry reports target, occupancy, underruns and dropped frames, not end-to-end latency. Retro pause/resume reuses the worker and flushes generations; game exit, background and destruction request asynchronous shutdown without blocking UI. PSP immediately requests mute on pause/focus loss. Fast-forward remains silent. Core scheduling is unchanged. Android/device audio quality and actual latency need validation.
