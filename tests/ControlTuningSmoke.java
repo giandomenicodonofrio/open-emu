@@ -8,6 +8,11 @@ public final class ControlTuningSmoke {
         check(dynamic.withRail(80).dpadDead==15&&dynamic.withRail(80).floatingStick,"rail preserves mode");
         check(!ControlTuning.valid("100,6,75,2,1,15"),"bad mode");
         check(!ControlTuning.decode("100,6,75").floatingDpad,"legacy fixed");
+        ControlTuning thumb=new ControlTuning(100,6,75,true,true,15,1,true,true);
+        check(ControlTuning.valid(thumb.encode())&&ControlTuning.decode(thumb.encode()).thumbAssist,"thumb roundtrip");
+        check(thumb.withRail(80).thumbAssist&&ControlTuning.options(ControlTuning.snapshot("geom",thumb)).thumbAssist,"thumb survives rail and undo");
+        check(!ControlTuning.decode("100,6,75,1,1,15,1,1").thumbAssist,"legacy haptics preserved");
+        check(!ControlTuning.valid("100,6,75,1,1,15,1,1,2"),"invalid thumb flag");
         check(ControlTuning.decode("130,-1,999").encode().equals("125,0,150"),"clamp");
         check(ControlTuning.decode("invalid").encode().equals("100,6,75"),"invalid");
         check(ControlTuning.valid("50,12,0")&&!ControlTuning.valid("49,12,0"),"validation");

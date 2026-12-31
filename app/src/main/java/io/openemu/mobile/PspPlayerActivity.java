@@ -635,7 +635,9 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             for(int k=1;k<controls.size();k++)targets[k-1]=new SmartTouch.Target(controls.get(k).id,boxes[k]);
             if(a==MotionEvent.ACTION_DOWN){analogTouch.clear();smartTouch.clear();}
             if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
-                int target=smartTouch.begin(e.getPointerId(i),targets,z,e.getX(i),e.getY(i),margin,density,tuning);
+                int target=smartTouch.begin(e.getPointerId(i),targets,z,e.getX(i),e.getY(i),margin,density,tuning,
+                    e.getToolType(i)==MotionEvent.TOOL_TYPE_FINGER?e.getTouchMinor(i):0,
+                    e.getToolType(i)==MotionEvent.TOOL_TYPE_FINGER?e.getTouchMajor(i):0);
                 if(target==STICK&&stickBox!=null&&!analogTouch.capture(e.getPointerId(i)))smartTouch.release(e.getPointerId(i));
             }
             int skip=a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP?i:-1,mask=0;

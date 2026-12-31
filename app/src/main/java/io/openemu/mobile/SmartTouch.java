@@ -21,7 +21,7 @@ final class SmartTouch {
         final int lane;
         int target, directions;
         boolean floating;
-        float originX,originY;
+        float originX,originY,contact;
         PspSeparatedLayout.Rect visual;
         Finger(int lane){this.lane=lane;}
     }
@@ -45,6 +45,28 @@ final class SmartTouch {
         if(margin<=0)return 0;
         return acquire(t,margin,density)+Math.min(8*density,t.size()*.30f);
     }
+    // Conservative circular proxy from the contact ellipse's minor diameter.
+    // Only face buttons receive assistance; system/shoulder/directional controls do not.
+    static float contactRadius(float minor,float major,float density){
+        if(Float.isNaN(minor)||Float.isInfinite(minor)||Float.isNaN(major)||Float.isInfinite(major)||minor<=0||major<minor||density<=0||Float.isNaN(density)||Float.isInfinite(density))return 0;
+        return Math.min(6*density,minor*.25f);
+    }
+    private static boolean face(int id){return id==1||id==2||id==1024||id==2048;}
+    private static float extra(Target t,float contact,float margin){
+        return margin>0&&face(t.id)?Math.min(contact,t.size()*.20f):0;
+    }
+    private static Target assisted(Target[] targets,PlayerZones z,int side,float x,float y,float margin,float density,float contact){
+        if(contact<=0||margin<=0)return null;
+        Target best=null;float first=Float.MAX_VALUE,second=Float.MAX_VALUE;
+        for(Target t:targets){
+            if(!belongs(t,z,side)||!face(t.id))continue;
+            float distance=t.distance(x,y);
+            if(distance>acquire(t,margin,density)+extra(t,contact,margin))continue;
+            if(distance<first){second=first;first=distance;best=t;}else second=Math.min(second,distance);
+        }
+        // Ambiguous near-misses remain neutral, not arbitrary double presses.
+        return second-first>=2*density?best:null;
+    }
     private static Target find(Target[] targets,int id){
         for(Target t:targets)if(t.id==id)return t;return null;
     }
@@ -60,9 +82,14 @@ final class SmartTouch {
     }
     int begin(int pointer,Target[] targets,PlayerZones z,float x,float y,float margin,float density){return begin(pointer,targets,z,x,y,margin,density,ControlTuning.DEFAULT);}
     int begin(int pointer,Target[] targets,PlayerZones z,float x,float y,float margin,float density,ControlTuning tuning){
+        return begin(pointer,targets,z,x,y,margin,density,tuning,0,0);
+    }
+    int begin(int pointer,Target[] targets,PlayerZones z,float x,float y,float margin,float density,ControlTuning tuning,float minor,float major){
         int side=lane(z,x,y);Finger finger=new Finger(side);fingers.put(pointer,finger);
+        finger.contact=tuning.thumbAssist?contactRadius(minor,major,density):0;
         if(side==0)return NONE;
         Target best=pick(targets,z,side,x,y,margin,density,true,true);
+        if(best==null)best=assisted(targets,z,side,x,y,margin,density,finger.contact);
         finger.target=best==null?NONE:best.id;
         if(best!=null&&(best.id==DPAD&&tuning.floatingDpad||best.id==STICK&&tuning.floatingStick)){
             for(Finger other:fingers.values())if(other!=finger&&other.target==best.id&&other.floating){finger.target=NONE;return NONE;}
@@ -87,8 +114,9 @@ final class SmartTouch {
         }
         if(lane(z,x,y)!=f.lane){f.target=NONE;f.directions=0;return NONE;}
         Target old=find(targets,f.target),candidate=pick(targets,z,f.lane,x,y,margin,density,false,!tuning.floatingDpad);
+        float contact=tuning.thumbAssist?f.contact:0;
         Target selected=candidate;
-        if(old!=null&&belongs(old,z,f.lane)&&old.distance(x,y)<=retain(old,margin,density)){
+        if(old!=null&&belongs(old,z,f.lane)&&old.distance(x,y)<=retain(old,margin,density)+extra(old,contact,margin)){
             selected=old;
             if(candidate!=null&&candidate.id!=old.id){
                 float a=old.distance(x,y),b=candidate.distance(x,y);
@@ -97,6 +125,7 @@ final class SmartTouch {
                    (a==0&&b==0&&candidate.center(x,y)+hysteresis<old.center(x,y)))selected=candidate;
             }
         }
+        if(selected==null)selected=assisted(targets,z,f.lane,x,y,margin,density,contact);
         int id=selected==null?NONE:selected.id;
         if(id!=f.target)f.directions=0;
         f.target=id;

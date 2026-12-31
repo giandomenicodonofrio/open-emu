@@ -44,6 +44,23 @@ public final class SmartTouchSmoke {
         eq(s.move(23,targets,z,90,145,6,1,floating),0,"no stick digital conversion");
         s.clear();if(s.visualBox(SmartTouch.STICK)!=null)throw new AssertionError("cancel clears visual");
         eq(SmartTouch.directions(.12f,0,0,.20f),0,"adjustable dead zone");
-        System.out.println("Smart touch and floating directional controls passed");
+        ControlTuning assist=new ControlTuning(100,6,75,false,false,10,0,false,true);
+        s.clear();
+        eq(s.begin(30,targets,z,710,180,6,1,assist,32,40),1,"contact rescues near miss");
+        eq(s.move(30,targets,z,710,180,6,1,assist),1,"assisted press retained");
+        eq(s.move(30,targets,z,750,150,6,1,assist),2,"intentional slide beats assist");
+        eq(s.begin(31,targets,z,710,180,6,1,ControlTuning.DEFAULT,32,40),0,"off by default");
+        eq(s.begin(32,targets,z,710,180,6,1,assist,0,40),0,"unsupported contact");
+        eq(s.begin(33,targets,z,710,180,0,1,assist,32,40),0,"strict mode");
+        eq(s.begin(34,targets,z,400,150,6,1,assist,100,100),0,"protected video");
+        eq(s.move(34,targets,z,710,150,6,1,assist),0,"video-origin cannot activate");
+        eq(s.begin(35,targets,z,790,10,6,1,assist,100,100),0,"protected pause");
+        eq(s.begin(36,targets,z,70,291,6,1,assist,32,40),0,"no expanded analog claim");
+        SmartTouch.Target[] distant={t(1,710,150,30),t(2,774,150,30)};
+        eq(s.begin(37,distant,z,742,150,6,1,assist,32,40),0,"ambiguous near miss");
+        eq(s.begin(38,distant,z,710,150,6,1,assist,1000,1000),1,"exact hit priority");
+        if(SmartTouch.contactRadius(1000,1000,1)!=6||SmartTouch.contactRadius(Float.NaN,40,1)!=0||SmartTouch.contactRadius(40,20,1)!=0)throw new AssertionError("bounded or invalid contact");
+        s.release(30);eq(s.move(30,targets,z,710,180,6,1,assist),0,"release clears contact");
+        System.out.println("Smart touch, floating directional controls and bounded thumb assistance passed");
     }
 }

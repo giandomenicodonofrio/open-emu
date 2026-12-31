@@ -1,6 +1,6 @@
 # Open Emu roadmap
 
-Updated for v0.13.20 (develop). Code implementation is not device validation.
+Updated for v0.13.21 (develop). Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -95,3 +95,6 @@ Development policy: direct pushes to develop; main reserved for explicit release
 
 - [x] v0.13.20: differentiated native haptic events, Standard/Subtle/Off, optional release, 24ms rate limiting, per-layout persistence (develop; CI/device pending).
 - [ ] Touch Experience next: bounded contact-area assistance, calibration, control laboratory, latency and ergonomic validation.
+
+- [x] v0.13.21: optional bounded thumb contact assistance, exact-hit precedence, ambiguity rejection and per-layout persistence (develop; full CI/device pending).
+- [ ] Touch Experience next: calibration, control laboratory, input latency and ergonomic validation.

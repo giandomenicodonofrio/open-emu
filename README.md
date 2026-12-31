@@ -1,4 +1,4 @@
-# Open Emu • v0.13.20
+# Open Emu • v0.13.21
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -269,3 +269,6 @@ Optional floating D-pad for all seven consoles and floating PSP analog stick use
 
 ## v0.13.20 — Touch haptics (develop)
 Standard, Subtle and Off haptic modes in the editor Tuning panel, plus optional release feedback and a test button. Native click for new presses/analog capture, lighter ticks for sliding and direction changes, no held-button or continuous analog vibration. A shared 24ms minimum interval suppresses vibration bursts without delaying input. Existing console vibration switch and Android settings remain respected. Profiles retain old three/six-field tuning strings, with eight-field format only for non-default haptic preferences. Layout scope, undo and backup validation remain shared. Host regression added; Android/device validation pending.
+
+## v0.13.21 — Thumb contact assistance (develop)
+Optional per-layout Thumb contact assistance uses Android finger contact major/minor diameters at pointer-down. A conservative radius (quarter minor diameter, capped at 6dp and 20% of target size) supplements the existing hit tolerance only when normal selection fails. Face buttons only; ambiguous assisted hits within 2dp are rejected, exact normal hits and intentional slides retain priority. Contact radius remains stable for each pointer; unsupported data, non-finger input and strict zero-margin mode fall back to normal behavior. No chords, video activation or changes to DS stylus/PSP analog capture. Saved tuning remains backward-readable; new nine-field settings only when enabled. Host regression cases added; Android and hardware validation pending.

@@ -257,7 +257,9 @@ final class GameSurface extends View {
             for(GameLayout.Element item:layout.elements)if(!item.display())list.add(new SmartTouch.Target(item.id,SeparatedRetroLayout.project(layout,item,z,profile,false,custom)));
             SmartTouch.Target[] targets=list.toArray(new SmartTouch.Target[0]);
             if((action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN)&&e.getPointerId(index)!=stylusId)
-                smartTouch.begin(e.getPointerId(index),targets,z,e.getX(index),e.getY(index),margin,density,tuning);
+                smartTouch.begin(e.getPointerId(index),targets,z,e.getX(index),e.getY(index),margin,density,tuning,
+                    e.getToolType(index)==MotionEvent.TOOL_TYPE_FINGER?e.getTouchMinor(index):0,
+                    e.getToolType(index)==MotionEvent.TOOL_TYPE_FINGER?e.getTouchMajor(index):0);
             for(int i=0;i<e.getPointerCount();i++)if(i!=skip&&e.getPointerId(i)!=stylusId)
                 mask|=smartTouch.move(e.getPointerId(i),targets,z,e.getX(i),e.getY(i),margin,density,tuning);
         }
