@@ -117,6 +117,10 @@ final class GameSurface extends View {
                     PspSeparatedLayout.Rect before=SeparatedRetroLayout.project(layout,item,original,profile,false,true);
                     PspSeparatedLayout.Rect after=SeparatedRetroLayout.project(layout,item,candidate,profile,false,true);
                     if(!PlayerZones.sameControl(before,after))return false;
+                    boolean left=PlayerZones.leftControl(item.id)!=profile.leftHanded;
+                    float reach=SmartTouch.maximumReach(new SmartTouch.Target(item.id,before),tuning,getResources().getDisplayMetrics().density);
+                    if(!PlayerZones.preservesTouchSpace(original,candidate,before,left,reach))return false;
+                    if(item.id==GameLayout.DPAD&&tuning.floatingDpad)return false;
                 }
                 return true;
             });

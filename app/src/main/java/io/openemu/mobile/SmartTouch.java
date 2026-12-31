@@ -67,6 +67,10 @@ final class SmartTouch {
         // Ambiguous near-misses remain neutral, not arbitrary double presses.
         return second-first>=2*density?best:null;
     }
+    static float maximumReach(Target target,ControlTuning tuning,float density){
+        float margin=tuning.hitDp*density;
+        return retain(target,margin,density)+extra(target,tuning.thumbAssist?6*density:0,margin);
+    }
     private static Target find(Target[] targets,int id){
         for(Target t:targets)if(t.id==id)return t;return null;
     }

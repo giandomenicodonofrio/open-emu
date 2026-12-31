@@ -562,7 +562,14 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             if(display&&factor>1){
                 final PlayerZones original=z;
                 int rail=PlayerZones.railForVideo(z.width,z.height,z.pause,tuning.railPercent,selected.ratio,false,b.width()*factor,candidate->{
-                    for(Control item:controls)if(item.id!=SCREEN&&!PlayerZones.sameControl(item.project(original),item.project(candidate)))return false;
+                    for(Control item:controls)if(item.id!=SCREEN){
+                        PspSeparatedLayout.Rect before=item.project(original),after=item.project(candidate);
+                        if(!PlayerZones.sameControl(before,after))return false;
+                        boolean left=item.id==DPAD||item.id==STICK||item.id==256||item.id==4;
+                        float reach=SmartTouch.maximumReach(new SmartTouch.Target(item.id,before),tuning,getResources().getDisplayMetrics().density);
+                        if(!PlayerZones.preservesTouchSpace(original,candidate,before,left,reach))return false;
+                        if(item.id==DPAD&&tuning.floatingDpad||item.id==STICK&&tuning.floatingStick)return false;
+                    }
                     return true;
                 });
                 if(rail!=tuning.railPercent){tuning=tuning.withRail(rail);clearTouchGeometry();separated=null;z=new PlayerZones(getWidth(),getHeight(),dp(56),tuning.railPercent);}

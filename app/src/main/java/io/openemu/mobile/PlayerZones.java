@@ -44,6 +44,13 @@ final class PlayerZones {
         return Math.abs(a.cx()-b.cx())<=.01f&&Math.abs(a.cy()-b.cy())<=.01f
             &&Math.abs(a.width()-b.width())<=.01f&&Math.abs(a.height()-b.height())<=.01f;
     }
+    // Do not clip any previously available inward touch tolerance.
+    static boolean preservesTouchSpace(PlayerZones original,PlayerZones candidate,PspSeparatedLayout.Rect button,boolean left,float reach){
+        PspSeparatedLayout.Rect before=original.side(left),after=candidate.side(left);
+        float oldSpace=left?before.right-button.right:button.left-before.left;
+        float newSpace=left?after.right-button.right:button.left-after.left;
+        return newSpace+.01f>=Math.min(Math.max(0,oldSpace),Math.max(0,reach));
+    }
     /** Reclaim only unused rail space. Never trade control geometry for video size.
      * If no candidate fits, retain the original rails and cap the display. */
     static int railForVideo(float w,float h,float pause,int current,float aspect,boolean dual,float desired,RailGuard guard){

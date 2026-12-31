@@ -83,3 +83,5 @@ Gameplay requests unbuffered touch events on initial down; editor retains normal
 
 ## Video resize invariant (v0.13.24)
 Supersedes automatic control compaction in v0.13.14. A video resize gesture or Max video may narrow the reserved rails only if every control projects to the same size and center. No button geometry is rewritten. Explicit manual Tuning side-zone width changes remain a separate operation and can reflow controls. Preserve original video aspect, game/console profile and undo. Previously saved layouts are not automatically expanded. Device tests needed.
+
+Video enlargement additionally preserves existing inward hit/retention clearance. When a floating directional control is enabled, rails remain fixed during video resizing to preserve its available movement region.

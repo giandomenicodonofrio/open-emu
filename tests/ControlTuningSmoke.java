@@ -64,6 +64,11 @@ public final class ControlTuningSmoke {
             candidate->PlayerZones.sameControl(small,PlayerZones.constrain(candidate.left,1,32,32,170)));
         PlayerZones enlarged=new PlayerZones(640,360,56,free);
         check(free<100&&enlarged.videoCapacity(PspSeparatedLayout.ASPECT,false)>occupied.videoCapacity(PspSeparatedLayout.ASPECT,false),"unused space reclaimed");
+        PspSeparatedLayout.Rect near=new PspSeparatedLayout.Rect(enlarged.left.right-16,170,32,32);
+        check(!PlayerZones.preservesTouchSpace(occupied,enlarged,near,true,12),"do not clip left hit margin");
+        PspSeparatedLayout.Rect rightNear=new PspSeparatedLayout.Rect(enlarged.right.left+16,170,32,32);
+        check(!PlayerZones.preservesTouchSpace(occupied,enlarged,rightNear,false,12),"do not clip right hit margin");
+        check(PlayerZones.preservesTouchSpace(occupied,enlarged,small,true,0),"exact hit target");
         // Real retro projection, every console and handedness, multiple viewports.
         for(int[] dim:new int[][]{{320,480},{640,360},{800,360},{920,280},{1024,768},{2400,1080}})
         for(ConsoleSystem system:ConsoleSystem.values())for(boolean left:new boolean[]{false,true}){

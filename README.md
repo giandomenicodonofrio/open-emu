@@ -281,3 +281,5 @@ Six retro cores now step on a dedicated worker with monotonic guest deadlines, i
 
 ## v0.13.24 — Preserve controls during video resize (develop)
 Video enlargement and Max video now reclaim unused side-rail space only if the existing projected button sizes and positions remain unchanged. Otherwise the display stops at its safe maximum; controls never auto-shrink. Original aspect ratios and DS screen separation remain intact. Manual side-zone width adjustments are an explicit layout change and may still resize controls. No migration of existing layouts; previously saved compacted layouts are retained. The v0.13.23 hotfix passed Android CI. New changes remain on develop; full Android and device validation pending.
+
+Automatic video enlargement also protects the existing available touch tolerance (including optional thumb assistance). Floating directional modes retain their current rails, since their movement region is part of the control behavior.
