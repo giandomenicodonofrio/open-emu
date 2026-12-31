@@ -252,3 +252,5 @@ The editor no longer stops enlargement at the initial central zone. Growing a di
 
 ## v0.13.15 — Gameplay responsiveness (develop)
 PSP digital input now shares the synchronized short-tap latch with retro players, retaining quick taps for two native frame calls and clearing pending input on focus loss, pause, touch cancellation or controller disconnect. Physical PSP input redraws immediately even with direct GPU video. No core timing changes; Android and hardware validation pending. Turbo deferred in favor of gameplay and progress management.
+
+Quick pause actions add Quick save / Quick load for supported state-capable cores using existing slot 1; overwrite/load confirmation, checksum validation, cartridge RAM backup on load and existing state format are preserved. Quick load is shown only when slot 1 exists. Successful operations and cancellation restore the previous pause state; errors keep the player paused. PSP and DS state support is not added here.

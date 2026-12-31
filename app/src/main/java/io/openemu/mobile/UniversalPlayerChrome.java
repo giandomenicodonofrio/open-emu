@@ -41,6 +41,8 @@ final class UniversalPlayerChrome {
             case LAYOUT:return "Switch display and touch-control arrangement";
             case TOUCH:return "Use a physical controller or touch buttons";
             case SAVES:return "Manage game progress";
+            case QUICK_SAVE:return "Store the current game in slot 1";
+            case QUICK_LOAD:return "Restore slot 1 after confirmation";
             case SETTINGS:return "Tune display or touch response";
             case REPORT:return "Inspect recent performance measurements";
             case VIDEO:return "Switch GPU presentation path";
@@ -72,7 +74,7 @@ final class UniversalPlayerChrome {
             items.removeAllViews();
             List<PlayerMenuModel.Entry> ordered=new ArrayList<>(entries);
             if(tab==0){
-                final PlayerMenuModel.Action[] priority={PlayerMenuModel.Action.SAVES,PlayerMenuModel.Action.LAYOUT,PlayerMenuModel.Action.EDIT,PlayerMenuModel.Action.TOUCH,PlayerMenuModel.Action.AUDIO,PlayerMenuModel.Action.PAUSE};
+                final PlayerMenuModel.Action[] priority={PlayerMenuModel.Action.QUICK_SAVE,PlayerMenuModel.Action.QUICK_LOAD,PlayerMenuModel.Action.SAVES,PlayerMenuModel.Action.LAYOUT,PlayerMenuModel.Action.EDIT,PlayerMenuModel.Action.TOUCH,PlayerMenuModel.Action.AUDIO,PlayerMenuModel.Action.PAUSE};
                 java.util.Collections.sort(ordered,(x,y)->Integer.compare(rank(x.action,priority),rank(y.action,priority)));
             }
             for(PlayerMenuModel.Entry e:ordered){

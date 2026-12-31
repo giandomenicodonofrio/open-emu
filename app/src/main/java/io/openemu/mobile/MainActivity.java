@@ -818,7 +818,7 @@ public final class MainActivity extends Activity {
     private void showPlayerMenu(View anchor){
         if(!playing||screen==null||screen.isEditing()||activePlayerMenu!=null)return;
         final boolean wasPaused=paused;
-        PlayerMenuModel.State state=new PlayerMenuModel.State(false,loaded,wasPaused,screen.controlsHidden(),muted,showPerformance,immersive,landscapePreferred(),speed,0,false);
+        PlayerMenuModel.State state=new PlayerMenuModel.State(false,loaded,wasPaused,screen.controlsHidden(),muted,showPerformance,immersive,landscapePreferred(),speed,0,false,true,loaded&&core.supportsStates(),loaded&&core.supportsStates()&&stateFile(0).isFile());
         paused=true;syncLoop();
         activePlayerMenu=UniversalPlayerChrome.menu(this,playerTitle,activeSystem.label,state,action->{
             activePlayerMenu=null;if(!playing)return;
@@ -827,6 +827,8 @@ public final class MainActivity extends Activity {
                 case RESUME:case CANCEL:syncLoop();break;
                 case PAUSE:saveGame();syncLoop();break;
                 case SAVES:showSaves();break;
+                case QUICK_SAVE:quickState(false,wasPaused);break;
+                case QUICK_LOAD:quickState(true,wasPaused);break;
                 case EDIT:editLayout();break;
                 case TOUCH:clearInput();screen.toggleControls();syncLoop();break;
                 case SETTINGS:showPlayerSettings();break;
@@ -1258,6 +1260,26 @@ public final class MainActivity extends Activity {
             }
         }).setNegativeButton("Cancel",null).show();
     }
+    private void quickState(boolean load,boolean wasPaused){
+        if(!playing||!loaded||!core.supportsStates()){paused=wasPaused;syncLoop();return;}
+        paused=true;syncLoop();
+        final String target=activeSystem.id+":"+gameId;
+        final File slot=stateFile(0);
+        if(load&&!slot.isFile()){toast("Slot 1 is empty");paused=wasPaused;syncLoop();return;}
+        if(!load&&!slot.isFile()){finishQuickState(target,slot,false,wasPaused,true);return;}
+        final boolean[] confirmed={false};
+        String when=java.text.DateFormat.getDateTimeInstance().format(new Date(slot.lastModified()));
+        AlertDialog confirm=new AlertDialog.Builder(this).setTitle(load?"Load slot 1?":"Replace slot 1?")
+            .setMessage((load?"Current game position will be replaced; cartridge RAM is backed up before loading.":"The previous state in slot 1 will be replaced.")+"\nSaved: "+when)
+            .setPositiveButton(load?"Load":"Save",(dialog,which)->confirmed[0]=true).setNegativeButton("Cancel",null).create();
+        confirm.setOnDismissListener(dialog->finishQuickState(target,slot,load,wasPaused,confirmed[0]));confirm.show();
+    }
+    private void finishQuickState(String target,File slot,boolean load,boolean wasPaused,boolean confirmed){
+        if(!playing||!loaded||isFinishing()||isDestroyed()||!target.equals(activeSystem.id+":"+gameId))return;
+        // A failed state operation deliberately leaves the game paused.
+        boolean ok=!confirmed||(load?loadState(slot):saveState(slot));
+        paused=ok?wasPaused:true;syncLoop();
+    }
     private File stateFile(int slot){return new File(scoped(states,activeSystem),gameId+"-"+slot+".state");}
     private void chooseSlot(boolean load){
         String[] options=new String[3];
@@ -1279,21 +1301,21 @@ public final class MainActivity extends Activity {
         md.update(gameId.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         return md.digest(data);
     }
-    private void saveState(File f){
+    private boolean saveState(File f){
         try{
             byte[] data=core.snapshot();
             if(data==null||data.length==0||data.length>STATE_LIMIT-32)throw new IOException("State unavailable");
             byte[] packed=new byte[data.length+32];
             System.arraycopy(stateDigest(data),0,packed,0,32);
             System.arraycopy(data,0,packed,32,data.length);
-            atomicWrite(f,packed);toast("State saved");
-        }catch(Exception e){toast("State save failed: "+e.getMessage());}
+            atomicWrite(f,packed);toast("State saved");return true;
+        }catch(Exception e){toast("State save failed: "+e.getMessage());return false;}
     }
     private void backupRam()throws IOException{
         byte[] current=core.save();
         if(current!=null&&current.length>0)atomicWrite(saveFile(".previous.sav"),current);
     }
-    private void loadState(File f){
+    private boolean loadState(File f){
         try{
             byte[] packed=readAtomic(f,STATE_LIMIT);
             if(packed.length<=32)throw new IOException("Invalid state");
@@ -1304,8 +1326,8 @@ public final class MainActivity extends Activity {
             clearInput();
             bitmap.setPixels(frame,0,core.width(),0,0,core.width(),core.height());screen.invalidate();
             lastRam=null;
-            if(saveGame())toast("State loaded. Tap Resume.");
-        }catch(Exception e){toast("State load failed: "+e.getMessage());}
+            if(!saveGame())return false;toast("State loaded");return true;
+        }catch(Exception e){toast("State load failed: "+e.getMessage());return false;}
     }
     private void exportSave(){
         if(!saveGame())return;

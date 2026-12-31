@@ -78,5 +78,5 @@ Development policy: direct pushes to develop; main reserved for explicit release
 
 - [x] v0.13.14: adaptive central video enlargement, proportional side-control reflow, Max video and narrower rail range (develop; full CI/device pending). Turbo remains planned for a subsequent version.
 
-- [x] v0.13.15: synchronized PSP short-tap input and immediate controller feedback (develop; full CI/device pending).
-- [ ] Next: quick save/load, PSP data protection, PSP/DS save states, retro worker and audio/frame pacing. Turbo deferred.
+- [x] v0.13.15: synchronized PSP short-tap input, immediate controller feedback and capability-aware quick save/load using slot 1 (develop; full CI/device pending).
+- [ ] Next: PSP data protection, PSP/DS save states, retro worker and audio/frame pacing. Turbo deferred.

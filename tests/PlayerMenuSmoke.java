@@ -35,6 +35,13 @@ public final class PlayerMenuSmoke {
         check(PlayerMenuModel.group(PlayerMenuModel.Action.REPORT)==PlayerMenuModel.Group.DIAGNOSTICS,"report group");
         check(PlayerMenuModel.group(PlayerMenuModel.Action.EXIT)==PlayerMenuModel.Group.LIBRARY,"exit group");
         for(PlayerMenuModel.Action a:PlayerMenuModel.Action.values())check(PlayerMenuModel.group(a)!=null,"group for "+a);
+        for(boolean portable:new boolean[]{false,true})for(boolean ready:new boolean[]{false,true})for(boolean supports:new boolean[]{false,true})for(boolean exists:new boolean[]{false,true}){
+            EnumSet<PlayerMenuModel.Action> quick=actions(new PlayerMenuModel.State(portable,ready,false,false,false,false,true,true,1,2,true,true,supports,exists));
+            check(quick.contains(PlayerMenuModel.Action.QUICK_SAVE)==(!portable&&ready&&supports),"quick save gate");
+            check(quick.contains(PlayerMenuModel.Action.QUICK_LOAD)==(!portable&&ready&&supports&&exists),"quick load gate");
+        }
+        check(PlayerMenuModel.quick(PlayerMenuModel.Action.QUICK_SAVE)&&PlayerMenuModel.quick(PlayerMenuModel.Action.QUICK_LOAD),"quick tab");
+        check(PlayerMenuModel.restorePaused(false,PlayerMenuModel.Action.QUICK_SAVE)&&PlayerMenuModel.restorePaused(false,PlayerMenuModel.Action.QUICK_LOAD),"state operation begins paused");
         System.out.println("Universal player menu capabilities, groups and lifecycle policy passed");
     }
 }
