@@ -38,6 +38,10 @@ final class LibraryBackup {
         }
     }
     private static int preferenceType(String k){
+        if(k.startsWith("separated_")&&k.endsWith("_tuning")){
+            String base=k.substring(10,k.length()-7);
+            return (base.matches("layout_v1_"+SYSTEM+"_(?:portrait|landscape)")||base.matches("layout_game_v1_"+SYSTEM+"_"+HASH+"_(?:portrait|landscape)"))?1:0;
+        }
         if(k.startsWith("separated_")&&k.endsWith("_divisions")){
             String snapKey=k.substring(10,k.length()-10);
             return (snapKey.matches("layout_snap_"+SYSTEM)||snapKey.matches("layout_game_snap_v1_"+SYSTEM+"_"+HASH+"_(?:portrait|landscape)"))?3:0;
@@ -58,6 +62,7 @@ final class LibraryBackup {
         if(type==1){
             if(!(value instanceof String))return false;
             String s=(String)value;
+            if(key.endsWith("_tuning"))return ControlTuning.valid(s);
             if(key.equals("last"))return s.matches(HASH);
             if(key.equals("last_system"))return s.matches(SYSTEM);
             return s.length()<=4096;

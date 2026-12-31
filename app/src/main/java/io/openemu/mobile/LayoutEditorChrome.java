@@ -18,6 +18,11 @@ final class LayoutEditorChrome {
         String[] names();
         void select(int i);
         void resize(float factor);
+        void nudge(int dx,int dy);
+        ControlTuning tuning();
+        void tuning(ControlTuning value);
+        boolean preview();
+        void preview(boolean enabled);
         void align(int axis,int alignment);
         int grid();
         void grid(int divisions);
@@ -39,6 +44,8 @@ final class LayoutEditorChrome {
         bar.addView(scroll,new LinearLayout.LayoutParams(0,dp(a,48),1));
         tools.addView(button(a,target.customLayout()?"Game layout":"Console layout","Current layout source",v->new AlertDialog.Builder(a).setTitle("Layout profile").setMessage(target.customLayout()?"This game has a custom layout. Done lets you keep the override, change the console default or return to inheritance.":"This game inherits the console layout. Done lets you save a game-only override or change the default.").setPositiveButton("OK",null).show()));
         tools.addView(button(a,"Select","Select layout element",v->new AlertDialog.Builder(a).setTitle("Select layout element").setItems(target.names(),(d,i)->target.select(i)).show()));
+        tools.addView(button(a,"Precision","Fine position and size",v->precision(a,target)));
+        tools.addView(button(a,"Tuning","Control and video area settings",v->tuning(a,target)));
         tools.addView(button(a,"−","Decrease selected size",v->target.resize(1/1.1f)));
         tools.addView(button(a,"+","Increase selected size",v->target.resize(1.1f)));
         Button grid=button(a,gridLabel(target.grid()),"Grid precision",v->{
@@ -63,6 +70,45 @@ final class LayoutEditorChrome {
         root.addView(bar,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         MotionUi.panel(a,bar);
         return bar;
+    }
+    private static void precision(Activity a,Target target){
+        LinearLayout form=SettingsUi.form(a);
+        form.addView(ProductUi.text(a,"Move the selected control by 1 dp per tap, or adjust its size by 2%. The display stays centered.",14,DesignTokens.SECONDARY,false));
+        for(String[] labels:new String[][]{{"←","↑","↓","→"},{"− 2%","+ 2%","Fit"}}){
+            LinearLayout row=new LinearLayout(a);
+            for(String label:labels){
+                Button b=ProductUi.button(a,label,v->{
+                    switch(label){case "←":target.nudge(-1,0);break;case "→":target.nudge(1,0);break;case "↑":target.nudge(0,-1);break;case "↓":target.nudge(0,1);break;case "− 2%":target.resize(1/1.02f);break;case "+ 2%":target.resize(1.02f);break;default:target.resize(100f);}
+                });
+                b.setContentDescription(label.equals("Fit")?"Fit selected element to its zone":label);row.addView(b,new LinearLayout.LayoutParams(0,dp(a,48),1));
+            }form.addView(row);
+        }
+        new AlertDialog.Builder(a).setTitle("Precision controls").setView(SettingsUi.scroll(form)).setPositiveButton("Done",null).show();
+    }
+    private static android.widget.SeekBar slider(Activity a,LinearLayout form,String label,int min,int max,int value,String unit){
+        android.widget.TextView text=ProductUi.text(a,label+" · "+value+unit,15,DesignTokens.TEXT,true);form.addView(text);
+        android.widget.SeekBar bar=new android.widget.SeekBar(a);bar.setMax(max-min);bar.setProgress(value-min);bar.setContentDescription(label);form.addView(bar,new LinearLayout.LayoutParams(-1,dp(a,48)));
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(android.widget.SeekBar b,int n,boolean user){text.setText(label+" · "+(n+min)+unit);}public void onStartTrackingTouch(android.widget.SeekBar b){}public void onStopTrackingTouch(android.widget.SeekBar b){}});
+        return bar;
+    }
+    private static void tuning(Activity a,Target target){
+        ControlTuning old=target.tuning();LinearLayout form=SettingsUi.form(a);
+        form.addView(ProductUi.text(a,"Wider control zones leave less space for video. Fit the selected display to maximize its new central area.",14,DesignTokens.SECONDARY,false));
+        android.widget.SeekBar rail=slider(a,form,"Side zone width",80,125,old.railPercent,"%");
+        android.widget.SeekBar hit=slider(a,form,"Touch margin",0,12,old.hitDp," dp");
+        android.widget.SeekBar flash=slider(a,form,"Short-tap highlight",0,150,old.flashMs," ms");
+        android.widget.Switch preview=new android.widget.Switch(a);preview.setText("Show touch target outlines");preview.setTextColor(DesignTokens.TEXT);preview.setChecked(target.preview());form.addView(preview);
+        new AlertDialog.Builder(a).setTitle("Layout tuning").setView(SettingsUi.scroll(form))
+            .setNegativeButton("Cancel",null).setNeutralButton("Defaults",(x,y)->{target.tuning(ControlTuning.DEFAULT);target.preview(preview.isChecked());})
+            .setPositiveButton("Apply",(x,y)->{target.tuning(new ControlTuning(80+rail.getProgress(),hit.getProgress(),flash.getProgress()));target.preview(preview.isChecked());}).show();
+    }
+    static void hitGuide(Canvas canvas,Paint paint,PspSeparatedLayout.Rect r,PspSeparatedLayout.Rect lane,float requested,boolean circle){
+        float margin=ControlTuning.margin(r.width(),r.height(),requested);
+        canvas.save();canvas.clipRect(lane.left,lane.top,lane.right,lane.bottom);
+        paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.5f);paint.setColor(0xdda6efd0);
+        if(circle)canvas.drawCircle(r.cx(),r.cy(),r.width()/2+margin,paint);
+        else canvas.drawRoundRect(r.left-margin,r.top-margin,r.right+margin,r.bottom+margin,margin,margin,paint);
+        paint.setStyle(Paint.Style.FILL);canvas.restore();
     }
     private static void chooseScope(Activity a,Target target){
         if(!target.gameProfileAvailable()){target.finish(LayoutProfile.Scope.CONSOLE);return;}

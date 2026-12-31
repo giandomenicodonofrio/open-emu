@@ -24,8 +24,10 @@ final class GameSurface extends View {
     private PlayerProfile profile;
     private GameLayout layout;
     private boolean running,editing,hidden,custom;
+    private ControlTuning tuning=ControlTuning.DEFAULT;
+    private boolean preview;
     private PlayerZones zones;
-    private PlayerZones zones(){int w=getWidth(),h=getHeight();if(zones==null||zones.width!=w||zones.height!=h)zones=new PlayerZones(w,h,56*getResources().getDisplayMetrics().density);return zones;}
+    private PlayerZones zones(){int w=getWidth(),h=getHeight();if(zones==null||zones.width!=w||zones.height!=h)zones=new PlayerZones(w,h,56*getResources().getDisplayMetrics().density,tuning.railPercent);return zones;}
     private String before;
     private int keys,stylusId=-1;
     private GameLayout.Element selected;
@@ -38,8 +40,8 @@ final class GameSurface extends View {
         public float centerY(){return box(selected).cy();}
         public void move(float x,float y){moveSelected(x,y);}
         public void resize(float factor){layout.resize(selected,factor,getWidth(),getHeight());invalidate();}
-        public String snapshot(){return layout.encode();}
-        public void commit(String old){history.commit(old,layout.encode());}
+        public String snapshot(){return draft();}
+        public void commit(String old){history.commit(old,draft());}
     });
     private Stylus stylus;
     GameSurface(Context context,ConsoleSystem system,Bitmap frame,PlayerProfile profile,SharedPreferences prefs,String gameId,Input input){
@@ -54,7 +56,7 @@ final class GameSurface extends View {
     private LayoutProfileStore store(){return new LayoutProfileStore(prefs,new LayoutProfile(system.id,gameId,landscape()),"separated_");}
     boolean gameProfileAvailable(){return store().supportsGame();}
     boolean customLayout(){return store().hasOverride();}
-    private void loadLayout(){LayoutProfileStore source=store();String data=source.load();custom=data!=null&&!data.isEmpty();layout=GameLayout.decode(system,landscape(),profile,data,getWidth(),getHeight());grid=source.grid();}
+    private void loadLayout(){LayoutProfileStore source=store();String data=source.load();custom=data!=null&&!data.isEmpty();layout=GameLayout.decode(system,landscape(),profile,data,getWidth(),getHeight());grid=source.grid();tuning=source.tuning();zones=null;}
     @Override protected void onSizeChanged(int w,int h,int ow,int oh){
         super.onSizeChanged(w,h,ow,oh);
         zones=null;boolean land=w>h;
@@ -81,35 +83,42 @@ final class GameSurface extends View {
     void finishEdit(LayoutProfile.Scope scope){
         if(!editing)return;
         gesture.finish();LayoutProfileStore source=store();
-        source.save(scope,layout.encode(),grid);
+        source.save(scope,layout.encode(),grid,tuning);
         loadLayout();
-        editing=false;selected=null;before=null;history.clear();reset();
+        editing=false;preview=false;selected=null;before=null;history.clear();reset();
     }
     void resetLayout(){
         if(!editing)return;
-        gesture.finish();String old=layout.encode();layout=GameLayout.decode(system,landscape(),profile,null,getWidth(),getHeight());SeparatedRetroLayout.seed(layout,zones(),profile);selected=layout.find(GameLayout.DISPLAY);history.commit(old,layout.encode());invalidate();
+        gesture.finish();String old=draft();layout=GameLayout.decode(system,landscape(),profile,null,getWidth(),getHeight());SeparatedRetroLayout.seed(layout,zones(),profile);selected=layout.find(GameLayout.DISPLAY);history.commit(old,draft());invalidate();
     }
     String[] elementNames(){
         if(layout==null)return new String[0];
         String[] n=new String[layout.elements.size()];for(int i=0;i<n.length;i++)n[i]=layout.elements.get(i).label;return n;
     }
     void selectElement(int i){if(editing&&i>=0&&i<layout.elements.size()){selected=layout.elements.get(i);invalidate();}}
-    void resizeSelected(float factor){if(editing&&selected!=null){gesture.finish();String old=layout.encode();layout.resize(selected,factor,getWidth(),getHeight());history.commit(old,layout.encode());invalidate();}}
+    void resizeSelected(float factor){if(editing&&selected!=null){gesture.finish();String old=draft();layout.resize(selected,factor,getWidth(),getHeight());history.commit(old,draft());invalidate();}}
+    private String draft(){return ControlTuning.snapshot(layout.encode(),tuning);}
+    ControlTuning tuning(){return tuning;}
+    void tuning(ControlTuning value){if(!editing)return;gesture.finish();String old=draft();tuning=value;zones=null;history.commit(old,draft());invalidate();}
+    boolean preview(){return preview;}
+    void preview(boolean enabled){preview=enabled;invalidate();}
+    void nudge(int dx,int dy){if(!editing||selected==null||selected.display())return;gesture.finish();String old=draft();GameLayout.Box b=box(selected);float d=getResources().getDisplayMetrics().density;placeSelected(b.cx()+dx*d,b.cy()+dy*d,0);history.commit(old,draft());}
     int grid(){return grid;}
     void grid(int divisions){gesture.finish();grid=LayoutEditModel.grid(divisions);invalidate();}
-    private void moveSelected(float x,float y){
+    private void moveSelected(float x,float y){placeSelected(x,y,grid);}
+    private void placeSelected(float x,float y,int divisions){
         if(selected==null||selected.display())return;
         PlayerZones z=zones();GameLayout.Box b=box(selected);
-        float sx=LayoutEditModel.position(x,z.width,b.w,grid),sy=LayoutEditModel.position(y,z.height,b.h,grid);
+        float sx=LayoutEditModel.position(x,z.width,b.w,divisions),sy=LayoutEditModel.position(y,z.height,b.h,divisions);
         PspSeparatedLayout.Rect r=PlayerZones.constrain(z.side(PlayerZones.leftControl(selected.id)!=profile.leftHanded),selected.ratio,b.w,sx,sy);
         selected.x=r.cx()/z.width;selected.y=r.cy()/z.height;invalidate();
     }
     void alignSelected(int axis,int alignment){
-        if(!editing||selected==null)return;gesture.finish();String old=layout.encode();GameLayout.Box b=box(selected);
+        if(!editing||selected==null)return;gesture.finish();String old=draft();GameLayout.Box b=box(selected);
         float x=axis==1?b.cx():LayoutEditModel.align(alignment,getWidth(),b.w),y=axis==0?b.cy():LayoutEditModel.align(alignment,getHeight(),b.h);
-        layout.move(selected,x,y,getWidth(),getHeight());history.commit(old,layout.encode());invalidate();
+        placeSelected(x,y,0);history.commit(old,draft());invalidate();
     }
-    void undoLayout(boolean redo){if(!editing)return;gesture.finish();int id=selected==null?GameLayout.DISPLAY:selected.id;String data=redo?history.redo(layout.encode()):history.undo(layout.encode());layout=GameLayout.decode(system,landscape(),profile,data,getWidth(),getHeight());selected=layout.find(id);invalidate();}
+    void undoLayout(boolean redo){if(!editing)return;gesture.finish();int id=selected==null?GameLayout.DISPLAY:selected.id;String data=redo?history.redo(draft()):history.undo(draft());tuning=ControlTuning.options(data);zones=null;layout=GameLayout.decode(system,landscape(),profile,ControlTuning.geometry(data),getWidth(),getHeight());selected=layout.find(id);invalidate();}
     void reset(){feedback.clear();keys=0;stylusId=-1;gesture.finish();input.changed(0);if(stylus!=null)stylus.cancelled();invalidate();}
     private void rect(Canvas c,float x,float y,float w,float h,float rad,int color){
         p.setColor(color);p.setStyle(Paint.Style.FILL);dst.set(x,y,x+w,y+h);c.drawRoundRect(dst,rad,rad,p);
@@ -167,6 +176,7 @@ final class GameSurface extends View {
                 p.setColor(e==selected?0xff94c5ff:0x99ffffff);
                 c.drawRect(b.left,b.top,b.left+b.w,b.top+b.h,p);p.setStyle(Paint.Style.FILL);
                 if(e.display())label(c,e.label,b.cx(),b.top+Math.min(20,b.h/3),14,0xffe6f0ff);
+                else if(preview)LayoutEditorChrome.hitGuide(c,p,new PspSeparatedLayout.Rect(b.cx(),b.cy(),b.w,b.h),zones().side(PlayerZones.leftControl(e.id)!=profile.leftHanded),tuning.hitDp*getResources().getDisplayMetrics().density,false);
             }
         }else if(!running){
             float d=getResources().getDisplayMetrics().density;
@@ -199,10 +209,10 @@ final class GameSurface extends View {
             else stylus.changed(Math.max(0,Math.min(255,(int)((e.getX(i)-b.left)*256/b.w))),Math.max(0,Math.min(191,(int)((e.getY(i)-b.top)*192/b.h))),true);
         }
         int mask=0;
-        if(!hidden)for(int i=0;i<e.getPointerCount();i++)if(i!=skip&&e.getPointerId(i)!=stylusId)mask|=SeparatedRetroLayout.input(layout,zones(),profile,custom,e.getX(i),e.getY(i),6*getResources().getDisplayMetrics().density);
+        if(!hidden)for(int i=0;i<e.getPointerCount();i++)if(i!=skip&&e.getPointerId(i)!=stylusId)mask|=SeparatedRetroLayout.input(layout,zones(),profile,custom,e.getX(i),e.getY(i),tuning.hitDp*getResources().getDisplayMetrics().density);
         if((mask&48)==48)mask&=~48;if((mask&192)==192)mask&=~192;
-        if(mask!=keys){boolean pressed=feedback.press(keys,mask,android.os.SystemClock.uptimeMillis());keys=mask;input.changed(mask);invalidate();
-            if(pressed){postInvalidateDelayed(ControlFeedback.FLASH_MS+1);if(profile.haptics)performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);}}
+        if(mask!=keys){boolean pressed=feedback.press(keys,mask,android.os.SystemClock.uptimeMillis(),tuning.flashMs);keys=mask;input.changed(mask);invalidate();
+            if(pressed){postInvalidateDelayed(tuning.flashMs+1);if(profile.haptics)performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);}}
         if(action==MotionEvent.ACTION_UP)performClick();return true;
     }
     @Override public boolean performClick(){super.performClick();return true;}

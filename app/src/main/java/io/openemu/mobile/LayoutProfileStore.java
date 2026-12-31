@@ -23,13 +23,18 @@ final class LayoutProfileStore {
         return hasOverride()&&(prefs.contains(key(profile.gameSnap)+"_divisions")||prefs.contains(key(profile.gameSnap)))?
             readGrid(profile.gameSnap):readGrid(profile.baseSnap);
     }
-    void save(LayoutProfile.Scope scope,String layout,int divisions){
+    ControlTuning tuning(){
+        String base=prefs.getString(key(profile.baseLayout)+"_tuning",null);
+        String local=hasOverride()?prefs.getString(key(profile.gameLayout)+"_tuning",null):null;
+        return ControlTuning.decode(local!=null?local:base);
+    }
+    void save(LayoutProfile.Scope scope,String layout,int divisions,ControlTuning tuning){
         if(scope==LayoutProfile.Scope.CANCEL)return;
         SharedPreferences.Editor edit=prefs.edit();
         int n=LayoutEditModel.grid(divisions);
-        if(profile.writesGame(scope))edit.putString(key(profile.gameLayout),layout).putBoolean(key(profile.gameSnap),n!=0).putInt(key(profile.gameSnap)+"_divisions",n);
-        if(profile.writesDefault(scope))edit.putString(key(profile.baseLayout),layout).putBoolean(key(profile.baseSnap),n!=0).putInt(key(profile.baseSnap)+"_divisions",n);
-        if(profile.clearsGame(scope))edit.remove(key(profile.gameLayout)).remove(key(profile.gameSnap)).remove(key(profile.gameSnap)+"_divisions");
+        if(profile.writesGame(scope))edit.putString(key(profile.gameLayout),layout).putBoolean(key(profile.gameSnap),n!=0).putInt(key(profile.gameSnap)+"_divisions",n).putString(key(profile.gameLayout)+"_tuning",tuning.encode());
+        if(profile.writesDefault(scope))edit.putString(key(profile.baseLayout),layout).putBoolean(key(profile.baseSnap),n!=0).putInt(key(profile.baseSnap)+"_divisions",n).putString(key(profile.baseLayout)+"_tuning",tuning.encode());
+        if(profile.clearsGame(scope))edit.remove(key(profile.gameLayout)).remove(key(profile.gameSnap)).remove(key(profile.gameSnap)+"_divisions").remove(key(profile.gameLayout)+"_tuning");
         edit.apply();
     }
 }

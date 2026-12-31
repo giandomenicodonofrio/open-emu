@@ -1,4 +1,4 @@
-# Open Emu • v0.13.12
+# Open Emu • v0.13.13
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -243,3 +243,6 @@ All seven consoles enforce left/right touch control zones and a central aspect-c
 
 ## v0.13.12 — Precision editing and touch feedback (develop)
 Grid precision is selectable in the shared editor: Free, 5%, 2%, 1% (default), 0.5%. Grid selection is stored with the saved game/console profile; cancel and inherit retain their semantics. Existing disabled snap stays free, enabled snap defaults to 1%. Movement is projected into the assigned side lanes without video overlap. Digital buttons retain visible press feedback for at least 75ms on short taps, without extending emulation input. Haptic feedback defaults on for new preferences, honors Android settings and can be disabled per retro console or PSP. PSP analog capture also triggers haptics. No repeated vibration on held buttons. Development pushes go to develop; automatic Android APK builds are triggered only by main pushes. Manual dispatch remains available. No APK published from this development change.
+
+## v0.13.13 — Advanced Control Customization (develop)
+Shared editor adds Precision (1dp nudges, 2% resizing, fit selected item), Tuning (side width 80–125%, hit margin 0–12dp capped at 25% of smaller target dimension, short-tap visual persistence 0–150ms), and touch-target preview. Defaults remain 100%, 6dp and 75ms. Saved game/console profile owns tuning; undo/redo tracks tuning and geometry, Cancel/Inheritance reload persisted values. Video remains centered with original aspect and controls confined to side zones. PSP screen-only resize explicitly updates GPU surface bounds. Existing geometry remains unchanged on load. Full Android CI deliberately deferred; no APK on develop.

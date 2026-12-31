@@ -16,10 +16,11 @@ final class PspSeparatedLayout {
         float w=Math.min(right-left,(bottom-top)*ASPECT);
         return new Rect((left+right)/2,(top+bottom)/2,w,w/ASPECT);
     }
-    static Rect[] calculate(float w,float h,float pauseClear,boolean hidden){
+    static Rect[] calculate(float w,float h,float pauseClear,boolean hidden){return calculate(w,h,pauseClear,hidden,100);}
+    static Rect[] calculate(float w,float h,float pauseClear,boolean hidden,int railPercent){
         w=Math.max(1,w);h=Math.max(1,h);
         float top=Math.max(0,Math.min(h*.5f,pauseClear)),area=h-top;
-        float rail=Math.min(w*.27f,h*.39f),gap=Math.min(h*.022f,rail*.06f);
+        float rail=ControlTuning.rail(w,h,railPercent),gap=Math.min(h*.022f,rail*.06f);
         float x=rail/2,rx=w-x;
         Rect[] out=new Rect[COUNT];
         if(hidden){

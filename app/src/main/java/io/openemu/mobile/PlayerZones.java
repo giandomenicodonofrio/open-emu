@@ -5,9 +5,10 @@ package io.openemu.mobile;
 final class PlayerZones {
     final float width,height,rail,gap,top;
     final PspSeparatedLayout.Rect left,right,center;
-    PlayerZones(float w,float h,float pause){
+    PlayerZones(float w,float h,float pause){this(w,h,pause,100);}
+    PlayerZones(float w,float h,float pause,int railPercent){
         width=Math.max(1,w);height=Math.max(1,h);
-        rail=Math.min(width*.27f,height*.39f);gap=Math.min(height*.022f,rail*.06f);
+        rail=ControlTuning.rail(width,height,railPercent);gap=Math.min(height*.022f,rail*.06f);
         top=Math.max(0,Math.min(height*.5f,pause));
         left=rect(gap,top,rail-gap,height-gap);
         right=rect(width-rail+gap,top,width-gap,height-gap);

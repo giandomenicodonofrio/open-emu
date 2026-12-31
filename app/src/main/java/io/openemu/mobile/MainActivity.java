@@ -779,6 +779,11 @@ public final class MainActivity extends Activity {
             public String[] names(){return screen.elementNames();}
             public void select(int i){screen.selectElement(i);}
             public void resize(float factor){screen.resizeSelected(factor);}
+            public void nudge(int dx,int dy){screen.nudge(dx,dy);}
+            public ControlTuning tuning(){return screen.tuning();}
+            public void tuning(ControlTuning value){screen.tuning(value);}
+            public boolean preview(){return screen.preview();}
+            public void preview(boolean enabled){screen.preview(enabled);}
             public void align(int axis,int alignment){screen.alignSelected(axis,alignment);}
             public int grid(){return screen.grid();}
             public void grid(int divisions){screen.grid(divisions);}
