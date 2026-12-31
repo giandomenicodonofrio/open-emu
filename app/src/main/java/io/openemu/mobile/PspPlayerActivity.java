@@ -35,6 +35,8 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
     private InputManager inputManager;
     private volatile boolean muted,hideControls;
     private volatile PspAudioOutput sessionAudio;
+    private final DisplayCadence cadence=new DisplayCadence(this);
+    private volatile int displayHz=60;
     private final Bitmap bitmap=Bitmap.createBitmap(480,272,Bitmap.Config.ARGB_8888);
     private final Object frameLock=new Object();
     private final java.util.HashMap<Long,Integer> heldKeys=new java.util.HashMap<>();
@@ -99,9 +101,10 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         status.setText("Preparing PSP game…");status.setBackgroundColor(0xbb101820);
         FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER);status.setPadding(dp(20),dp(12),dp(20),dp(12));root.addView(status,sp);
         menu=UniversalPlayerChrome.attachMenu(this,root,v->showMenu());
-        setContentView(root);immersive();
+        setContentView(root);immersive();requestCadence();
         new Thread(()->{synchronized(SESSION){runGame(uri,name);}},"psp-emulation").start();
     }
+    private void requestCadence(){cadence.request(60);displayHz=Math.round(cadence.actualHz());}
     private void replaceSurface(Surface next){
         synchronized(surfaceLock){if(videoSurface!=null)videoSurface.release();videoSurface=next;surfaceGeneration++;}
     }
@@ -234,7 +237,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 long now=System.nanoTime();
                 telemetry.step(Math.max(0,guest-lastGuest)*1000,now-callStart);
                 if(telemetry.due(now)){
-                String backend=(directVideo?(actualMode==3?"Vulkan direct":"GPU direct"):modeName(actualMode))+" "+actualScale+"x";
+                String backend=(directVideo?(actualMode==3?"Vulkan direct":"GPU direct"):modeName(actualMode))+" "+actualScale+"x · "+displayHz+" Hz (display request)";
                 if(telemetry.update(now,backend,muted?"Audio muted":audio.stats())&&showStats)
                     runOnUiThread(()->{if(!isDestroyed()&&showStats&&!view.editing)PerformanceTelemetry.display(performanceOverlay,true,telemetry.overlay());});
                 }
@@ -366,10 +369,10 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
         java.util.Iterator<Long> keys=heldKeys.keySet().iterator();while(keys.hasNext())if((int)(keys.next()>>>32)==id)keys.remove();
         padSticks.remove(id);padHats.remove(id);publishPhysical();digitalInput.resetTo(PlayerMenuModel.canRun(ready,foreground,focused,paused,stopping)?touchMask|physicalMask:0);if(view!=null)view.invalidate();
     }
-    @Override protected void onResume(){super.onResume();foreground=true;immersive();}
-    @Override protected void onPause(){foreground=false;silenceAudio();clearInput();super.onPause();}
+    @Override protected void onResume(){super.onResume();requestCadence();foreground=true;immersive();}
+    @Override protected void onPause(){foreground=false;silenceAudio();clearInput();cadence.restore();super.onPause();}
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);focused=has;if(!has){silenceAudio();clearInput();}else immersive();}
-    @Override protected void onDestroy(){stopping=true;silenceAudio();replaceSurface(null);if(inputManager!=null)inputManager.unregisterInputDeviceListener(this);clearInput();super.onDestroy();}
+    @Override protected void onDestroy(){stopping=true;silenceAudio();cadence.restore();replaceSurface(null);if(inputManager!=null)inputManager.unregisterInputDeviceListener(this);clearInput();super.onDestroy();}
     @Override public void onBackPressed(){if(view!=null&&view.editing)finishEditor(LayoutProfile.Scope.CANCEL);else showMenu();}
     private static int button(int key){
         switch(key){

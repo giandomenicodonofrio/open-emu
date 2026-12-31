@@ -1,4 +1,4 @@
-# Open Emu • v0.13.16
+# Open Emu • v0.13.17
 
 Native Android multi-console emulator for Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS, NES and SNES. PSP games run internally in the default ARM64 APK via PPSSPP. No external emulator application is required. It uses Peanut-GB and MiniGB APU, vendored at upstream commit d0bcca771c83a2638c93a9ae61f3d51f226dc905 under MIT terms.
 
@@ -257,3 +257,6 @@ Quick pause actions add Quick save / Quick load for supported state-capable core
 
 ## v0.13.16 — Shared audio pipeline (develop)
 All seven cores now use an independent AudioTrack consumer supporting 32768, 44100 and 48000 Hz stereo PCM. FIFO capacity 250ms; initial prefill 50ms for GB/GBC/GBA/NES/SNES, 80ms for DS/PSP, with bounded 10ms increments on starvation (max 120/150ms), decay after 500 uninterrupted blocks and sample-rate-scaled 5ms fades. Device buffer request 40/60ms, subject to Android minimums. Queue telemetry reports target, occupancy, underruns and dropped frames, not end-to-end latency. Retro pause/resume reuses the worker and flushes generations; game exit, background and destruction request asynchronous shutdown without blocking UI. PSP immediately requests mute on pause/focus loss. Fast-forward remains silent. Core scheduling is unchanged. Android/device audio quality and actual latency need validation.
+
+## v0.13.17 — Frame Pacing Engine (develop)
+Six retro cores retain their guest frame periods and round deadlines toward the nearest display callback (bounded half-period lead). Catch-up uses a bounded per-callback frame count and elapsed UI time budget; long stalls rebase wall-clock deadlines without skipping guest simulation steps. Only the latest frame is submitted within a catch-up batch, and invalidation is requested in the current Choreographer callback. Advisory same-resolution display mode selection prefers integer multiples of the guest refresh, retains compatible current modes, and restores prior window preference on leaving/background. PSP requests a compatible 60Hz cadence but retains native guest-time pacing and GPU presentation. New pacing counters distinguish rebases, coalesced frames and deferred catch-up. Device refresh choices, smoothness and actual speed require Android validation. No APK generated on develop.
