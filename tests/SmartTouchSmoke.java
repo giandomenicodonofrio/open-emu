@@ -33,10 +33,12 @@ public final class SmartTouchSmoke {
         eq(s.move(20,targets,z,100,130,6,1,floating),16|64,"relative diagonal");
         if(s.visualBox(SmartTouch.DPAD)==null||s.visualBox(SmartTouch.DPAD).overlaps(z.center))throw new AssertionError("visual lane");
         eq(s.begin(21,targets,z,70,145,6,1,floating),0,"single floating pad owner");
+        eq(s.move(21,targets,z,90,145,6,1,floating),0,"second finger cannot claim floating pad by slide");
         eq(s.move(20,targets,z,400,150,6,1,floating),0,"floating video neutral");
         eq(s.begin(22,targets,z,710,150,6,1,floating),1,"independent face button");
         eq(s.move(22,targets,z,710,150,6,1,floating),1,"face held");
         s.release(20);if(s.visualBox(SmartTouch.DPAD)!=null)throw new AssertionError("floating release");
+        eq(s.move(21,targets,z,90,145,6,1,floating),0,"floating pad needs fresh down");
         eq(s.begin(23,targets,z,80,255,6,1,floating),SmartTouch.STICK,"floating stick");
         if(s.originX(23,70)!=80||s.originY(23,250)!=255)throw new AssertionError("relative stick origin");
         eq(s.move(23,targets,z,90,145,6,1,floating),0,"no stick digital conversion");

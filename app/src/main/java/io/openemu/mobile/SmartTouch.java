@@ -48,10 +48,10 @@ final class SmartTouch {
     private static Target find(Target[] targets,int id){
         for(Target t:targets)if(t.id==id)return t;return null;
     }
-    private static Target pick(Target[] targets,PlayerZones z,int side,float x,float y,float margin,float density,boolean stick){
+    private static Target pick(Target[] targets,PlayerZones z,int side,float x,float y,float margin,float density,boolean stick,boolean pad){
         Target best=null;float dist=Float.MAX_VALUE,center=Float.MAX_VALUE;
         for(Target t:targets){
-            if(!belongs(t,z,side)||(!stick&&t.id==STICK))continue;
+            if(!belongs(t,z,side)||(!stick&&t.id==STICK)||(!pad&&t.id==DPAD))continue;
             float d=t.distance(x,y),c=t.center(x,y);
             if(d>acquire(t,margin,density))continue;
             if(d<dist||(d==dist&&c<center)){best=t;dist=d;center=c;}
@@ -62,7 +62,7 @@ final class SmartTouch {
     int begin(int pointer,Target[] targets,PlayerZones z,float x,float y,float margin,float density,ControlTuning tuning){
         int side=lane(z,x,y);Finger finger=new Finger(side);fingers.put(pointer,finger);
         if(side==0)return NONE;
-        Target best=pick(targets,z,side,x,y,margin,density,true);
+        Target best=pick(targets,z,side,x,y,margin,density,true,true);
         finger.target=best==null?NONE:best.id;
         if(best!=null&&(best.id==DPAD&&tuning.floatingDpad||best.id==STICK&&tuning.floatingStick)){
             for(Finger other:fingers.values())if(other!=finger&&other.target==best.id&&other.floating){finger.target=NONE;return NONE;}
@@ -71,6 +71,7 @@ final class SmartTouch {
             PspSeparatedLayout.Rect moved=PlayerZones.constrain(area,best.box.width()/best.box.height(),best.box.width(),x,y);
             // Avoid covering other controls; keep original visible base if the shifted one collides.
             for(Target other:targets)if(other!=best&&moved.overlaps(other.box)){moved=best.box;break;}
+            for(Finger other:fingers.values())if(other!=finger&&other.visual!=null&&moved.overlaps(other.visual)){moved=best.box;break;}
             finger.visual=moved;
         }
         return finger.target;
@@ -85,7 +86,7 @@ final class SmartTouch {
             f.directions=directions((x-f.originX)/pad.box.width(),(y-f.originY)/pad.box.height(),f.directions,tuning.dpadDead/100f);return f.directions;
         }
         if(lane(z,x,y)!=f.lane){f.target=NONE;f.directions=0;return NONE;}
-        Target old=find(targets,f.target),candidate=pick(targets,z,f.lane,x,y,margin,density,false);
+        Target old=find(targets,f.target),candidate=pick(targets,z,f.lane,x,y,margin,density,false,!tuning.floatingDpad);
         Target selected=candidate;
         if(old!=null&&belongs(old,z,f.lane)&&old.distance(x,y)<=retain(old,margin,density)){
             selected=old;

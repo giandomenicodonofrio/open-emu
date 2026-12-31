@@ -642,7 +642,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
             int owner=analogTouch.owner();
             if(owner>=0){
                 int index=e.findPointerIndex(owner);
-                if(index<0||index==skip||stickBox==null)analogTouch.clear();
+                if(index<0||index==skip||stickBox==null){analogTouch.clear();smartTouch.release(owner);}
                 else{
                     float travel=stickTravel(stickBox);
                     // Preserve direction even when the finger leaves the circle:
