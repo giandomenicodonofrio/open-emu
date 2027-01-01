@@ -87,3 +87,6 @@ absent or uses a new unverified URL layout. Last valid game caches remain intact
 No original homepage HTML or game links are checked into the repository.
 The category parser was tested against the actual saved page; synthetic
 regression tests are added to CI but the Android build remains unverified.
+
+## ROMsGames metadata adapter
+Eight category slugs observed in the supplied homepage; game-card anchors containing image alt and src, Next links and detail h1 itemprop=name observed in GBA fixtures. Store defaults to ROMsGames for Nintendo and CoolROM for PSP/PS2, allows switching, caches one latest HTML page per provider and platform, and parses metadata only. Live requests are manual, same-origin and robots-gated. No automatic artwork fetch or download endpoint integration. Other console layouts and network compatibility remain unverified.

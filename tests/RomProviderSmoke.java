@@ -43,6 +43,22 @@ public final class RomProviderSmoke {
                 try(InputStream in=new FileInputStream(cache)){check(multi.parse(CoolRomProvider.read(in)).size()==1);}
             }finally{cache.delete();cacheDir.delete();}
         }
+        String home="";
+        for(StorePlatform system:StorePlatform.values()){
+            RomsGamesProvider rg=new RomsGamesProvider(system);
+            home+="<a href='"+rg.catalogUrl()+"'>"+system.label+"</a>";
+            String uri=RomsGamesProvider.HOME+RomsGamesProvider.slug(system)+"-rom-demo/";
+            String html="<a href='"+uri+"'><img src='https://example.org/demo.jpeg' alt='Demo &amp; test'><div>Demo</div></a>";
+            List<RomProvider.Entry> games=rg.parse(html);
+            check(games.size()==1&&games.get(0).title.equals("Demo & test")&&games.get(0).platform.equals(system.name()));
+            check(games.get(0).artworkUrl.equals("https://example.org/demo.jpeg"));
+            check(rg.detailTitle("<h1 itemprop='name'>Demo</h1>",uri).equals("Demo"));
+            check(rg.nextPage("<a href='"+rg.catalogUrl()+"?page=2&amp;sort=popularity'>Next <i></i></a>").endsWith("?page=2&sort=popularity"));
+            try{rg.parse("<a href='https://evil.example/"+RomsGamesProvider.slug(system)+"-rom-demo/'><img alt='Bad'></a>");throw new AssertionError();}catch(IOException expected){}
+        }
+        check(RomsGamesProvider.discover(home).size()==8);
+        check(ProviderRegistry.defaultId(StorePlatform.GBA).equals(ProviderRegistry.ROMS));
+        check(ProviderRegistry.defaultId(StorePlatform.PS2).equals(ProviderRegistry.COOL));
         String detail="https://coolrom.com/roms/ps2/101/Example.php";
         List<String> links=CoolRomProvider.publicDiscLinks("<a href='/files/demo.iso'>Disc</a>"
             +"<a href='https://elsewhere.example/demo.chd'>Other origin</a>"

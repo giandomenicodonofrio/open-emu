@@ -152,3 +152,6 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] Real device: successful dlopen, init/deinit, BIOS preparation and ISO/CHD boot with hardware frames (not Null GS).
 - [ ] Interactive Android player: visible output, lifecycle, audio, DS2 controls, game library and persistence.
 - [ ] Audit licenses and exact corresponding source, include PS2 in standard ARM64 APK, verify ZIP contents and device regression tests. No stable release declared before these gates. Combined experimental build intended for device testing only.
+
+## Store dual-provider increment
+- [ ] ROMsGames adapter: homepage mapping for eight systems, GBA-derived card parser, artwork reference, next-page link recognition, detail title parser, provider switcher, isolated cache per provider/system and foreground policy-gated requests implemented. Actual Android/live validation, other catalog structures and universal authorized download/import pending.

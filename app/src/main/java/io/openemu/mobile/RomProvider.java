@@ -9,9 +9,12 @@ interface RomProvider {
     String catalogUrl();
     List<Entry> parse(String html) throws IOException;
     final class Entry {
-        final String id, title, platform, sourceUrl;
+        final String id, title, platform, sourceUrl, artworkUrl;
         Entry(String id,String title,String platform,String sourceUrl) {
-            this.id=id; this.title=title; this.platform=platform; this.sourceUrl=sourceUrl;
+            this(id,title,platform,sourceUrl,"");
+        }
+        Entry(String id,String title,String platform,String sourceUrl,String artworkUrl) {
+            this.id=id; this.title=title; this.platform=platform; this.sourceUrl=sourceUrl; this.artworkUrl=artworkUrl;
         }
     }
 }

@@ -297,7 +297,7 @@ public final class MainActivity extends Activity {
         add(root,secondary("Discover games and manage verified downloads."),12);
         LinearLayout browse=card();
         add(browse,heading("Game catalog",20),4);
-        add(browse,secondary("Browse CoolROM by console. Availability is checked when refreshing each catalog."),12);
+        add(browse,secondary("Browse ROMsGames and CoolROM by console. Live availability is checked when refreshing."),12);
         Button browseButton=button("Browse games",v->openRomStore("browse"));ProductUi.primary(browseButton);add(browse,browseButton,0);add(root,browse,12);
         add(root,section("Browse by system"),0);
         StorePlatform[] platforms=StorePlatform.values();
@@ -306,7 +306,7 @@ public final class MainActivity extends Activity {
             for(int j=i;j<Math.min(i+2,platforms.length);j++){
                 final StorePlatform system=platforms[j];LinearLayout tile=card();
                 add(tile,heading(system.name(),20),4);add(tile,secondary(system.label),4);
-                add(tile,secondary(system==StorePlatform.PSP||system==StorePlatform.PS2?"CoolROM category observed":"CoolROM category not listed"),0);
+                add(tile,secondary(system==StorePlatform.PSP||system==StorePlatform.PS2?"CoolROM / ROMsGames":"ROMsGames"),0);
                 tile.setFocusable(true);tile.setContentDescription("Browse "+system.label+" catalog");
                 tile.setOnClickListener(v->openRomStore("browse",system.id));
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);if(j==i)lp.rightMargin=dp(8);pair.addView(tile,lp);
@@ -318,6 +318,8 @@ public final class MainActivity extends Activity {
         add(providers,heading("CoolROM",18),4);
         add(providers,secondary("Homepage snapshot 2027-01-01: PSP and PS2 ROM categories listed. All eight systems remain available in the Store. Refresh to check current coverage."),8);
         add(providers,button("Open CoolROM",v->openRomStore("browse")),0);add(root,providers,8);
+        LinearLayout rg=card();add(rg,heading("ROMsGames",18),4);
+        add(rg,secondary("Eight console categories observed in homepage snapshot. GBA card layout verified from saved HTML. Live access pending."),0);add(root,rg,8);
         add(root,section("Downloads"),0);
         LinearLayout downloads=card();
         int count=Ps2DiscStore.countExisting(new File(getFilesDir(),"verified-rom-downloads"));

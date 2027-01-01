@@ -4,5 +4,5 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 pkg="$root/app/src/main/java/io/openemu/mobile"
-javac -d "$work" "$pkg/StorePlatform.java" "$pkg/CoolRomDiscovery.java" "$pkg/RomProvider.java" "$pkg/CoolRomProvider.java" "$pkg/CoolRomAccess.java" "$pkg/AuthorizedRomDownload.java" "$pkg/AuthorizedRomFeed.java" "$root/tests/RomProviderSmoke.java"
+javac -d "$work" "$pkg/StorePlatform.java" "$pkg/CoolRomDiscovery.java" "$pkg/RomProvider.java" "$pkg/RomsGamesProvider.java" "$pkg/RomsGamesAccess.java" "$pkg/ProviderRegistry.java" "$pkg/CoolRomProvider.java" "$pkg/CoolRomAccess.java" "$pkg/AuthorizedRomDownload.java" "$pkg/AuthorizedRomFeed.java" "$root/tests/RomProviderSmoke.java"
 java -cp "$work" io.openemu.mobile.RomProviderSmoke
