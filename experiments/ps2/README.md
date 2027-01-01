@@ -219,3 +219,10 @@ is needed for in-place upgrades. The source archive includes actual checked-out
 ARMSX2 and dependency sources and packaged GPLv3 notices. Full license review and
 device tests are outstanding. Earlier descriptions of seven-core-only default CI
 are superseded by this section.
+
+
+## Play! HLE (v0.15.0)
+Pinned upstream: https://github.com/jpd002/Play-/commit/fcca0c4ad8dc6cbc4f182194a067247a9c564f7c
+The upstream README explicitly states that a built-in HLE BIOS is used and external BIOS files are neither required nor supported. The upstream Android Libretro recipe uses NDK 25.2.9519653 and CMake 3.31.1. `bash scripts/prepare-play-poc.sh` builds only ARM64 (API 28, static C++ runtime, 16 KiB link alignment), checks ELF exports/dependencies/alignment with the existing static gate, and exercises synthetic loader fixtures. The existing manual Android APK PS2-only option runs both isolated core experiments, without changing normal APK publication. The Play! binary remains local to the build runner; only diagnostics and revision/license metadata are uploaded. Build success is not claimed before CI.
+ 
+The loader adds an explicit Play! identity mode (fullpath, ISO/CHD, block_extract=false), retaining the original ARMSX2-only API. Neither the APK nor the runtime player is switched to Play! yet. Upstream requests GLES3 and depth, reports 44100 Hz audio, and initializes Android paths from EXTERNAL_STORAGE: the frontend needs a private path adaptation, appropriate framebuffer and lifecycle/audio handling before first-frame validation. Core-specific persistent state paths and third-party license inventory are required before distribution. No BIOS, firmware or games are bundled.

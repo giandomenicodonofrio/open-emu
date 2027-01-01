@@ -27,9 +27,15 @@ void oe_ps2_close(struct oe_ps2_core *core) {
 }
 
 int oe_ps2_open(struct oe_ps2_core *core, const char *path, char *error, size_t size) {
+    return oe_ps2_open_kind(core, path, OE_PS2_ARMSX2, error, size);
+}
+
+int oe_ps2_open_kind(struct oe_ps2_core *core, const char *path, enum oe_ps2_kind kind, char *error, size_t size) {
     if (error && size) error[0] = 0;
     if (!core || !path || path[0] != '/' || path[1] == 0)
         return fail(OE_PS2_ARGUMENT, error, size, "Expected an absolute trusted library path");
+    if (kind != OE_PS2_ARMSX2 && kind != OE_PS2_PLAY)
+        return fail(OE_PS2_ARGUMENT, error, size, "Unsupported PS2 core selection");
     if (core->handle)
         return fail(OE_PS2_ALREADY_OPEN, error, size, "Core already attached");
     struct oe_ps2_core candidate = {0};
@@ -54,12 +60,14 @@ int oe_ps2_open(struct oe_ps2_core *core, const char *path, char *error, size_t 
     }
     candidate.retro_get_system_info(&candidate.info);
     const struct retro_system_info *info = &candidate.info;
-    if (!info->library_name || strcmp(info->library_name, "ARMSX2") ||
+    const char *expected = kind == OE_PS2_PLAY ? "Play!" : "ARMSX2";
+    if (!info->library_name || strcmp(info->library_name, expected) ||
         !info->library_version || !info->library_version[0] ||
         !info->valid_extensions || !has_extension(info->valid_extensions, "iso") ||
         !has_extension(info->valid_extensions, "chd") ||
-        !info->need_fullpath || !info->block_extract) {
-        status = fail(OE_PS2_IDENTITY, error, size, "Unexpected ARMSX2 identity or content contract");
+        !info->need_fullpath || (kind == OE_PS2_ARMSX2 && !info->block_extract) ||
+        (kind == OE_PS2_PLAY && info->block_extract)) {
+        status = fail(OE_PS2_IDENTITY, error, size, "Unexpected selected PS2 core identity or content contract");
         goto rejected;
     }
     *core = candidate;

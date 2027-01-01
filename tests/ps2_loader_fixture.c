@@ -14,12 +14,15 @@
 #ifndef FIXTURE_FULLPATH
 #define FIXTURE_FULLPATH true
 #endif
+#ifndef FIXTURE_BLOCK_EXTRACT
+#define FIXTURE_BLOCK_EXTRACT true
+#endif
 unsigned retro_api_version(void) { return FIXTURE_API; }
 void retro_get_system_info(struct retro_system_info *i) {
     memset(i, 0, sizeof(*i));
     i->library_name = FIXTURE_NAME; i->library_version = "fixture";
     i->valid_extensions = FIXTURE_EXT; i->need_fullpath = FIXTURE_FULLPATH;
-    i->block_extract = true;
+    i->block_extract = FIXTURE_BLOCK_EXTRACT;
 }
 void retro_get_system_av_info(struct retro_system_av_info *i) { (void)i; abort(); }
 #ifdef FIXTURE_LIFECYCLE

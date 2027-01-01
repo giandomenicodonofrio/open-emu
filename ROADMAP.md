@@ -169,3 +169,13 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] Store 0.7 artwork increment: observed ROMsGames cover CDN allowlist, explicit policy-gated JPEG fetch, private bounded cache, sampled decoding, placeholders and offline thumbnails in global search. All 36 GBA cover references match observed CDN path; live image access, rights and Android validation pending. CoolROM artwork layout not yet observed.
 
 - [ ] Artwork hardening: add PNG path observed in supplied ROMsGames detail snapshot, MIME-specific validation, preserve existing JPEG cache filenames, cancel pending artwork tasks on activity destruction. Device tests pending.
+
+
+## PS2 dual-core experiment (v0.15)
+- [ ] v0.15.0: pin Play! upstream, build ARM64 Libretro core with its upstream toolchain, static 16 KiB ELF and export gates, manual PS2-only CI job, explicit dual-core loader identity and synthetic regression tests. Source implemented; actual build pending.
+- [ ] v0.15.1: core selection and packaging, license inventory and independent data paths. Do not select an unvalidated core for gameplay.
+- [ ] v0.15.2: no-BIOS initialization and first-frame boot on actual Android device. Play! uses HLE; no external BIOS is supported.
+- [ ] v0.15.3: GLES depth attachment / context negotiation, 44.1 kHz audio, frame pacing, DS2 input and teardown.
+- [ ] v0.15.4: automatic HLE selection when no BIOS is available and per-game core override.
+- [ ] v0.15.5: independent memory cards and save states, migration policy.
+- [ ] v0.15.6: compatibility and performance device matrix; package both cores after all gates pass.

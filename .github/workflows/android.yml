@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       ps2_core_only:
-        description: "PS2 ARM64 build and static gates only (no APK publication)"
+        description: "PS2 ARM64 core builds (ARMSX2 and experimental Play!), static gates only"
         type: boolean
         default: false
       require_persistent_signing:
@@ -49,6 +49,47 @@ jobs:
             ${{ runner.temp }}/ps2-build.log
             .openemu-ps2/**/result/verified.json
             .openemu-ps2/**/result/source-revisions.json
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
+  play-core:
+    # Explicit manual PS2 experiment only; never run on normal pushes.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.ps2_core_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - name: Install Play! pinned Android toolchain
+        run: |
+          set -eu
+          source experiments/ps2/play-upstream.env
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config zlib1g-dev
+          sdkmanager "ndk;$PLAY_NDK_VERSION" "cmake;$PLAY_CMAKE_VERSION"
+      - name: Compile and verify Play! ARM64 Libretro core
+        env:
+          PLAY_JOBS: '2'
+        run: |
+          set -o pipefail
+          bash scripts/prepare-play-poc.sh 2>&1 | tee "$RUNNER_TEMP/play-build.log"
+      - name: Publish Play! build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-core-build-report
+          path: |
+            ${{ runner.temp }}/play-build.log
+            .openemu-play/**/result/verified.json
+            .openemu-play/**/result/submodules.txt
+            .openemu-play/**/result/UPSTREAM_COMMIT.txt
+            .openemu-play/**/result/License.txt
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 7

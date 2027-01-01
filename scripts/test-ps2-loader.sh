@@ -14,6 +14,8 @@ fixture() {
   "$cc" "${flags[@]}" -shared -fPIC "$@" "$root/tests/ps2_loader_fixture.c" -o "$work/$name.so"
 }
 fixture good
+fixture play '-DFIXTURE_NAME="Play!"' -DFIXTURE_BLOCK_EXTRACT=false
+fixture badplay '-DFIXTURE_NAME="Play!"'
 fixture lifecycle -DFIXTURE_LIFECYCLE
 fixture missing -DFIXTURE_MISSING_RUN
 fixture api -DFIXTURE_API=99
@@ -21,7 +23,7 @@ fixture name '-DFIXTURE_NAME="Wrong"'
 fixture fullpath -DFIXTURE_FULLPATH=false
 fixture extension '-DFIXTURE_EXT="iso|chd2"'
 "$cc" "${flags[@]}" "$root/experiments/ps2/core_loader.c" "$root/tests/ps2_loader_smoke.c" -ldl -o "$work/smoke"
-"$work/smoke" "$work/good.so" "$work/missing.so" "$work/api.so" "$work/name.so" "$work/fullpath.so" "$work/extension.so"
+"$work/smoke" "$work/good.so" "$work/missing.so" "$work/api.so" "$work/name.so" "$work/fullpath.so" "$work/extension.so" "$work/play.so" "$work/badplay.so"
 "$cc" "${flags[@]}" "$root/experiments/ps2/core_loader.c" "$root/experiments/ps2/init_probe.c" "$root/experiments/ps2/probe.c" -ldl -pthread -o "$work/probe"
 "$work/probe" "$work/good.so"
 if "$work/probe" "$work/missing.so"; then echo "Missing export incorrectly accepted" >&2; exit 1; fi

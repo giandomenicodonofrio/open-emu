@@ -26,3 +26,5 @@ app/src/main/cpp/vendor/lakesnes/
 .openemu-psp/
 
 .openemu-ps2/
+
+.openemu-play/
