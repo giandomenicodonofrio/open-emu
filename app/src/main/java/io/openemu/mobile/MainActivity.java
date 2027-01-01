@@ -553,8 +553,8 @@ public final class MainActivity extends Activity {
     }
     private void removePspGame(PspLinks.Game game){
         if(coverBusy||backupBusy||importing){toast("Another library operation is running");return;}
-        new AlertDialog.Builder(this).setTitle("Remove PSP link?").setMessage("Only the Open Emu library entry will be removed. Your original game file, cover and PSP saves stay unchanged.")
-            .setPositiveButton("Remove",(d,w)->{psp.remove(game);returnToBrowse();}).setNegativeButton("Cancel",null).show();
+        new AlertDialog.Builder(this).setTitle("Remove PSP game?").setMessage(OwnedPspProvider.resolve(this,game.uri)!=null?"Delete the local Store image? PSP saves and covers remain unchanged.":"Only the Open Emu library entry will be removed. Your original game file, cover and PSP saves stay unchanged.")
+            .setPositiveButton("Remove",(d,w)->{try{psp.remove(game);returnToBrowse();}catch(IOException e){toast(e.getMessage());}}).setNegativeButton("Cancel",null).show();
     }
     private void removeGame(File f){
         new AlertDialog.Builder(this).setTitle("Remove game?").setMessage("Remove only the local ROM for "+displayName(f)+"? Saves and metadata will be retained. Any live session will end.")
@@ -1265,6 +1265,10 @@ public final class MainActivity extends Activity {
         try{o.write(bytes);a.finishWrite(o);}catch(IOException e){a.failWrite(o);throw e;}
     }
     private String id(File f){return f.getName().substring(0,64);}
+    static android.content.SharedPreferences libraryPreferences(android.content.Context c){
+        String cls=MainActivity.class.getName(),prefix=c.getPackageName()+".";
+        return c.getSharedPreferences(cls.startsWith(prefix)?cls.substring(prefix.length()):cls,0);
+    }
     private String name(File f){return getPreferences(0).getString("name_"+id(f),id(f).substring(0,12));}
     private void openGame(File f){
         if(backupBusy){toast("Backup operation in progress");return;}

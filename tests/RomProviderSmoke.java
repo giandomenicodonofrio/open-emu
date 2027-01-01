@@ -92,6 +92,9 @@ public final class RomProviderSmoke {
             all.append("Demo\t").append(system.name()).append("\thttps://example.org/demo.").append(ext).append("\t").append(hash).append("\tHomebrew license\n");
         }
         check(AuthorizedRomFeed.parse(all.toString()).size()==8);
+        check(UniversalRomDownload.limit(StorePlatform.PSP,"iso")==4L*1024*1024*1024);
+        check(UniversalRomDownload.limit(StorePlatform.PS2,"chd")==AuthorizedRomDownload.LIMIT);
+        check(UniversalRomDownload.limit(StorePlatform.GBA,"zip")==StagedRom.ARCHIVE_LIMIT);
         try{UniversalRomDownload.validate(StorePlatform.GBA,"https://example.org/demo.iso",hash);throw new AssertionError();}catch(IOException expected){}
         File dir=Files.createTempDirectory("rom-feed").toFile();
         File stored=new File(dir,"feed.tsv");
@@ -122,6 +125,12 @@ public final class RomProviderSmoke {
             File installed=UniversalRomDownload.installCartridge(root,StorePlatform.GBA,archive);
             check(installed.getParentFile().equals(new File(root,"roms/gba")));
             check(installed.length()==gba.length&&archive.isFile());
+            File raw=new File(folder,AuthorizedRomDownload.hash(installed)+".gba");
+            try(FileOutputStream out=new FileOutputStream(raw)){out.write(gba);}
+            check(UniversalRomDownload.installCartridge(root,StorePlatform.GBA,raw).equals(installed));
+            Thread.currentThread().interrupt();
+            try{StagedRom.read(new ByteArrayInputStream(gba),"demo.gba",folder);throw new AssertionError();}
+            catch(InterruptedIOException expected){}finally{Thread.interrupted();}
             check(UniversalRomDownload.installCartridge(root,StorePlatform.GBA,archive).equals(installed));
             check(!new File(root,"synthetic.gba").exists());
             try(FileOutputStream out=new FileOutputStream(archive)){out.write(gba);}

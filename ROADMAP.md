@@ -157,3 +157,5 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] ROMsGames adapter: homepage mapping for eight systems, GBA-derived card parser, artwork reference, next-page link recognition, detail title parser, provider switcher, isolated cache per provider/system and foreground policy-gated requests implemented. Actual Android/live validation, other catalog structures and universal authorized download/import pending.
 
 - [ ] Store 0.8–0.12 increment: eight-platform authorized direct HTTPS and publisher feeds, per-console download namespaces, header checks, cartridge ZIP screening through existing staged importer, canonical cartridge library install, private PSP content URI and existing PS2 adoption. Provider-specific commercial download resolution is not enabled. Host/Android verification pending; PSP/PS2 archives and background queue not implemented.
+
+- [ ] Universal Store hardening: PSP size ceiling, ZIP space reserve, cancellation during staging, private PSP canonical path and deletion checks, variant-safe cartridge title metadata. Added synthetic regression assertions; CI and device tests pending.

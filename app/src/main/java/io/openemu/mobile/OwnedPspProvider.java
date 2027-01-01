@@ -17,7 +17,11 @@ public final class OwnedPspProvider extends ContentProvider {
             uri.getPathSegments().size()!=1||uri.getQuery()!=null||uri.getFragment()!=null)return null;
         String name=uri.getLastPathSegment();
         if(name==null||!name.matches("[0-9a-f]{64}\\.(iso|cso|pbp)"))return null;
-        return new File(new File(c.getFilesDir(),"psp-owned"),name);
+        try{
+            File root=new File(c.getFilesDir(),"psp-owned").getCanonicalFile();
+            File file=new File(root,name);
+            return file.getCanonicalFile().equals(file)?file:null;
+        }catch(IOException e){return null;}
     }
     @Override public boolean onCreate(){return true;}
     @Override public ParcelFileDescriptor openFile(Uri uri,String mode)throws FileNotFoundException{

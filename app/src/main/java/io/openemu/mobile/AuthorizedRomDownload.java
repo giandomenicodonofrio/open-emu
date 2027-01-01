@@ -7,7 +7,8 @@ import java.util.Locale;
 import javax.net.ssl.HttpsURLConnection;
 
 /** One explicitly authorized HTTPS file, verified against an independently
- * supplied SHA-256. No redirects, cookies, HTML, archives or site extraction. */
+ * supplied SHA-256. No redirects, cookies, HTML or site extraction.
+ * Platform-specific verification is provided by the caller. */
 final class AuthorizedRomDownload {
     static final long LIMIT=9L*1024*1024*1024, RESERVE=64L*1024*1024;
     interface Progress { void bytes(long count,long expected); }
@@ -32,7 +33,7 @@ final class AuthorizedRomDownload {
         sha=sha.toLowerCase(Locale.ROOT);
         if(!dir.isDirectory()&&!dir.mkdirs()&&!dir.isDirectory())throw new IOException("Cannot create download directory");
         File target=new File(dir,sha+"."+ext);
-        if(target.isFile()&&hash(target).equals(sha)){verifier.verify(target);return target;}
+        if(target.isFile()&&target.length()>0&&target.length()<=limit&&hash(target).equals(sha)){verifier.verify(target);return target;}
         File tmp=File.createTempFile("rom-",".part",dir);
         HttpsURLConnection conn=null;
         try{
@@ -44,12 +45,12 @@ final class AuthorizedRomDownload {
             if(conn.getResponseCode()!=200)throw new IOException("Download HTTP "+conn.getResponseCode()+" (redirects are not followed)");
             String mime=conn.getContentType();
             if(mime!=null&&(mime.toLowerCase(Locale.ROOT).startsWith("text/")||mime.toLowerCase(Locale.ROOT).contains("html")))
-                throw new IOException("Server returned a document, not a disc image");
+                throw new IOException("Server returned a document, not a ROM file");
             String encoding=conn.getContentEncoding();
             if(encoding!=null&&!encoding.equalsIgnoreCase("identity"))throw new IOException("Unexpected transfer encoding");
             long expected=-1;
             String len=conn.getHeaderField("Content-Length");
-            if(len!=null)try{expected=Long.parseLong(len);}catch(NumberFormatException e){throw new IOException("Invalid content length");}
+            if(len!=null)try{expected=Long.parseLong(len);if(expected<0)throw new NumberFormatException();}catch(NumberFormatException e){throw new IOException("Invalid content length");}
             if(expected==0||expected>limit||expected>dir.getUsableSpace()-RESERVE)throw new IOException("File too large or insufficient space");
             MessageDigest digest=digest();
             long count=0,last=0;
@@ -68,6 +69,7 @@ final class AuthorizedRomDownload {
             if(expected>=0&&count!=expected)throw new IOException("Incomplete download");
             if(!hex(digest.digest()).equals(sha))throw new IOException("SHA-256 mismatch");
             verifier.verify(tmp);
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Download cancelled");
             if(!tmp.renameTo(target))throw new IOException("Cannot commit verified download");
             progress.bytes(count,count);
             return target;

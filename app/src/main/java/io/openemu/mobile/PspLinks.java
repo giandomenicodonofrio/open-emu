@@ -35,6 +35,7 @@ final class PspLinks {
         if(!UniversalRomDownload.stored(StorePlatform.PSP,source.getName())||!AuthorizedRomDownload.hash(source).equals(source.getName().substring(0,64)))throw new IOException("PSP download integrity mismatch");
         UniversalRomDownload.screen(StorePlatform.PSP,source,PspFormat.extension(source.getName()));
         Uri uri=OwnedPspProvider.uri(context,source.getName());File dest=OwnedPspProvider.resolve(context,uri);
+        if(dest==null)throw new IOException("Invalid private PSP path");
         File dir=dest.getParentFile();if(!dir.isDirectory()&&!dir.mkdirs()&&!dir.isDirectory())throw new IOException("Cannot create PSP storage");
         String id=key(uri);boolean moved=false;
         if(dest.exists()){
@@ -63,10 +64,11 @@ final class PspLinks {
     Game find(String id){for(Game game:games())if(game.id.equals(id))return game;return null;}
     boolean contains(Game game){return game!=null&&game.uri.toString().equals(prefs.getString("uri_"+game.id,null));}
     void favorite(Game game){prefs.edit().putBoolean("favorite_"+game.id,!game.favorite).apply();}
-    void remove(Game game){
-        prefs.edit().remove("uri_"+game.id).remove("name_"+game.id).remove("favorite_"+game.id).remove("recent_"+game.id).apply();
+    void remove(Game game)throws IOException{
         File owned=OwnedPspProvider.resolve(context,game.uri);
-        if(owned!=null){owned.delete();return;}
+        if(owned!=null&&owned.exists()&&!owned.delete())throw new IOException("Cannot delete the local PSP image");
+        if(!prefs.edit().remove("uri_"+game.id).remove("name_"+game.id).remove("favorite_"+game.id).remove("recent_"+game.id).commit())throw new IOException("Cannot remove library entry");
+        if(owned!=null)return;
         try{context.getContentResolver().releasePersistableUriPermission(game.uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ignored){}
     }
     void launched(Game game){prefs.edit().putLong("recent_"+game.id,System.currentTimeMillis()).apply();}

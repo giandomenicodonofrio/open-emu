@@ -331,7 +331,7 @@ public final class RomCatalogActivity extends Activity {
                 }else{
                     File game=UniversalRomDownload.installCartridge(getFilesDir(),target,source);
                     String id=game.getName().substring(0,64);
-                    android.content.SharedPreferences prefs=getSharedPreferences("MainActivity",MODE_PRIVATE);
+                    android.content.SharedPreferences prefs=MainActivity.libraryPreferences(this);
                     if(!prefs.contains("name_"+id)&&!prefs.edit().putString("name_"+id,label).commit())
                         throw new IOException("Game installed, but title could not be saved");
                     source.delete();

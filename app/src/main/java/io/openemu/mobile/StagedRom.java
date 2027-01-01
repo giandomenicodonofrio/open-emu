@@ -12,7 +12,7 @@ final class StagedRom implements Closeable {
     public void close(){file.delete();}
     private static long copy(InputStream in,OutputStream out,long max)throws IOException{
         byte[] b=new byte[32768];long total=0;int n;
-        while((n=in.read(b))!=-1){if(n==0)continue;total+=n;if(total>max)throw new IOException("ROM or archive exceeds size limit");if(out!=null)out.write(b,0,n);}
+        while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Import cancelled");if(n==0)continue;total+=n;if(total>max)throw new IOException("ROM or archive exceeds size limit");if(out!=null)out.write(b,0,n);}
         return total;
     }
     static StagedRom read(InputStream input,String name,File directory)throws IOException{

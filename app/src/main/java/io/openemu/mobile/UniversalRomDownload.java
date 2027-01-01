@@ -45,22 +45,30 @@ final class UniversalRomDownload {
         if(sha==null||!sha.matches("[0-9a-fA-F]{64}"))throw new IOException("Trusted SHA-256 required");
         return ext;
     }
+    static long limit(StorePlatform p,String ext){
+        if(p==StorePlatform.PSP)return 4L*1024*1024*1024; // Existing PSP player staging ceiling.
+        return cartridge(p)!=null?(ext.equals("zip")?StagedRom.ARCHIVE_LIMIT:StagedRom.ROM_LIMIT):AuthorizedRomDownload.LIMIT;
+    }
     static void screen(StorePlatform p,File f,String ext)throws IOException{
-        if(!accepts(p,ext))throw new IOException("Unexpected file format");
+        if(!accepts(p,ext)||!f.isFile()||f.length()<=0||f.length()>limit(p,ext))
+            throw new IOException("Invalid or oversized "+p.label+" file");
         if(p==StorePlatform.PS2){AuthorizedRomDownload.verifyHeader(f,ext);return;}
         if(p==StorePlatform.PSP){
             try(InputStream in=new FileInputStream(f)){PspFormat.validate("game."+ext,in);}
             return;
         }
         if(ext.equals("zip")){
-            try(InputStream in=new FileInputStream(f);StagedRom staged=StagedRom.read(in,"game.zip",f.getParentFile())){
+            File dir=f.getParentFile();
+            if(dir==null||dir.getUsableSpace()<f.length()+StagedRom.ARCHIVE_LIMIT+AuthorizedRomDownload.RESERVE)
+                throw new IOException("Insufficient space to safely validate ZIP");
+            try(InputStream in=new FileInputStream(f);StagedRom staged=StagedRom.read(in,"game.zip",dir)){
                 if(staged.system!=cartridge(p))throw new IOException("Archive belongs to a different console");
             }
         }else if(RomHeader.detectFile(f)!=cartridge(p))throw new IOException("ROM belongs to a different console");
     }
     static File download(StorePlatform p,String url,String sha,File dir,AuthorizedRomDownload.Progress progress)throws IOException{
         String ext=validate(p,url,sha);
-        long limit=cartridge(p)!=null?(ext.equals("zip")?StagedRom.ARCHIVE_LIMIT:StagedRom.ROM_LIMIT):AuthorizedRomDownload.LIMIT;
+        long limit=limit(p,ext);
         return AuthorizedRomDownload.transfer(url,sha,dir,ext,limit,f->screen(p,f,ext),progress);
     }
     static File libraryDir(File root,ConsoleSystem p){
@@ -70,8 +78,10 @@ final class UniversalRomDownload {
     static File installCartridge(File root,StorePlatform p,File source)throws IOException{
         if(cartridge(p)==null||!stored(p,source.getName())||
             !AuthorizedRomDownload.hash(source).equals(source.getName().substring(0,64)))throw new IOException("Download integrity mismatch");
-        if(root.getUsableSpace()<AuthorizedRomDownload.RESERVE+StagedRom.ARCHIVE_LIMIT+StagedRom.ROM_LIMIT)
-            throw new IOException("Insufficient space for safe cartridge staging");
+        String ext=PspFormat.extension(source.getName());
+        if(!source.isFile()||source.length()<=0||source.length()>limit(p,ext))throw new IOException("Invalid or oversized cartridge file");
+        long needed=source.length()+AuthorizedRomDownload.RESERVE+(ext.equals("zip")?StagedRom.ARCHIVE_LIMIT:0);
+        if(root.getUsableSpace()<needed)throw new IOException("Insufficient space for safe cartridge staging");
         File staging=new File(root,"import-staging");
         try(InputStream in=new FileInputStream(source);StagedRom rom=StagedRom.read(in,source.getName(),staging)){
             if(rom.system!=cartridge(p))throw new IOException("ROM belongs to a different console");
