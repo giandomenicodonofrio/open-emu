@@ -13,6 +13,18 @@ public final class RomProviderSmoke {
             +"<a href='/roms/psp/102/Other.php'>Other system</a><script><a href='/roms/ps2/103/Hidden.php'>Hidden</a></script>");
         check(e.size()==1&&e.get(0).id.equals("101")&&e.get(0).title.equals("Example & demo"));
         try{p.parse("<html>challenge</html>");throw new AssertionError();}catch(IOException expected){}
+        String detail="https://coolrom.com/roms/ps2/101/Example.php";
+        List<String> links=CoolRomProvider.publicDiscLinks("<a href='/files/demo.iso'>Disc</a>"
+            +"<a href='https://elsewhere.example/demo.chd'>Other origin</a>"
+            +"<a href='/download.php?id=101'>Unknown endpoint</a>"
+            +"<a href='/files/demo.chd?token=x'>Token</a>"
+            +"<script><a href='/files/hidden.iso'>Hidden</a></script>",detail);
+        check(links.size()==1&&links.get(0).equals("https://coolrom.com/files/demo.iso"));
+        check(!CoolRomAccess.allowed("User-agent: *\nDisallow: /roms/\n","/roms/ps2/"));
+        check(CoolRomAccess.allowed("User-agent: *\nDisallow: /\nAllow: /it/roms/ps2/\n","/it/roms/ps2/"));
+        check(CoolRomAccess.allowed("User-agent: *\nDisallow: /\nUser-agent: OpenEmu\nAllow: /\n","/roms/ps2/"));
+        check(!CoolRomAccess.allowed("User-agent: *\nDisallow: /*.php$\n","/roms/ps2/101/Example.php"));
+        try{CoolRomAccess.allowed("<html>challenge</html>","/roms/ps2/");throw new AssertionError();}catch(IOException expected){}
         String hash="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         check(AuthorizedRomDownload.validate("https://example.org/demo.iso",hash).equals("iso"));
         for(String url:new String[]{"http://example.org/demo.iso","https://example.org/demo.exe","https://user@example.org/demo.chd"}){

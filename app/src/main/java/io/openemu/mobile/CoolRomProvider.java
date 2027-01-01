@@ -6,9 +6,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.*;
 
-/** Offline metadata parser for the observed /roms/ps2/<id>/<slug>.php URL
+/** Metadata parser for the observed /roms/ps2/<id>/<slug>.php URL
  * shape. Italian prefix supported, but live catalog DOM is not verified.
- * Never resolves download buttons, scripts, tokens or queues. */
+ * Only recognizes explicitly linked same-origin disc files; never resolves scripts, tokens or queues. */
 final class CoolRomProvider implements RomProvider {
     static final int MAX_HTML=2*1024*1024, MAX_ENTRIES=500;
     private static final URI BASE=URI.create("https://coolrom.com/it/roms/ps2/");
@@ -26,6 +26,37 @@ final class CoolRomProvider implements RomProvider {
             out.write(b,0,n);
         }
         return new String(out.toByteArray(),StandardCharsets.UTF_8);
+    }
+    static List<String> publicDiscLinks(String html,String detail)throws IOException{
+        URI base;
+        try{base=URI.create(detail);}catch(IllegalArgumentException e){throw new IOException("Invalid detail URL",e);}
+        if(!CoolRomAccess.sameOrigin(base)||!DETAIL.matcher(base.getPath()).matches())
+            throw new IOException("Unsupported CoolROM detail URL");
+        if(html==null||html.length()>MAX_HTML)throw new IOException("Invalid page size");
+        String clean=html.replaceAll("(?is)<!--.*?-->|<script\\b[^>]*>.*?</script\\s*>|<style\\b[^>]*>.*?</style\\s*>","");
+        LinkedHashSet<String> links=new LinkedHashSet<>();
+        Matcher a=ANCHOR.matcher(clean);
+        while(a.find()&&links.size()<20){
+            Matcher href=HREF.matcher(a.group(1));if(!href.find())continue;
+            String raw=href.group(1)!=null?href.group(1):href.group(2)!=null?href.group(2):href.group(3);
+            try{
+                URI u=base.resolve(raw.replace("&amp;","&")).normalize();
+                if(!CoolRomAccess.sameOrigin(u))continue;
+                String path=u.getPath().toLowerCase(Locale.ROOT);
+                if(path.endsWith(".iso")||path.endsWith(".chd"))links.add(u.toASCIIString());
+            }catch(IllegalArgumentException ignored){}
+        }
+        return new ArrayList<>(links);
+    }
+    static void persist(File file,String html)throws IOException{
+        new CoolRomProvider().parse(html);
+        byte[] bytes=html.getBytes(StandardCharsets.UTF_8);
+        if(bytes.length>MAX_HTML)throw new IOException("Catalog too large");
+        File tmp=File.createTempFile("coolrom-",".tmp",file.getParentFile());
+        try{
+            try(FileOutputStream out=new FileOutputStream(tmp)){out.write(bytes);out.getFD().sync();}
+            if(!tmp.renameTo(file))throw new IOException("Cannot cache CoolROM catalog");
+        }finally{if(tmp.exists())tmp.delete();}
     }
     public List<Entry> parse(String html)throws IOException {
         if(html==null||html.length()>MAX_HTML)throw new IOException("Invalid catalog size");

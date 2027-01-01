@@ -127,6 +127,8 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] Authorized HTTPS ISO/CHD acquisition, SHA-256, structural screening and export implemented; host fixtures and Android/device checks pending.
 - [ ] Store: bottom navigation entry, persistent local or user-configured HTTPS publisher feed, searchable catalog, titled verified downloads, direct move into private PS2 library implemented. Host/Android validation pending; no bundled live catalog, background queue or other-console downloads yet.
 
+- [ ] CoolROM foreground public catalog refresh and direct-disc link recognition implemented with policy gate and cached fallback. Live site compatibility and actual authorized file transfer remain unverified.
+
 ### PS2 release gate (required before next main merge for PS2)
 - [ ] Manually run Android APK workflow on develop with ps2_core_only=true; pass host tests, ARM64 build and ELF checks.
 - [ ] Real device: successful dlopen, init/deinit, BIOS preparation and ISO/CHD boot with hardware frames (not Null GS).

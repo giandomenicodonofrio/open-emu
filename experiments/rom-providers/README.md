@@ -45,3 +45,19 @@ private PS2 library without duplicating multi-gigabyte files. The PS2 action
 requires the packaged experimental core. The download is foreground activity
 work only; closing may cancel it. No archive support or automatic download
 from CoolROM. Android and network behavior still need validation.
+
+## CoolROM foreground access experiment
+The Store now exposes a CoolROM refresh button, fixed to the configured Italian
+PS2 catalog. The site and robots policy were not retrievable in development;
+no live selector or direct file endpoint has been verified. On device each
+manual refresh/detail request first checks the public robots policy and refuses
+unknown policies, declared crawl rates, redirects, challenges and non-HTML pages.
+Only plain same-origin HTTPS ISO/CHD anchors without query or fragment are
+recognized. No tokens, scripts, archives or guessed downloader endpoints.
+Catalog snapshots are cached atomically after successful parsing and retained
+when refresh fails. Selecting a supported direct link fills the existing
+verified download form; a trusted SHA-256 and permission confirmation are still
+required. No checksum or distribution rights are inferred from the page.
+This is not evidence that CoolROM actually exposes downloadable files this way.
+
+CoolROM-hosted direct file transfers also check the public robots policy before connecting. The adapter does not support alternate hosts or encoded URLs.

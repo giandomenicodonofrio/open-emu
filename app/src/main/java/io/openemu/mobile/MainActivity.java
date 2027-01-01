@@ -302,8 +302,8 @@ public final class MainActivity extends Activity {
         add(root,section("Providers"),0);
         LinearLayout providers=card();
         add(providers,heading("CoolROM",18),4);
-        add(providers,secondary("PS2 · Offline metadata only. Live catalog and download integration unavailable."),8);
-        add(providers,button("Manage catalog sources",v->openRomStore("browse")),0);add(root,providers,8);
+        add(providers,secondary("PS2 · Refresh public catalog; direct disc links only when supported. Live access not verified."),8);
+        add(providers,button("Open CoolROM",v->openRomStore("browse")),0);add(root,providers,8);
         add(root,section("Downloads"),0);
         LinearLayout downloads=card();
         int count=Ps2DiscStore.countExisting(new File(getFilesDir(),"verified-rom-downloads"));
