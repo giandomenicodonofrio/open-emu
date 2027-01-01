@@ -37,7 +37,9 @@ public final class RomCatalogActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         platform=StorePlatform.fromId(state==null?getIntent().getStringExtra("platform"):state.getString("platform"));
-        provider=ProviderRegistry.create(state==null?ProviderRegistry.defaultId(platform):state.getString("provider",ProviderRegistry.defaultId(platform)),platform);
+        String requestedProvider=getIntent().getStringExtra("provider");
+        String initialProvider=CatalogIndexPolicy.provider(requestedProvider)?requestedProvider:ProviderRegistry.defaultId(platform);
+        provider=ProviderRegistry.create(state==null?initialProvider:state.getString("provider",initialProvider),platform);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         int p=(int)(20*getResources().getDisplayMetrics().density);root.setPadding(p,p,p,p);
         root.setBackgroundColor(DesignTokens.BACKGROUND);
@@ -71,6 +73,7 @@ public final class RomCatalogActivity extends Activity {
             startActivityForResult(i,FEED);
         });
         onlineFeed=button(root,"Connect publisher feed",()->connectFeed());
+        button(root,"Search all indexed catalogs",()->startActivity(new Intent(this,StoreSearchActivity.class)));
         search=field(root,"Search games");search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int st,int c,int a){}
             public void onTextChanged(CharSequence s,int st,int b,int c){render();}
@@ -186,6 +189,7 @@ public final class RomCatalogActivity extends Activity {
                 if(!discovered.equals(provider.catalogUrl()))throw new IOException("New category URL layout; parser requires verification");
                 String html=CoolRomAccess.fetch(discovered);
                 List<RomProvider.Entry> parsed=provider.parse(html);
+                StoreCatalogDatabase.index(this,provider,platform,parsed,System.currentTimeMillis());
                 ProviderRegistry.persist(coolFile(),provider,html);
                 runOnUiThread(()->{if(alive()){
                     entries.clear();entries.addAll(parsed);render();
@@ -207,6 +211,7 @@ public final class RomCatalogActivity extends Activity {
                 String html=RomsGamesAccess.fetch(page);
                 List<RomProvider.Entry> parsed=source.parse(html);
                 String following=source.nextPage(html);
+                StoreCatalogDatabase.index(this,source,platform,parsed,System.currentTimeMillis());
                 ProviderRegistry.persist(coolFile(),source,html);
                 runOnUiThread(()->{if(alive()){
                     entries.clear();entries.addAll(parsed);nextPage=following;render();
@@ -420,6 +425,7 @@ public final class RomCatalogActivity extends Activity {
                 try(InputStream in=getContentResolver().openInputStream(uri)){
                     String html=CoolRomProvider.read(in);
                     List<RomProvider.Entry> parsed=provider.parse(html);
+                    StoreCatalogDatabase.index(this,provider,platform,parsed,System.currentTimeMillis());
                     ProviderRegistry.persist(coolFile(),provider,html);
                     String following=provider instanceof RomsGamesProvider?((RomsGamesProvider)provider).nextPage(html):"";
                     runOnUiThread(()->{if(alive()){entries.clear();entries.addAll(parsed);nextPage=following;render();coolStatus.setText("Imported "+ProviderRegistry.label(provider)+" snapshot");setBusy(false);}});

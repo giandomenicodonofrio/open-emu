@@ -8,3 +8,6 @@ javac -d "$work" "$pkg/StorePlatform.java" "$pkg/ConsoleSystem.java" "$pkg/RomHe
 java -cp "$work" io.openemu.mobile.RomProviderSmoke
 
 java -cp "$work" io.openemu.mobile.StoreDownloadQueueSmoke
+
+javac -d "$work" "$pkg/CatalogIndexPolicy.java" "$root/tests/CatalogIndexPolicySmoke.java"
+java -cp "$work" io.openemu.mobile.CatalogIndexPolicySmoke

@@ -6,6 +6,7 @@
     <application android:label="${openEmuLabel}" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/OpenEmuTheme" android:allowBackup="false" android:supportsRtl="true">
         <provider android:name=".OwnedPspProvider" android:authorities="${applicationId}.ownedpsp" android:exported="false" android:grantUriPermissions="false"/>
         <service android:name=".StoreDownloadService" android:exported="false" android:foregroundServiceType="dataSync"/>
+        <activity android:name=".StoreSearchActivity" android:exported="false"/>
         <activity android:name=".StoreDownloadActivity" android:exported="false"/>
         <activity android:name=".RomCatalogActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"/>
         <activity android:name=".Ps2PlayerActivity" android:enabled="${ps2ProbeEnabled}" android:exported="false" android:process=":ps2" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"/>

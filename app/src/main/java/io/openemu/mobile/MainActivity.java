@@ -298,7 +298,8 @@ public final class MainActivity extends Activity {
         LinearLayout browse=card();
         add(browse,heading("Game catalog",20),4);
         add(browse,secondary("Browse ROMsGames and CoolROM by console. Live availability is checked when refreshing."),12);
-        Button browseButton=button("Browse games",v->openRomStore("browse"));ProductUi.primary(browseButton);add(browse,browseButton,0);add(root,browse,12);
+        Button browseButton=button("Search all catalogs",v->startActivityForResult(new Intent(this,StoreSearchActivity.class),7412));ProductUi.primary(browseButton);add(browse,browseButton,8);
+        add(browse,button("Browse games by console",v->openRomStore("browse")),0);add(root,browse,12);
         add(root,section("Browse by system"),0);
         StorePlatform[] platforms=StorePlatform.values();
         for(int i=0;i<platforms.length;i+=2){

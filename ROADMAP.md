@@ -134,8 +134,8 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] Store 0.2.0: discovery/access. Italian homepage MHTML supplied by user (2027-01-01); discovery parser passed local Java test on that page. Distinguishes ROM vs emulator category links; among supported systems PSP and PS2 ROM categories listed. Live robots/catalog access still pending.
 - [ ] Store 0.3.0: multi-system catalog. Eight platform IDs, console-specific parsing, separate caches, Store grid and selector implemented. Refresh now discovers categories from the public homepage before requesting a listed catalog. Snapshot coverage is not live availability; real catalog-page fixtures pending.
 - [ ] Store 0.4.0: catalog scraping, observed pagination and metadata normalization.
-- [ ] Store 0.5.0: SQLite catalog and incremental cache.
-- [ ] Store 0.6.0: global search and filters.
+- [ ] Store 0.5.0: local SQLite metadata index implemented; transactional incremental page merge, provider/platform identity, latest-page HTML cache seeding, bounded retention (10,000 entries per provider/console). Android validation pending.
+- [ ] Store 0.6.0: offline global metadata search implemented with provider/console filters, normalized Unicode title search, debounced worker queries and paginated results. No live search, genre/region filters or full-catalog guarantee; Android validation pending.
 - [ ] Store 0.7.0: details and artwork.
 - [ ] Store 0.8.0: authorized download integration.
 - [ ] Store 0.9.0: download engine 2.0.
@@ -161,3 +161,5 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] Universal Store hardening: PSP size ceiling, ZIP space reserve, cancellation during staging, private PSP canonical path and deletion checks, variant-safe cartridge title metadata. Added synthetic regression assertions; CI and device tests pending.
 
 - [ ] Store queue increment: private bounded persistent queue, service independent of catalog screen, notification and queue UI, explicit retry from start and manual library import. No automatic provider download resolution or unattended restart. Synthetic queue state test added; Android and host tests pending.
+
+- [ ] Store catalog index increment: existing HTML snapshots migrate lazily on search; previously observed pages remain searchable after visiting other pages. Stale metadata is explicitly labeled, not treated as verified availability. No new provider download integration. Host normalization fixture and Android checks pending.
