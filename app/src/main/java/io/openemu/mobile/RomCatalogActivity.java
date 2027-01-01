@@ -79,8 +79,8 @@ public final class RomCatalogActivity extends Activity {
         });
         results=ProductUi.text(this,"",13,DesignTokens.SECONDARY,false);root.addView(results);
         catalogRows=new LinearLayout(this);catalogRows.setOrientation(LinearLayout.VERTICAL);root.addView(catalogRows);
-        root.addView(ProductUi.text(this,"PS2 authorized downloads",20,DesignTokens.TEXT,true));
-        TextView info=new TextView(this);info.setText("CoolROM direct public disc links, when available, require permission and an independently trusted SHA-256. Protected links and archives are unsupported.");root.addView(info);
+        root.addView(ProductUi.text(this,"Authorized downloads for selected console",20,DesignTokens.TEXT,true));
+        TextView info=new TextView(this);info.setText("Use authorized direct HTTPS files or publisher feeds with independently trusted SHA-256. Cartridge ZIPs are supported; PSP and PS2 require direct images. Catalog browsing does not establish download permission.");root.addView(info);
         titleField=field(root,"Game title (optional)");
         url=field(root,"Authorized direct HTTPS URL");url.setSingleLine(true);url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         sha=field(root,"Expected SHA-256");sha.setSingleLine(true);
@@ -91,7 +91,7 @@ public final class RomCatalogActivity extends Activity {
         root.addView(ProductUi.text(this,"Verified downloads",20,DesignTokens.TEXT,true));
         stored=ProductUi.text(this,"",13,DesignTokens.SECONDARY,false);root.addView(stored);
         chooseDownload=button(root,"Select downloaded game",()->chooseStored());
-        addToLibrary=button(root,"Add to PS2 library",()->importSelected());
+        addToLibrary=button(root,"Add to selected console library",()->importSelected());
         export=button(root,"Export verified image",()->{
             if(selected==null)return;
             Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/octet-stream");i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -112,7 +112,7 @@ public final class RomCatalogActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.addView(root);setContentView(scroll);
         if(state!=null){
             String name=state.getString("selected");
-            if(name!=null&&name.matches("[0-9a-f]{64}\\.(iso|chd)")){
+            if(UniversalRomDownload.stored(platform,name)){
                 File f=new File(folder(),name);if(f.isFile())selected=f;
             }
         }
@@ -123,7 +123,8 @@ public final class RomCatalogActivity extends Activity {
                 StorePlatform next=StorePlatform.values()[position];
                 if(next==platform)return;
                 if(busy){platformPicker.setSelection(platform.ordinal());return;}
-                platform=next;provider=ProviderRegistry.create(ProviderRegistry.defaultId(next),next);
+                platform=next;selected=null;restoreLatest();titleField.setText("");url.setText("");sha.setText("");rights.setChecked(false);
+                provider=ProviderRegistry.create(ProviderRegistry.defaultId(next),next);
                 providerPicker.setSelection(ProviderRegistry.ROMS.equals(provider.id())?0:1);
                 entries.clear();nextPage="";updateCoverage();
                 coolStatus.setText("No cached "+platform.label+" catalog; refresh to check availability.");
@@ -234,7 +235,7 @@ public final class RomCatalogActivity extends Activity {
         if(busy)return;
         if(!"PS2".equals(entry.platform)){
             new android.app.AlertDialog.Builder(this).setTitle(entry.title)
-                .setMessage(platform.label+" · CoolROM metadata\nAuthorized download and library routing for this console are not implemented yet.")
+                .setMessage(platform.label+" · CoolROM metadata\nUse an authorized publisher feed or direct file for this console. The provider-specific download link is not verified.")
                 .setPositiveButton("Close",null).show();return;
         }
         new android.app.AlertDialog.Builder(this).setTitle(entry.title)
@@ -292,7 +293,7 @@ public final class RomCatalogActivity extends Activity {
         });
     }
     private void chooseStored(){
-        File[] list=folder().listFiles((dir,name)->name.matches("[0-9a-f]{64}\\.(iso|chd)")&&new File(dir,name).isFile());
+        File[] list=folder().listFiles((dir,name)->UniversalRomDownload.stored(platform,name)&&new File(dir,name).isFile());
         if(list==null||list.length==0)return;
         Arrays.sort(list,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
         String[] labels=new String[list.length];
@@ -318,23 +319,34 @@ public final class RomCatalogActivity extends Activity {
         }finally{if(tmp.exists())tmp.delete();}
     }
     private void importSelected(){
-        if(busy||selected==null||!BuildConfig.EXPERIMENTAL_PS2)return;
-        File source=selected;String label=downloadTitle(source);
-        setBusy(true);status.setText("Verifying and moving game into PS2 library…");
+        if(busy||selected==null||!canImport())return;
+        File source=selected;String label=downloadTitle(source);StorePlatform target=platform;
+        setBusy(true);status.setText("Verifying and importing into "+target.label+" library…");
         job=worker.submit(()->{
             try{
-                File base=new File(getFilesDir(),"ps2-diagnostic");
-                File disc=new Ps2DiscStore(base).adoptVerified(source,label);
-                new File(folder(),source.getName()+".title").delete();
-                runOnUiThread(()->{if(alive()){selected=null;restoreLatest();status.setText("Added to PS2 library: "+label);setBusy(false);}});
+                if(target==StorePlatform.PS2){
+                    new Ps2DiscStore(new File(getFilesDir(),"ps2-diagnostic")).adoptVerified(source,label);
+                }else if(target==StorePlatform.PSP){
+                    new PspLinks(this).addOwned(source,label);
+                }else{
+                    File game=UniversalRomDownload.installCartridge(getFilesDir(),target,source);
+                    String id=game.getName().substring(0,64);
+                    android.content.SharedPreferences prefs=getSharedPreferences("MainActivity",MODE_PRIVATE);
+                    if(!prefs.contains("name_"+id)&&!prefs.edit().putString("name_"+id,label).commit())
+                        throw new IOException("Game installed, but title could not be saved");
+                    source.delete();
+                }
+                if(!source.exists())new File(folder(),source.getName()+".title").delete();
+                runOnUiThread(()->{if(alive()){selected=null;restoreLatest();status.setText("Added to "+target.label+" library: "+label);setBusy(false);}});
             }catch(Exception e){runOnUiThread(()->{if(alive()){status.setText("Import failed: "+e.getMessage());setBusy(false);}});}
         });
     }
+    private boolean canImport(){return platform==StorePlatform.PS2?BuildConfig.EXPERIMENTAL_PS2:platform==StorePlatform.PSP?BuildConfig.EMBEDDED_PSP:true;}
     private void restoreLatest(){
-        File[] files=folder().listFiles((dir,name)->name.matches("[0-9a-f]{64}\\.(iso|chd)"));
+        File[] files=folder().listFiles((dir,name)->UniversalRomDownload.stored(platform,name)&&new File(dir,name).isFile());
         if(files!=null)for(File f:files)if(selected==null||f.lastModified()>selected.lastModified())selected=f;
     }
-    private File folder(){return new File(getFilesDir(),"verified-rom-downloads");}
+    private File folder(){return UniversalRomDownload.folder(getFilesDir(),platform);}
     private Button button(LinearLayout root,String text,Runnable action){Button b=ProductUi.button(this,text,v->action.run());LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=ProductUi.dp(this,8);root.addView(b,lp);return b;}
     private EditText field(LinearLayout root,String hint){EditText e=new EditText(this);e.setHint(hint);root.addView(e);return e;}
     private boolean alive(){return !isFinishing()&&!isDestroyed();}
@@ -342,7 +354,8 @@ public final class RomCatalogActivity extends Activity {
         busy=b;platformPicker.setEnabled(!b);providerPicker.setEnabled(!b);nextPageButton.setEnabled(!b&&provider instanceof RomsGamesProvider&&!nextPage.isEmpty());load.setEnabled(!b);loadFeed.setEnabled(!b);onlineFeed.setEnabled(!b);refreshCool.setEnabled(!b);download.setEnabled(!b);
         export.setEnabled(!b&&selected!=null);remove.setEnabled(!b&&selected!=null);
         chooseDownload.setEnabled(!b&&selected!=null);
-        addToLibrary.setEnabled(!b&&selected!=null&&BuildConfig.EXPERIMENTAL_PS2);
+        addToLibrary.setEnabled(!b&&selected!=null&&canImport());
+        addToLibrary.setText("Add to "+platform.label+" library");
         cancel.setEnabled(false);
         stored.setText(selected==null?"No verified downloads":downloadTitle(selected)+" · "+(selected.length()/1048576)+" MiB");
     }
@@ -350,10 +363,10 @@ public final class RomCatalogActivity extends Activity {
         if(results==null||catalogRows==null)return;
         String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
         catalogRows.removeAllViews();int matches=0;
-        for(AuthorizedRomFeed.Entry e:feedEntries)if(platform==StorePlatform.PS2&&e.title.toLowerCase(Locale.ROOT).contains(q)){
+        for(AuthorizedRomFeed.Entry e:feedEntries)if(platform==e.platform&&e.title.toLowerCase(Locale.ROOT).contains(q)){
             matches++;
             if(matches<=100){
-                Button item=button(catalogRows,e.title+" · PS2",()->{
+                Button item=button(catalogRows,e.title+" · "+e.platform.name(),()->{
                     if(busy)return;
                     titleField.setText(e.title);url.setText(e.url);sha.setText(e.sha);rights.setChecked(false);
                     status.setText("Publisher-declared terms: "+e.license+". Verify permission before downloading.");
@@ -372,7 +385,7 @@ public final class RomCatalogActivity extends Activity {
         if(busy)return;
         if(!rights.isChecked()){status.setText("Confirm download permission first.");return;}
         String link=url.getText().toString().trim(),hash=sha.getText().toString().trim(),label=titleField.getText().toString();
-        try{AuthorizedRomDownload.validate(link,hash);}catch(IOException e){status.setText(e.getMessage());return;}
+        try{UniversalRomDownload.validate(platform,link,hash);}catch(IOException e){status.setText(e.getMessage());return;}
         cancelRequested=false;setBusy(true);cancel.setEnabled(true);status.setText("Downloading image…");
         job=worker.submit(()->{
             downloadThread=Thread.currentThread();
@@ -380,11 +393,12 @@ public final class RomCatalogActivity extends Activity {
                 if(cancelRequested)throw new InterruptedIOException("Download cancelled");
                 java.net.URI requested=java.net.URI.create(link);
                 if("coolrom.com".equalsIgnoreCase(requested.getHost())||"www.coolrom.com".equalsIgnoreCase(requested.getHost()))CoolRomAccess.checkAllowed(link);
+                if("www.romsgames.net".equalsIgnoreCase(requested.getHost())||"romsgames.net".equalsIgnoreCase(requested.getHost()))throw new IOException("Direct ROMsGames file distribution is not verified. Use an authorized publisher feed or file source.");
                 if(cancelRequested)throw new InterruptedIOException("Download cancelled");
-                File f=AuthorizedRomDownload.download(link,hash,folder(),(n,total)->runOnUiThread(()->{
+                File f=UniversalRomDownload.download(platform,link,hash,folder(),(n,total)->runOnUiThread(()->{
                     if(alive())status.setText("Received "+(n/1048576)+" MiB"+(total>0?" / "+(total/1048576)+" MiB":""));
                 }));
-                String message="Verified download ready. Add to PS2 library or export.";
+                String message="Verified download ready. Add to selected console library or export.";
                 try{rememberTitle(f,label);}catch(IOException e){message="Verified download ready; title could not be saved.";}
                 final String result=message;
                 runOnUiThread(()->{if(alive()){selected=f;status.setText(result);setBusy(false);}});

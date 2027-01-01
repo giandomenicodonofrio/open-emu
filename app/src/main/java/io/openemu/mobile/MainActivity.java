@@ -322,9 +322,9 @@ public final class MainActivity extends Activity {
         add(rg,secondary("Eight console categories observed in homepage snapshot. GBA card layout verified from saved HTML. Live access pending."),0);add(root,rg,8);
         add(root,section("Downloads"),0);
         LinearLayout downloads=card();
-        int count=Ps2DiscStore.countExisting(new File(getFilesDir(),"verified-rom-downloads"));
+        int count=UniversalRomDownload.count(getFilesDir());
         add(downloads,heading(count+" verified "+(count==1?"image":"images"),18),4);
-        add(downloads,secondary("Download from authorized direct HTTPS links or imported provider feeds. Add verified discs to the PS2 library."),8);
+        add(downloads,secondary("Download authorized direct files or publisher feeds for all eight consoles. Import into the selected library."),8);
         add(downloads,button("Manage downloads",v->openRomStore("downloads")),0);add(root,downloads,8);
         browsePage(root,4);
     }
@@ -788,7 +788,7 @@ public final class MainActivity extends Activity {
             intent.putExtra("pspSkip",getPreferences(0).getInt("psp_skip_"+game.id,0));
             intent.putExtra("pspScale",getPreferences(0).getInt("psp_scale_"+game.id,1));
             intent.putExtra(MotionUi.PREFERENCE,getPreferences(0).getBoolean(MotionUi.PREFERENCE,false));
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if(OwnedPspProvider.resolve(this,game.uri)==null)intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(intent);psp.launched(game);refreshHomeAfterPsp=home;refreshPspDetails=isDetail(game)?game.id:null;renderGames();
         }catch(Exception e){toast("Cannot open PSP player: "+e.getMessage());}
     }

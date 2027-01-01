@@ -24,11 +24,15 @@ final class AuthorizedRomDownload {
     }
     static File download(String url,String sha,File dir,Progress progress)throws IOException {
         String ext=validate(url,sha);
+        return transfer(url,sha,dir,ext,LIMIT,f->verifyHeader(f,ext),progress);
+    }
+    interface Verifier { void verify(File file)throws IOException; }
+    static File transfer(String url,String sha,File dir,String ext,long limit,Verifier verifier,Progress progress)throws IOException {
         if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Download cancelled");
         sha=sha.toLowerCase(Locale.ROOT);
         if(!dir.isDirectory()&&!dir.mkdirs()&&!dir.isDirectory())throw new IOException("Cannot create download directory");
         File target=new File(dir,sha+"."+ext);
-        if(target.isFile()&&hash(target).equals(sha)){verifyHeader(target,ext);return target;}
+        if(target.isFile()&&hash(target).equals(sha)){verifier.verify(target);return target;}
         File tmp=File.createTempFile("rom-",".part",dir);
         HttpsURLConnection conn=null;
         try{
@@ -46,7 +50,7 @@ final class AuthorizedRomDownload {
             long expected=-1;
             String len=conn.getHeaderField("Content-Length");
             if(len!=null)try{expected=Long.parseLong(len);}catch(NumberFormatException e){throw new IOException("Invalid content length");}
-            if(expected==0||expected>LIMIT||expected>dir.getUsableSpace()-RESERVE)throw new IOException("File too large or insufficient space");
+            if(expected==0||expected>limit||expected>dir.getUsableSpace()-RESERVE)throw new IOException("File too large or insufficient space");
             MessageDigest digest=digest();
             long count=0,last=0;
             try(InputStream in=conn.getInputStream();FileOutputStream out=new FileOutputStream(tmp)){
@@ -54,7 +58,7 @@ final class AuthorizedRomDownload {
                 while((n=in.read(b))!=-1){
                     if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Download cancelled");
                     if(n==0)continue;
-                    if(n>LIMIT-count||dir.getUsableSpace()<RESERVE+n)throw new IOException("Download limit or storage reserve reached");
+                    if(n>limit-count||dir.getUsableSpace()<RESERVE+n)throw new IOException("Download limit or storage reserve reached");
                     out.write(b,0,n);digest.update(b,0,n);count+=n;
                     if(count-last>=4*1024*1024){progress.bytes(count,expected);last=count;}
                 }
@@ -63,7 +67,7 @@ final class AuthorizedRomDownload {
             if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Download cancelled");
             if(expected>=0&&count!=expected)throw new IOException("Incomplete download");
             if(!hex(digest.digest()).equals(sha))throw new IOException("SHA-256 mismatch");
-            verifyHeader(tmp,ext);
+            verifier.verify(tmp);
             if(!tmp.renameTo(target))throw new IOException("Cannot commit verified download");
             progress.bytes(count,count);
             return target;

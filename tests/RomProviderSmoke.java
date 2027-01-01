@@ -6,6 +6,7 @@ import java.util.List;
 
 public final class RomProviderSmoke {
     static void check(boolean b){if(!b)throw new AssertionError();}
+    static void deleteTree(File f){File[] children=f.listFiles();if(children!=null)for(File c:children)deleteTree(c);f.delete();}
     public static void main(String[] args)throws Exception{
         // Synthetic fixture reproducing the category link shapes observed in
         // the Italian homepage snapshot on 2027-01-01, not the site's content.
@@ -79,9 +80,19 @@ public final class RomProviderSmoke {
         String row="Demo\tPS2\thttps://example.org/demo.iso\t"+hash+"\tHomebrew license";
         String feed=AuthorizedRomFeed.HEADER+"\n"+row+"\n"+row+"\n";
         check(AuthorizedRomFeed.parse(feed).size()==1);
-        for(String invalid:new String[]{feed.replace("https:","http:"),feed.replace("\tPS2\t","\tPSP\t"),feed.replace(hash,"bad")}){
+        for(String invalid:new String[]{feed.replace("https:","http:"),feed.replace("\tPS2\t","\tUNKNOWN\t"),feed.replace(hash,"bad")}){
             try{AuthorizedRomFeed.parse(invalid);throw new AssertionError();}catch(IOException expected){}
         }
+        String[] extensions={"gb","gbc","gba","nds","nes","sfc","cso","chd"};
+        StringBuilder all=new StringBuilder(AuthorizedRomFeed.HEADER+"\n");
+        int idx=0;
+        for(StorePlatform system:StorePlatform.values()){
+            String ext=extensions[idx++];
+            check(UniversalRomDownload.validate(system,"https://example.org/demo."+ext,hash).equals(ext));
+            all.append("Demo\t").append(system.name()).append("\thttps://example.org/demo.").append(ext).append("\t").append(hash).append("\tHomebrew license\n");
+        }
+        check(AuthorizedRomFeed.parse(all.toString()).size()==8);
+        try{UniversalRomDownload.validate(StorePlatform.GBA,"https://example.org/demo.iso",hash);throw new AssertionError();}catch(IOException expected){}
         File dir=Files.createTempDirectory("rom-feed").toFile();
         File stored=new File(dir,"feed.tsv");
         try{
@@ -94,6 +105,28 @@ public final class RomProviderSmoke {
             AuthorizedRomDownload.verifyHeader(f,"iso");
             try{AuthorizedRomDownload.verifyHeader(f,"chd");throw new AssertionError();}catch(IOException expected){}
         }finally{f.delete();}
+        File root=Files.createTempDirectory("store-import").toFile();
+        try{
+            byte[] gba=new byte[1024];gba[0xb2]=(byte)0x96;
+            int checksum=0;for(int i=0xa0;i<=0xbc;i++)checksum-=gba[i]&255;
+            gba[0xbd]=(byte)(checksum-0x19);
+            File folder=UniversalRomDownload.folder(root,StorePlatform.GBA);check(folder.mkdirs());
+            File tmp=new File(folder,"fixture.tmp");
+            try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(new FileOutputStream(tmp))){
+                zip.putNextEntry(new java.util.zip.ZipEntry("../synthetic.gba"));zip.write(gba);zip.closeEntry();
+            }
+            File archive=new File(folder,AuthorizedRomDownload.hash(tmp)+".zip");check(tmp.renameTo(archive));
+            UniversalRomDownload.screen(StorePlatform.GBA,archive,"zip");
+            try{UniversalRomDownload.screen(StorePlatform.GB,archive,"zip");throw new AssertionError();}catch(IOException expected){}
+            check(UniversalRomDownload.count(root)==1);
+            File installed=UniversalRomDownload.installCartridge(root,StorePlatform.GBA,archive);
+            check(installed.getParentFile().equals(new File(root,"roms/gba")));
+            check(installed.length()==gba.length&&archive.isFile());
+            check(UniversalRomDownload.installCartridge(root,StorePlatform.GBA,archive).equals(installed));
+            check(!new File(root,"synthetic.gba").exists());
+            try(FileOutputStream out=new FileOutputStream(archive)){out.write(gba);}
+            try{UniversalRomDownload.installCartridge(root,StorePlatform.GBA,archive);throw new AssertionError();}catch(IOException expected){}
+        }finally{deleteTree(root);}
         System.out.println("ROM catalog/authorized download fixture passed");
     }
 }

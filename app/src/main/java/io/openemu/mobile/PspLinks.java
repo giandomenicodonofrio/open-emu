@@ -31,7 +31,24 @@ final class PspLinks {
         if(!prefs.edit().putString("uri_"+id,uri.toString()).putString("name_"+id,name).commit())throw new IOException("Cannot store PSP library entry");
         return true;
     }
+    boolean addOwned(File source,String title)throws IOException{
+        if(!UniversalRomDownload.stored(StorePlatform.PSP,source.getName())||!AuthorizedRomDownload.hash(source).equals(source.getName().substring(0,64)))throw new IOException("PSP download integrity mismatch");
+        UniversalRomDownload.screen(StorePlatform.PSP,source,PspFormat.extension(source.getName()));
+        Uri uri=OwnedPspProvider.uri(context,source.getName());File dest=OwnedPspProvider.resolve(context,uri);
+        File dir=dest.getParentFile();if(!dir.isDirectory()&&!dir.mkdirs()&&!dir.isDirectory())throw new IOException("Cannot create PSP storage");
+        String id=key(uri);boolean moved=false;
+        if(dest.exists()){
+            if(!dest.isFile()||!AuthorizedRomDownload.hash(dest).equals(source.getName().substring(0,64)))throw new IOException("Existing PSP image integrity mismatch");
+        }else{if(!source.renameTo(dest))throw new IOException("Cannot store PSP image");moved=true;}
+        String name=title.replaceAll("[\\p{Cntrl}]"," ").trim();if(name.isEmpty())name=source.getName();
+        String ext=PspFormat.extension(source.getName());if(!PspFormat.extension(name).equals(ext))name+="."+ext;
+        if(!prefs.edit().putString("uri_"+id,uri.toString()).putString("name_"+id,name).commit()){
+            if(moved)dest.renameTo(source);throw new IOException("Cannot register PSP library image");
+        }
+        if(!moved)source.delete();return true;
+    }
     boolean hasGrant(Uri uri){
+        File owned=OwnedPspProvider.resolve(context,uri);if(owned!=null)return owned.isFile();
         for(UriPermission grant:context.getContentResolver().getPersistedUriPermissions())if(grant.isReadPermission()&&grant.getUri().equals(uri))return true;
         return false;
     }
@@ -48,6 +65,8 @@ final class PspLinks {
     void favorite(Game game){prefs.edit().putBoolean("favorite_"+game.id,!game.favorite).apply();}
     void remove(Game game){
         prefs.edit().remove("uri_"+game.id).remove("name_"+game.id).remove("favorite_"+game.id).remove("recent_"+game.id).apply();
+        File owned=OwnedPspProvider.resolve(context,game.uri);
+        if(owned!=null){owned.delete();return;}
         try{context.getContentResolver().releasePersistableUriPermission(game.uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(SecurityException ignored){}
     }
     void launched(Game game){prefs.edit().putLong("recent_"+game.id,System.currentTimeMillis()).apply();}

@@ -10,7 +10,8 @@ final class AuthorizedRomFeed {
     static final String HEADER="openemu-rom-feed-v1";
     static final class Entry {
         final String title,url,sha,license;
-        Entry(String title,String url,String sha,String license){this.title=title;this.url=url;this.sha=sha;this.license=license;}
+        final StorePlatform platform;
+        Entry(String title,String url,String sha,String license,StorePlatform platform){this.title=title;this.url=url;this.sha=sha;this.license=license;this.platform=platform;}
     }
     static String read(InputStream in)throws IOException{
         if(in==null)throw new IOException("Cannot open feed");
@@ -30,14 +31,17 @@ final class AuthorizedRomFeed {
         for(int i=1;i<lines.length;i++){
             if(lines[i].trim().isEmpty())continue;
             String[] f=lines[i].split("\\t",-1);
-            if(f.length!=5||!f[1].equals("PS2")||f[0].trim().isEmpty()||f[0].length()>180||
+            if(f.length!=5||f[0].trim().isEmpty()||f[0].length()>180||
                 f[3].length()!=64||f[4].trim().isEmpty()||f[4].length()>240||
                 f[0].matches(".*[\\p{Cntrl}].*")||f[4].matches(".*[\\p{Cntrl}].*"))
                 throw new IOException("Invalid feed row "+(i+1));
-            String ext=AuthorizedRomDownload.validate(f[2],f[3]);
+            StorePlatform platform;
+            try{platform=StorePlatform.valueOf(f[1]);}catch(IllegalArgumentException ex){throw new IOException("Invalid feed console at row "+(i+1));}
+            String ext=UniversalRomDownload.validate(platform,f[2],f[3]);
             String sha=f[3].toLowerCase(Locale.ROOT);
-            if(entries.size()>=MAX_ENTRIES&&!entries.containsKey(sha+"."+ext))throw new IOException("Too many feed entries");
-            if(!entries.containsKey(sha+"."+ext))entries.put(sha+"."+ext,new Entry(f[0],f[2],sha,f[4]));
+            String key=platform.name()+":"+sha+"."+ext;
+            if(entries.size()>=MAX_ENTRIES&&!entries.containsKey(key))throw new IOException("Too many feed entries");
+            if(!entries.containsKey(key))entries.put(key,new Entry(f[0],f[2],sha,f[4],platform));
         }
         return new ArrayList<>(entries.values());
     }
