@@ -103,8 +103,8 @@ fail:
 bool oe_ps2_gl_open(ANativeWindow *window,char *error,size_t size) {
     return open_context(window,false,error,size);
 }
-bool oe_ps2_gl_open_play(char *error,size_t size) {
-    return open_context(NULL,true,error,size);
+bool oe_ps2_gl_open_play(ANativeWindow *window,char *error,size_t size) {
+    return open_context(window,true,error,size);
 }
 bool oe_ps2_gl_negotiate(struct retro_hw_render_callback *r) {
     if(!r||context==EGL_NO_CONTEXT||accepted||!r->context_reset||!r->context_destroy||r->stencil) return false;

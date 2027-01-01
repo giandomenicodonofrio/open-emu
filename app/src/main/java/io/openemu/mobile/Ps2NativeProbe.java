@@ -36,6 +36,18 @@ final class Ps2NativeProbe {
         System.loadLibrary("openemu_ps2_probe_jni");
         return nativeBootPlay(library.getAbsolutePath(),root.getAbsolutePath(),game.getAbsolutePath());
     }
+    private static native String nativePlayHle(String library,String root,String game,android.view.Surface surface,long token);
+    static String playHle(Context context,String disc,android.view.Surface surface,long token)throws IOException{
+        if(!BuildConfig.DEBUG||!BuildConfig.EXPERIMENTAL_PS2||!playBundled(context))throw new IOException("Play! experimental bundle not installed");
+        if(Build.VERSION.SDK_INT<28||!Process.is64Bit()||!Arrays.asList(Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a"))
+            throw new IOException("Play! requires ARM64 and Android 9+");
+        if(surface==null||!surface.isValid()||token<=0)throw new IOException("Play! surface unavailable");
+        File library=Ps2CoreManager.coreLibrary(new File(context.getApplicationInfo().nativeLibraryDir),Ps2CoreManager.Core.PLAY);
+        File game=new Ps2DiscStore(base(context)).resolve(disc);
+        File root=Ps2CoreManager.playRoot(context.getFilesDir());
+        System.loadLibrary("openemu_ps2_probe_jni");
+        return nativePlayHle(library.getAbsolutePath(),root.getAbsolutePath(),game.getAbsolutePath(),surface,token);
+    }
     static String initialize(Context context) throws IOException { return prepare(context,null,null,0); }
     static String play(Context context,File game,android.view.Surface surface,long token)throws IOException {
         return prepare(context,game,surface,token);

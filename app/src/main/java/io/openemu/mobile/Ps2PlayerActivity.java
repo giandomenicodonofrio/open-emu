@@ -16,7 +16,7 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
     private Button start;
     private TextView status;
     private long token;
-    private boolean ready, running;
+    private boolean ready, running, hle;
     private int buttons,lx,ly,rx,ry;
     private int physicalButtons,hatButtons,triggerButtons,plx,ply,prx,pry,deviceId=-1;
     private Button quickSave,quickLoad;
@@ -39,12 +39,16 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         if(!BuildConfig.DEBUG||!BuildConfig.EXPERIMENTAL_PS2){finish();return;}
+        String core=getIntent().getStringExtra("core");
+        if(core!=null&&!core.equals("armsx2")&&!core.equals("play")){finish();return;}
+        hle="play".equals(core);
+        if(hle&&!Ps2NativeProbe.playBundled(this)){finish();return;}
         disc=getIntent().getStringExtra("disc");
         if(disc==null||!disc.matches("[0-9a-f]{64}\\.(iso|chd)")){finish();return;}
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout root=column(); root.setBackgroundColor(Color.BLACK);
         LinearLayout top=row();top.setGravity(Gravity.CENTER_VERTICAL);
-        status=new TextView(this);status.setTextColor(Color.WHITE);status.setText("PS2 · Experimental GLES player");
+        status=new TextView(this);status.setTextColor(Color.WHITE);status.setText(hle?"Play! · HLE experimental player":"ARMSX2 · Experimental GLES player");
         top.addView(status,new LinearLayout.LayoutParams(0,dp(44),1));
         start=new Button(this);start.setText("Start");start.setEnabled(false);
         start.setOnClickListener(v->{if(running)stop();else launch();});
@@ -63,6 +67,7 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
         tools.addView(quickSave,new LinearLayout.LayoutParams(0,dp(40),1));
         tools.addView(quickLoad,new LinearLayout.LayoutParams(0,dp(40),1));
         root.addView(tools);
+        if(hle)tools.setVisibility(View.GONE);
         LinearLayout center=row();center.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout left=column(),right=column();
         left.setGravity(Gravity.CENTER);right.setGravity(Gravity.CENTER);
@@ -113,13 +118,16 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
         running=true;token=SEQUENCE.incrementAndGet();
         final long session=token;final Surface surface=video.getHolder().getSurface();
         final android.content.Context app=getApplicationContext();
-        resetInput();quickSave.setEnabled(true);quickLoad.setEnabled(true);start.setText("Stop");status.setText("Preparing BIOS, resources and game…");
+        resetInput();quickSave.setEnabled(!hle);quickLoad.setEnabled(!hle);start.setText("Stop");status.setText(hle?"Preparing Play! HLE (no BIOS)…":"Preparing BIOS, resources and game…");
         Ps2NativeProbe.WORKER.execute(()->{
             String result;
             try{
-                File game=new Ps2DiscStore(Ps2NativeProbe.base(app)).resolve(disc);
-                runOnUiThread(()->{if(!isDestroyed()&&token==session&&running)status.setText("PS2 · Starting (experimental)");});
-                result=Ps2NativeProbe.play(app,game,surface,session);
+                runOnUiThread(()->{if(!isDestroyed()&&token==session&&running)status.setText(hle?"Play! · Starting HLE":"ARMSX2 · Starting (experimental)");});
+                if(hle)result=Ps2NativeProbe.playHle(app,disc,surface,session);
+                else{
+                    File game=new Ps2DiscStore(Ps2NativeProbe.base(app)).resolve(disc);
+                    result=Ps2NativeProbe.play(app,game,surface,session);
+                }
             }catch(Exception|LinkageError e){result="PS2 failed: "+e.getMessage();}
             final String message=result;
             runOnUiThread(()->{
@@ -130,7 +138,7 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
         });
     }
     private void state(boolean load){
-        if(!running||statePending)return;
+        if(hle||!running||statePending)return;
         if(!Ps2NativeProbe.requestState(token,load)){
             status.setText("State unavailable: wait for the first rendered frame");return;
         }

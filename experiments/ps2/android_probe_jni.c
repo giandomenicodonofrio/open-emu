@@ -133,3 +133,31 @@ done:
     }
     return (*env)->NewStringUTF(env,report);
 }
+
+JNIEXPORT jstring JNICALL
+Java_io_openemu_mobile_Ps2NativeProbe_nativePlayHle(JNIEnv *env,jclass type,jstring library,
+        jstring root,jstring game,jobject surface,jlong token) {
+    (void)type;
+    const char *l=NULL,*r=NULL,*g=NULL;
+    ANativeWindow *window=NULL;
+    char report[512]="Invalid Play! player arguments";
+    int status=1;
+    if(!library||!root||!game||!surface||token<=0)goto done;
+    l=(*env)->GetStringUTFChars(env,library,NULL);if(!l)goto done;
+    r=(*env)->GetStringUTFChars(env,root,NULL);if(!r)goto done;
+    g=(*env)->GetStringUTFChars(env,game,NULL);if(!g)goto done;
+    window=ANativeWindow_fromSurface(env,surface);if(!window)goto done;
+    status=oe_play_session(l,r,g,window,(uint64_t)token,report,sizeof(report));
+done:
+    if(window)ANativeWindow_release(window);
+    if(g)(*env)->ReleaseStringUTFChars(env,game,g);
+    if(r)(*env)->ReleaseStringUTFChars(env,root,r);
+    if(l)(*env)->ReleaseStringUTFChars(env,library,l);
+    if((*env)->ExceptionCheck(env))return NULL;
+    if(status){
+        jclass exception=(*env)->FindClass(env,"java/lang/IllegalStateException");
+        if(exception)(*env)->ThrowNew(env,exception,report);
+        return NULL;
+    }
+    return (*env)->NewStringUTF(env,report);
+}

@@ -13,6 +13,8 @@
 #include <sys/stat.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <time.h>
+#include <errno.h>
 #ifdef __ANDROID__
 #include <android/log.h>
 #include "gles_boot.h"
@@ -83,19 +85,19 @@ static bool stopped(uint64_t token) { return token&&atomic_load(&stopped_token)>
 static void audio_close(void) {
     if(audio_stream) { AAudioStream_requestStop(audio_stream); AAudioStream_close(audio_stream); audio_stream=NULL; }
 }
-static void audio_open(void) {
+static void audio_open(int sample_rate) {
     AAudioStreamBuilder *builder=NULL;
     audio_written=0;
     if(AAudio_createStreamBuilder(&builder)!=AAUDIO_OK) return;
     AAudioStreamBuilder_setDirection(builder,AAUDIO_DIRECTION_OUTPUT);
     AAudioStreamBuilder_setFormat(builder,AAUDIO_FORMAT_PCM_I16);
     AAudioStreamBuilder_setChannelCount(builder,2);
-    AAudioStreamBuilder_setSampleRate(builder,48000);
+    AAudioStreamBuilder_setSampleRate(builder,sample_rate);
     AAudioStreamBuilder_setPerformanceMode(builder,AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
     aaudio_result_t result=AAudioStreamBuilder_openStream(builder,&audio_stream);
     AAudioStreamBuilder_delete(builder);
     if(result!=AAUDIO_OK||!audio_stream) { audio_stream=NULL; return; }
-    if(AAudioStream_getSampleRate(audio_stream)!=48000||
+    if(AAudioStream_getSampleRate(audio_stream)!=sample_rate||
        AAudioStream_getChannelCount(audio_stream)!=2||
        AAudioStream_getFormat(audio_stream)!=AAUDIO_FORMAT_PCM_I16||
        AAudioStream_requestStart(audio_stream)!=AAUDIO_OK) audio_close();
@@ -291,7 +293,7 @@ static int run_probe(const char *library, const char *system, const char *save,
         } else {
             oe_ps2_gl_reset();
             core.retro_set_controller_port_device(0,RETRO_DEVICE_JOYPAD);
-            if(token) audio_open();
+            if(token) audio_open(48000);
             unsigned runs=0;
             while((token||runs<budget)&&!stopped(token)&&!atomic_load(&fe.shutdown)&&!oe_ps2_gl_failed()) {
                 core.retro_run(); ++runs;
@@ -370,13 +372,35 @@ int oe_ps2_play(const char *library,const char *system,const char *save,const ch
  * state or memory cards. Play! obtains Android personal data via EXTERNAL_STORAGE
  * at retro_init; scope the environment override to this serialized PS2 process.
  * A blocking upstream retro_run/deinit is not a wall-clock bounded operation. */
-int oe_play_boot_probe(const char *library,const char *private_root,const char *game,
-                       unsigned budget,char *result,size_t size) {
+/* Monotonic nominal frame deadlines. Drop accumulated debt after a stall,
+ * rather than running a burst of frames. Stop is sampled while waiting. */
+static int64_t play_now_ns(void){
+    struct timespec ts;
+    if(clock_gettime(CLOCK_MONOTONIC,&ts))return -1;
+    return (int64_t)ts.tv_sec*1000000000LL+ts.tv_nsec;
+}
+static void play_pace(int64_t *deadline,int64_t period,uint64_t token){
+    int64_t now=play_now_ns();
+    if(now<0){*deadline=0;return;}
+    if(*deadline<=0)*deadline=now;
+    *deadline+=period;
+    if(now>*deadline+period){*deadline=now;return;}
+    while(now<*deadline&&!stopped(token)){
+        int64_t delay=*deadline-now;
+        if(delay>5000000LL)delay=5000000LL;
+        struct timespec wait={.tv_sec=0,.tv_nsec=(long)delay};
+        if(nanosleep(&wait,NULL)&&errno!=EINTR)break;
+        now=play_now_ns();if(now<0)break;
+    }
+}
+static int run_play(const char *library,const char *private_root,const char *game,
+                    unsigned budget,ANativeWindow *window,uint64_t token,char *result,size_t size) {
     if(!result||!size)return 1;
     struct stat st;
     const char *ext=game?strrchr(game,'.'):NULL;
     if(!directory(private_root)||!game||game[0]!='/'||stat(game,&st)||!S_ISREG(st.st_mode)||
-       !ext||(strcmp(ext,".iso")&&strcmp(ext,".chd"))||budget<1||budget>600){
+       !ext||(strcmp(ext,".iso")&&strcmp(ext,".chd"))||
+       (token?(!window||budget!=0):(window||budget<1||budget>600))){
         snprintf(result,size,"Expected private Play! directory, ISO/CHD and bounded boot budget");return 1;
     }
     if(pthread_mutex_trylock(&gate)){snprintf(result,size,"PS2 diagnostic already running");return 1;}
@@ -386,14 +410,20 @@ int oe_play_boot_probe(const char *library,const char *private_root,const char *
     char *old=previous?strdup(previous):NULL;
     bool changed=false,initialized=false,loaded=false;
     unsigned runs=0,frames=0;
+    bool started_audio=false;
+    if(stopped(token)){snprintf(result,size,"Play! session cancelled");status=0;goto done_play;}
     if(previous&&!old){snprintf(result,size,"Cannot preserve storage environment");goto done_play;}
     if(setenv("EXTERNAL_STORAGE",private_root,1)){snprintf(result,size,"Cannot configure Play! storage");goto done_play;}
     changed=true;
     if(oe_ps2_open_kind(&core,library,OE_PS2_PLAY,result,size))goto done_play;
-    if(!oe_ps2_gl_open_play(result,size))goto done_play;
+    if(!oe_ps2_gl_open_play(window,result,size))goto done_play;
     fe.boot=true;fe.play_hle=true;fe.system=private_root;fe.save=private_root;fe.count=0;fe.audio_frames=0;
     atomic_store(&fe.shutdown,false);atomic_store(&fe.calls,0);atomic_store(&fe.rejected,0);
-    atomic_store(&active_token,0);
+    atomic_store(&state_ready,false);atomic_store(&state_command,0);
+    atomic_store(&pad_buttons,0);
+    for(unsigned i=0;i<4;i++)atomic_store(&axes[i],0);
+    atomic_store(&active_token,token);
+    audio_written=0;
     core.retro_set_environment(environment);
     core.retro_set_video_refresh(video);
     core.retro_set_audio_sample(audio);
@@ -407,14 +437,28 @@ int oe_play_boot_probe(const char *library,const char *private_root,const char *
     if(!oe_ps2_gl_accepted()){snprintf(result,size,"Play! GLES 3.2 depth context not accepted");goto done_play;}
     oe_ps2_gl_reset();
     core.retro_set_controller_port_device(0,RETRO_DEVICE_JOYPAD);
-    while(runs<budget&&!atomic_load(&fe.shutdown)&&!oe_ps2_gl_failed()&&oe_ps2_gl_frames()<3){
+    struct retro_system_av_info av={0};
+    core.retro_get_system_av_info(&av);
+    if(!(av.timing.fps>=30.0&&av.timing.fps<=120.0)||av.timing.sample_rate!=44100.0){
+        snprintf(result,size,"Unexpected Play! AV contract");goto done_play;
+    }
+    int64_t period=(int64_t)(1000000000.0/av.timing.fps),deadline=play_now_ns();
+    if(token&&deadline<0){snprintf(result,size,"Play! monotonic clock unavailable");goto done_play;}
+    if(token&&!stopped(token)){audio_open(44100);started_audio=audio_stream!=NULL;}
+    while((token||(runs<budget&&oe_ps2_gl_frames()<3))&&!stopped(token)&&
+          !atomic_load(&fe.shutdown)&&!oe_ps2_gl_failed()){
         core.retro_run();++runs;
+        if(token&&runs>=600&&!oe_ps2_gl_frames())break;
+        if(token)play_pace(&deadline,period,token);
     }
     frames=oe_ps2_gl_frames();
-    status=(frames>=3&&!oe_ps2_gl_failed()&&!atomic_load(&fe.shutdown))?0:1;
-    snprintf(result,size,"Play! HLE %s | BIOS not loaded | retro_run=%u | hardware frames=%u | audio received=%llu (not played)",
-        status?"FAILED":"PASS",runs,frames,fe.audio_frames);
+    status=stopped(token)?0:((frames<(token?1u:3u)||oe_ps2_gl_failed()||atomic_load(&fe.shutdown))?1:0);
+    snprintf(result,size,"Play! HLE %s | BIOS not loaded | retro_run=%u | hardware frames=%u | audio received=%llu | audio played=%llu | audio=%s",
+        stopped(token)?"STOPPED":status?"FAILED":"PASS",runs,frames,fe.audio_frames,audio_written,
+        token?(started_audio?"44.1 kHz":"unavailable"):"discarded");
 done_play:
+    atomic_store(&active_token,0);atomic_store(&state_ready,false);
+    audio_close();
     if(loaded){core.retro_unload_game();oe_ps2_gl_destroy();}
     // Upstream Play! destroys its GS from retro_deinit; keep EGL current until it returns.
     if(initialized)core.retro_deinit();
@@ -429,5 +473,14 @@ done_play:
     free(old);
     pthread_mutex_unlock(&gate);
     return status;
+}
+int oe_play_boot_probe(const char *library,const char *private_root,const char *game,
+                       unsigned budget,char *result,size_t size) {
+    return run_play(library,private_root,game,budget,NULL,0,result,size);
+}
+int oe_play_session(const char *library,const char *private_root,const char *game,
+                    ANativeWindow *window,uint64_t token,char *result,size_t size) {
+    if(!token||!window){if(result&&size)snprintf(result,size,"Missing Play! surface or token");return 1;}
+    return run_play(library,private_root,game,0,window,token,result,size);
 }
 #endif

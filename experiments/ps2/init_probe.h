@@ -17,6 +17,8 @@ int oe_ps2_boot_probe(const char *library,const char *system,const char *save,
 #include <android/native_window.h>
 int oe_play_boot_probe(const char *library,const char *private_root,const char *game,
                        unsigned budget,char *result,size_t size);
+int oe_play_session(const char *library,const char *private_root,const char *game,
+                    ANativeWindow *window,uint64_t token,char *result,size_t size);
 int oe_ps2_play(const char *library,const char *system,const char *save,const char *game,
                 ANativeWindow *window,uint64_t token,char *result,size_t size);
 int oe_ps2_request_state(uint64_t token,int command);
