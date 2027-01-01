@@ -16,7 +16,9 @@ public final class RomCatalogActivity extends Activity {
     private static final int HTML=701, EXPORT=702, FEED=703;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private Future<?> job;
-    private final RomProvider provider=new CoolRomProvider();
+    private StorePlatform platform=StorePlatform.PS2;
+    private CoolRomProvider provider=new CoolRomProvider();
+    private Spinner platformPicker;
     private final List<RomProvider.Entry> entries=new ArrayList<>();
     private TextView status,results,stored,coolStatus;
     private LinearLayout catalogRows;
@@ -30,12 +32,22 @@ public final class RomCatalogActivity extends Activity {
     private volatile boolean cancelRequested;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        platform=StorePlatform.fromId(state==null?getIntent().getStringExtra("platform"):state.getString("platform"));
+        provider=new CoolRomProvider(platform);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         int p=(int)(20*getResources().getDisplayMetrics().density);root.setPadding(p,p,p,p);
         root.setBackgroundColor(DesignTokens.BACKGROUND);
         TextView title=ProductUi.text(this,"Store",30,DesignTokens.TEXT,true);root.addView(title);
         root.addView(ProductUi.text(this,"Browse and download authorized games",15,DesignTokens.SECONDARY,false));
-        TextView providerLabel=ProductUi.text(this,"CoolROM · PlayStation 2",20,DesignTokens.TEXT,true);root.addView(providerLabel);
+        TextView providerLabel=ProductUi.text(this,"CoolROM",20,DesignTokens.TEXT,true);root.addView(providerLabel);
+        platformPicker=new Spinner(this);
+        String[] platforms=new String[StorePlatform.values().length];
+        for(int i=0;i<platforms.length;i++)platforms[i]=StorePlatform.values()[i].label;
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,platforms);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        platformPicker.setAdapter(adapter);platformPicker.setSelection(platform.ordinal());
+        platformPicker.setContentDescription("Select console catalog");
+        root.addView(platformPicker,new LinearLayout.LayoutParams(-1,ProductUi.dp(this,48)));
         coolStatus=ProductUi.text(this,"Live access unverified. Refresh checks public access policy.",13,DesignTokens.SECONDARY,false);root.addView(coolStatus);
         refreshCool=button(root,"Refresh CoolROM catalog",()->refreshCoolRom());
         ProductUi.primary(refreshCool);
@@ -55,7 +67,7 @@ public final class RomCatalogActivity extends Activity {
         });
         results=ProductUi.text(this,"",13,DesignTokens.SECONDARY,false);root.addView(results);
         catalogRows=new LinearLayout(this);catalogRows.setOrientation(LinearLayout.VERTICAL);root.addView(catalogRows);
-        root.addView(ProductUi.text(this,"Download",20,DesignTokens.TEXT,true));
+        root.addView(ProductUi.text(this,"PS2 authorized downloads",20,DesignTokens.TEXT,true));
         TextView info=new TextView(this);info.setText("CoolROM direct public disc links, when available, require permission and an independently trusted SHA-256. Protected links and archives are unsupported.");root.addView(info);
         titleField=field(root,"Game title (optional)");
         url=field(root,"Authorized direct HTTPS URL");url.setSingleLine(true);url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
@@ -94,6 +106,17 @@ public final class RomCatalogActivity extends Activity {
         }
         if(selected==null)restoreLatest();
         setBusy(false);render();restoreCatalogs();
+        platformPicker.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> parent,android.view.View view,int position,long id){
+                StorePlatform next=StorePlatform.values()[position];
+                if(next==platform)return;
+                if(busy){platformPicker.setSelection(platform.ordinal());return;}
+                platform=next;provider=new CoolRomProvider(next);entries.clear();
+                coolStatus.setText("No cached "+platform.label+" catalog; refresh to check availability.");
+                render();restoreCatalogs();
+            }
+            public void onNothingSelected(AdapterView<?> parent){}
+        });
         if("downloads".equals(getIntent().getStringExtra("mode")))scroll.post(()->scroll.smoothScrollTo(0,download.getTop()));
     }
     private void connectFeed(){
@@ -120,18 +143,18 @@ public final class RomCatalogActivity extends Activity {
                 });
             }).setNegativeButton("Cancel",null).show();
     }
-    private File coolFile(){return new File(getFilesDir(),"coolrom-ps2-catalog.html");}
+    private File coolFile(){return new File(getFilesDir(),"coolrom-"+platform.id+"-catalog.html");}
     private void refreshCoolRom(){
         if(busy)return;
-        setBusy(true);coolStatus.setText("Checking CoolROM public catalog…");
+        setBusy(true);coolStatus.setText("Checking CoolROM · "+platform.label+"…");
         job=worker.submit(()->{
             try{
                 String html=CoolRomAccess.fetch(provider.catalogUrl());
                 List<RomProvider.Entry> parsed=provider.parse(html);
-                CoolRomProvider.persist(coolFile(),html);
+                provider.cache(coolFile(),html);
                 runOnUiThread(()->{if(alive()){
                     entries.clear();entries.addAll(parsed);render();
-                    coolStatus.setText("CoolROM: "+parsed.size()+" public catalog entries");
+                    coolStatus.setText("CoolROM · "+platform.label+": "+parsed.size()+" public catalog entries");
                     setBusy(false);
                 }});
             }catch(Exception e){runOnUiThread(()->{if(alive()){
@@ -142,6 +165,11 @@ public final class RomCatalogActivity extends Activity {
     }
     private void selectCoolRom(RomProvider.Entry entry){
         if(busy)return;
+        if(!"PS2".equals(entry.platform)){
+            new android.app.AlertDialog.Builder(this).setTitle(entry.title)
+                .setMessage(platform.label+" · CoolROM metadata\nAuthorized download and library routing for this console are not implemented yet.")
+                .setPositiveButton("Close",null).show();return;
+        }
         new android.app.AlertDialog.Builder(this).setTitle(entry.title)
             .setMessage("Check the public game page for a direct ISO/CHD link. No protected download flows are supported.")
             .setPositiveButton("Check public links",(dialog,which)->{
@@ -177,12 +205,12 @@ public final class RomCatalogActivity extends Activity {
         job=worker.submit(()->{
             List<AuthorizedRomFeed.Entry> savedFeed=Collections.emptyList();
             List<RomProvider.Entry> savedCool=Collections.emptyList();
-            String feedError="",coolMessage="No cached CoolROM catalog";
+            String feedError="",coolMessage="No cached "+platform.label+" catalog";
             if(feedFile().isFile())try(InputStream in=new FileInputStream(feedFile())){
                 savedFeed=AuthorizedRomFeed.parse(AuthorizedRomFeed.read(in));
             }catch(Exception e){feedError="Saved feed error: "+e.getMessage();}
             if(coolFile().isFile())try(InputStream in=new FileInputStream(coolFile())){
-                savedCool=provider.parse(CoolRomProvider.read(in));coolMessage="CoolROM: "+savedCool.size()+" cached entries";
+                savedCool=provider.parse(CoolRomProvider.read(in));coolMessage="CoolROM · "+platform.label+": "+savedCool.size()+" cached entries";
             }catch(Exception e){coolMessage="Cached CoolROM error: "+e.getMessage();}
             final List<AuthorizedRomFeed.Entry> f=savedFeed;final List<RomProvider.Entry> c=savedCool;
             final String fm=feedError,cm=coolMessage;
@@ -240,7 +268,7 @@ public final class RomCatalogActivity extends Activity {
     private EditText field(LinearLayout root,String hint){EditText e=new EditText(this);e.setHint(hint);root.addView(e);return e;}
     private boolean alive(){return !isFinishing()&&!isDestroyed();}
     private void setBusy(boolean b){
-        busy=b;load.setEnabled(!b);loadFeed.setEnabled(!b);onlineFeed.setEnabled(!b);refreshCool.setEnabled(!b);download.setEnabled(!b);
+        busy=b;platformPicker.setEnabled(!b);load.setEnabled(!b);loadFeed.setEnabled(!b);onlineFeed.setEnabled(!b);refreshCool.setEnabled(!b);download.setEnabled(!b);
         export.setEnabled(!b&&selected!=null);remove.setEnabled(!b&&selected!=null);
         chooseDownload.setEnabled(!b&&selected!=null);
         addToLibrary.setEnabled(!b&&selected!=null&&BuildConfig.EXPERIMENTAL_PS2);
@@ -251,7 +279,7 @@ public final class RomCatalogActivity extends Activity {
         if(results==null||catalogRows==null)return;
         String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
         catalogRows.removeAllViews();int matches=0;
-        for(AuthorizedRomFeed.Entry e:feedEntries)if(e.title.toLowerCase(Locale.ROOT).contains(q)){
+        for(AuthorizedRomFeed.Entry e:feedEntries)if(platform==StorePlatform.PS2&&e.title.toLowerCase(Locale.ROOT).contains(q)){
             matches++;
             if(matches<=100){
                 Button item=button(catalogRows,e.title+" · PS2",()->{
@@ -265,7 +293,7 @@ public final class RomCatalogActivity extends Activity {
         }
         for(RomProvider.Entry e:entries)if(e.title.toLowerCase(Locale.ROOT).contains(q)){
             matches++;
-            if(matches<=100)button(catalogRows,e.title+" · CoolROM",()->selectCoolRom(e));
+            if(matches<=100)button(catalogRows,e.title+" · "+e.platform+" · CoolROM",()->selectCoolRom(e));
         }
         results.setText(matches+" matching titles"+(matches>100?" (first 100)":matches==0?" · Refresh CoolROM or import a catalog":""));
     }
@@ -313,7 +341,7 @@ public final class RomCatalogActivity extends Activity {
                 try(InputStream in=getContentResolver().openInputStream(uri)){
                     String html=CoolRomProvider.read(in);
                     List<RomProvider.Entry> parsed=provider.parse(html);
-                    CoolRomProvider.persist(coolFile(),html);
+                    provider.cache(coolFile(),html);
                     runOnUiThread(()->{if(alive()){entries.clear();entries.addAll(parsed);render();coolStatus.setText("Imported CoolROM snapshot");setBusy(false);}});
                 }catch(Exception e){runOnUiThread(()->{if(alive()){status.setText("Catalog error: "+e.getMessage());setBusy(false);}});}
             });
@@ -332,6 +360,6 @@ public final class RomCatalogActivity extends Activity {
             });
         }
     }
-    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);if(selected!=null)out.putString("selected",selected.getName());}
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("platform",platform.id);if(selected!=null)out.putString("selected",selected.getName());}
     @Override protected void onDestroy(){if(job!=null)job.cancel(true);worker.shutdownNow();super.onDestroy();}
 }

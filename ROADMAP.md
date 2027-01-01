@@ -129,6 +129,24 @@ Development policy: direct pushes to develop; main reserved for explicit release
 
 - [ ] CoolROM foreground public catalog refresh and direct-disc link recognition implemented with policy gate and cached fallback. Live site compatibility and actual authorized file transfer remain unverified.
 
+### Store roadmap (independent versions)
+- [ ] Store 0.1.0: provider foundation; current single adapter and interface.
+- [ ] Store 0.2.0: discovery/access. Catalog and robots requests unavailable in development; real HTML fixtures still required.
+- [ ] Store 0.3.0: multi-system catalog. Eight platform IDs, provisional URL mapping, console-specific parsing, separate caches, Store grid and selector implemented; actual provider coverage unverified.
+- [ ] Store 0.4.0: catalog scraping, observed pagination and metadata normalization.
+- [ ] Store 0.5.0: SQLite catalog and incremental cache.
+- [ ] Store 0.6.0: global search and filters.
+- [ ] Store 0.7.0: details and artwork.
+- [ ] Store 0.8.0: authorized download integration.
+- [ ] Store 0.9.0: download engine 2.0.
+- [ ] Store 0.10.0: safe archive processing.
+- [ ] Store 0.11.0: universal ROM identification.
+- [ ] Store 0.12.0: universal library routing.
+- [ ] Store 0.13.0: background download manager.
+- [ ] Store 0.14.0: product experience.
+- [ ] Store 0.15.0: quality and compatibility.
+- [ ] Store 1.0.0: verified release.
+
 ### PS2 release gate (required before next main merge for PS2)
 - [ ] Manually run Android APK workflow on develop with ps2_core_only=true; pass host tests, ARM64 build and ELF checks.
 - [ ] Real device: successful dlopen, init/deinit, BIOS preparation and ISO/CHD boot with hardware frames (not Null GS).

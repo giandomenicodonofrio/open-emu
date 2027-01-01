@@ -13,6 +13,24 @@ public final class RomProviderSmoke {
             +"<a href='/roms/psp/102/Other.php'>Other system</a><script><a href='/roms/ps2/103/Hidden.php'>Hidden</a></script>");
         check(e.size()==1&&e.get(0).id.equals("101")&&e.get(0).title.equals("Example & demo"));
         try{p.parse("<html>challenge</html>");throw new AssertionError();}catch(IOException expected){}
+        for(StorePlatform system:StorePlatform.values()){
+            CoolRomProvider multi=new CoolRomProvider(system);
+            String html="<a href='/it/roms/"+system.slug+"/101/Example.php'>Example</a>";
+            String foreign=system==StorePlatform.PS2?"gb":"ps2";
+            html+="<a href='/roms/"+foreign+"/101/Foreign.php'>Foreign</a>";
+            List<RomProvider.Entry> games=multi.parse(html);
+            check(games.size()==1&&games.get(0).platform.equals(system.name()));
+            check(multi.catalogUrl().equals(system.catalog().toString()));
+            try{multi.parse("<a href='/roms/"+foreign+"/101/Foreign.php'>Foreign</a>");throw new AssertionError();}
+            catch(IOException expected){}
+            File cacheDir=Files.createTempDirectory("coolrom-cache").toFile();
+            File cache=new File(cacheDir,system.id+".html");
+            try{
+                multi.cache(cache,html);
+                try{multi.cache(cache,"<html>blocked</html>");throw new AssertionError();}catch(IOException expected){}
+                try(InputStream in=new FileInputStream(cache)){check(multi.parse(CoolRomProvider.read(in)).size()==1);}
+            }finally{cache.delete();cacheDir.delete();}
+        }
         String detail="https://coolrom.com/roms/ps2/101/Example.php";
         List<String> links=CoolRomProvider.publicDiscLinks("<a href='/files/demo.iso'>Disc</a>"
             +"<a href='https://elsewhere.example/demo.chd'>Other origin</a>"

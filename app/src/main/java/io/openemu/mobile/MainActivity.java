@@ -297,12 +297,26 @@ public final class MainActivity extends Activity {
         add(root,secondary("Discover games and manage verified downloads."),12);
         LinearLayout browse=card();
         add(browse,heading("Game catalog",20),4);
-        add(browse,secondary("PlayStation 2 · Connect a publisher feed or import a catalog snapshot."),12);
+        add(browse,secondary("Browse CoolROM by console. Availability is checked when refreshing each catalog."),12);
         Button browseButton=button("Browse games",v->openRomStore("browse"));ProductUi.primary(browseButton);add(browse,browseButton,0);add(root,browse,12);
+        add(root,section("Browse by system"),0);
+        StorePlatform[] platforms=StorePlatform.values();
+        for(int i=0;i<platforms.length;i+=2){
+            LinearLayout pair=row();
+            for(int j=i;j<Math.min(i+2,platforms.length);j++){
+                final StorePlatform system=platforms[j];LinearLayout tile=card();
+                add(tile,heading(system.name(),20),4);add(tile,secondary(system.label),4);
+                add(tile,secondary("Browse catalog"),0);
+                tile.setFocusable(true);tile.setContentDescription("Browse "+system.label+" catalog");
+                tile.setOnClickListener(v->openRomStore("browse",system.id));
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);if(j==i)lp.rightMargin=dp(8);pair.addView(tile,lp);
+            }
+            add(root,pair,8);
+        }
         add(root,section("Providers"),0);
         LinearLayout providers=card();
         add(providers,heading("CoolROM",18),4);
-        add(providers,secondary("PS2 · Refresh public catalog; direct disc links only when supported. Live access not verified."),8);
+        add(providers,secondary("Eight console categories · Public metadata refresh. Provider coverage is not yet verified."),8);
         add(providers,button("Open CoolROM",v->openRomStore("browse")),0);add(root,providers,8);
         add(root,section("Downloads"),0);
         LinearLayout downloads=card();
@@ -312,8 +326,9 @@ public final class MainActivity extends Activity {
         add(downloads,button("Manage downloads",v->openRomStore("downloads")),0);add(root,downloads,8);
         browsePage(root,4);
     }
-    private void openRomStore(String mode){
-        Intent i=new Intent(this,RomCatalogActivity.class);i.putExtra("mode",mode);
+    private void openRomStore(String mode){openRomStore(mode,StorePlatform.PS2.id);}
+    private void openRomStore(String mode,String platform){
+        Intent i=new Intent(this,RomCatalogActivity.class);i.putExtra("mode",mode);i.putExtra("platform",platform);
         startActivityForResult(i,7412);
     }
     private void showSettings(){

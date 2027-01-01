@@ -61,3 +61,16 @@ required. No checksum or distribution rights are inferred from the page.
 This is not evidence that CoolROM actually exposes downloadable files this way.
 
 CoolROM-hosted direct file transfers also check the public robots policy before connecting. The adapter does not support alternate hosts or encoded URLs.
+
+## Multi-system catalog (Store 0.3.0 implementation)
+The Store home provides eight console tiles and the catalog screen has a
+platform selector. StorePlatform maps GB, GBC, GBA, DS, NES, SNES, PSP and
+PS2 to provisional CoolROM category paths. These are candidate paths, not
+confirmed catalog coverage. Each foreground refresh uses the existing
+robots/access gate and only parses matching-system detail anchors. Numeric
+IDs are scoped to a system; each console has an independent HTML cache.
+A failed refresh cannot replace a valid cache. Search is local to the selected
+console. The existing authorized download flow remains PS2-only; no download
+or import support for other consoles is claimed. Pagination, real fixtures,
+coverage and live tests remain open. Synthetic host fixtures cover all eight
+platforms, cross-system rejection and retaining cache on a failed parse.
