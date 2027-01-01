@@ -1,13 +1,14 @@
 # Open Emu roadmap
 
-Updated for v0.13.23 (develop). Code implementation is not device validation.
+Updated for v0.13.24 and experimental PS2 integration (develop). Code implementation is not device validation.
 
 | Milestone | Scope | Status |
 |---|---|---|
 | v0.11.9 | Seven integrated cores, PSP analog, unified APK | CI verified |
 | v0.12 | Performance & stability | Implementation complete; CI/device gate open |
 | v0.13 | Universal player and advanced controls | In progress |
-| v0.14 | Save states, quick saves, resume, rewind | Planned |
+| v0.14 | PlayStation 2 integration | Experimental; build and device validation pending |
+| Unscheduled track | Save states, quick saves, resume, rewind | Planned; retained |
 | v0.15 | Library 2.0 | Planned |
 | v0.16 | Data portability and PSP backups | Planned |
 | v0.17 | Product design, localization, accessibility | In progress early (v0.13.3–0.13.7) |
@@ -109,7 +110,7 @@ Development policy: direct pushes to develop; main reserved for explicit release
 
 ## v0.14 — PlayStation 2 integration (develop)
 - [ ] v0.14.0: isolated ARMSX2 ARM64 build and device loader probe. Recipe, static checks and test fixtures implemented; actual build/loading pending.
-- [ ] v0.14.1: dedicated JNI/Libretro bridge and isolated process.
+- [ ] v0.14.1: dedicated JNI/Libretro bridge and isolated process. Shared ABI loader, diagnostic JNI contract and synthetic negative-path fixtures implemented; actual native build, callback lifecycle and Android process isolation pending.
 - [ ] v0.14.2: BIOS/resources, v0.14.3: ISO/CHD import and storage.
 - [ ] v0.14.4: GPU context and dynamic presentation.
 - [ ] v0.14.5: DualShock 2 virtual controller, v0.14.6: Smart Touch and physical controller.

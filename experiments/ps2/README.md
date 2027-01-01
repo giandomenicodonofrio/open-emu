@@ -1,6 +1,6 @@
 # PS2 integration — phase 0: isolated core build
 
-Status: build recipe and verification tooling implemented; real ARMSX2 binary
+Status: build recipe, verification tooling and experimental ABI/JNI loader implemented; real ARMSX2 binary
 and on-device loading not yet validated. No PS2 entry in the app, no new JNI
 library in the APK, no change to default seven-console distribution.
 
@@ -37,7 +37,8 @@ After the build succeeds, from the result directory:
     adb shell chmod 700 /data/local/tmp/openemu-ps2/ps2-probe
     adb shell /data/local/tmp/openemu-ps2/ps2-probe /data/local/tmp/openemu-ps2/libarmsx2_libretro.so
 
-This probe only dlopens the core and queries Libretro API/identity. It does not
+This probe only dlopens the core, resolves all 22 mandatory frontend exports,
+and checks Libretro API/identity and ISO/CHD full-path contract. It does not
 initialize JIT, render, boot firmware, or open a game. No external app is
 required for the final product; adb is a development-only smoke test.
 
@@ -60,3 +61,19 @@ required for the final product; adb is a development-only smoke test.
   source, patches, build instructions and applicable notices. Captured
   revisions alone do not fulfill source distribution obligations.
 - No automatic workflow on develop. A manual local build is the first gate.
+
+## Phase 1 — experimental ABI/JNI foundation
+
+The shared C loader rejects missing symbols, incompatible API versions, wrong
+identity and incompatible content contracts before publishing a handle. It can
+be closed and reopened without retaining stale pointers. The C probe and the
+experimental JNI adapter use the same loader; neither calls retro_init.
+
+    bash scripts/test-ps2-loader.sh /path/to/pinned/ARMSX2/3rdparty/libretro
+
+The host test builds synthetic shared objects with deliberate ABI failures;
+these are not ARMSX2 binaries or gameplay tests. The Android recipe also builds
+libopenemu_ps2_probe_jni.so, but does not package it or the Java class in the APK.
+No JNI execution, process isolation, GPU negotiation or guest execution has been
+validated. The next gate remains the real ARM64 build and device dlopen, then
+an opt-in private :ps2 process with a complete environment callback contract.
