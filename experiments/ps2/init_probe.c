@@ -1,3 +1,8 @@
+#ifdef __ANDROID__
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#endif
 #include "init_probe.h"
 #include "core_loader.h"
 #include <pthread.h>
