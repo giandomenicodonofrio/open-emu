@@ -212,6 +212,11 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: ''
+      # Validate the project checkout before native vendor trees are populated.
+      # The APK uses this pinned Gradle distribution, not vendor Gradle wrappers.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -408,9 +413,6 @@ jobs:
           path: ${{ runner.temp }}/native-benchmarks/*.json
           if-no-files-found: warn
           retention-days: 30
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
       - name: Prepare distribution license notice
         run: |
           set -eu
