@@ -28,7 +28,7 @@ public final class RomCatalogActivity extends Activity {
     private volatile boolean cancelRequested;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        LinearLayout root=new LinearLayout(this);root.setOrientation(1);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         int p=(int)(20*getResources().getDisplayMetrics().density);root.setPadding(p,p,p,p);
         TextView title=new TextView(this);title.setText("ROM providers");title.setTextSize(24);root.addView(title);
         TextView providerLabel=new TextView(this);providerLabel.setText("CoolROM · PS2 · offline catalog snapshot (experimental)");root.addView(providerLabel);
