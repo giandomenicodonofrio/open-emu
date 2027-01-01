@@ -106,3 +106,13 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] Validate gameplay responsiveness, pause/save/restore and DS video on hardware before expanding scope. Calibration/lab remain deferred.
 
 - [x] v0.13.24: preserve control geometry during video enlargement and Max video; reclaim unused space only, otherwise cap at available central area (develop; full CI/device pending).
+
+## v0.14 — PlayStation 2 integration (develop)
+- [ ] v0.14.0: isolated ARMSX2 ARM64 build and device loader probe. Recipe, static checks and test fixtures implemented; actual build/loading pending.
+- [ ] v0.14.1: dedicated JNI/Libretro bridge and isolated process.
+- [ ] v0.14.2: BIOS/resources, v0.14.3: ISO/CHD import and storage.
+- [ ] v0.14.4: GPU context and dynamic presentation.
+- [ ] v0.14.5: DualShock 2 virtual controller, v0.14.6: Smart Touch and physical controller.
+- [ ] v0.14.7: audio and timing, v0.14.8: memory cards, v0.14.9: save states.
+- [ ] v0.14.10: graphics settings, v0.14.11: thermal/performance, v0.14.12: compatibility.
+- [ ] v0.14.13: audited eight-core APK and corresponding source.

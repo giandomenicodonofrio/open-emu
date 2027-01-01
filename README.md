@@ -283,3 +283,6 @@ Six retro cores now step on a dedicated worker with monotonic guest deadlines, i
 Video enlargement and Max video now reclaim unused side-rail space only if the existing projected button sizes and positions remain unchanged. Otherwise the display stops at its safe maximum; controls never auto-shrink. Original aspect ratios and DS screen separation remain intact. Manual side-zone width adjustments are an explicit layout change and may still resize controls. No migration of existing layouts; previously saved compacted layouts are retained. The v0.13.23 hotfix passed Android CI. New changes remain on develop; full Android and device validation pending.
 
 Automatic video enlargement also protects the existing available touch tolerance (including optional thumb assistance). Floating directional modes retain their current rails, since their movement region is part of the control behavior.
+
+## v0.14.0 — PS2 feasibility / build experiment (develop)
+A separate, opt-in ARMSX2 Android ARM64 build recipe, ELF ABI verifier and loader probe are available in [experiments/ps2](experiments/ps2/README.md). Target API 28+, with a separately pinned toolchain and upstream revision. The Android APK remains at the existing seven-core version until this experiment passes the native build and runtime gates. PS2 is not playable yet.
