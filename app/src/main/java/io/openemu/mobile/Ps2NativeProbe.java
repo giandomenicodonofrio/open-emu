@@ -43,6 +43,7 @@ final class Ps2NativeProbe {
         File library=Ps2CoreManager.coreLibrary(new File(context.getApplicationInfo().nativeLibraryDir),Ps2CoreManager.Core.PLAY);
         File game=new Ps2DiscStore(base(context)).resolve(disc);
         File root=Ps2CoreManager.playRoot(context.getFilesDir());
+        new PlayMemoryCards(context.getFilesDir()).recover();
         System.loadLibrary("openemu_ps2_probe_jni");
         return nativeBootPlay(library.getAbsolutePath(),root.getAbsolutePath(),game.getAbsolutePath());
     }
@@ -55,6 +56,7 @@ final class Ps2NativeProbe {
         File library=Ps2CoreManager.coreLibrary(new File(context.getApplicationInfo().nativeLibraryDir),Ps2CoreManager.Core.PLAY);
         File game=new Ps2DiscStore(base(context)).resolve(disc);
         File root=Ps2CoreManager.playRoot(context.getFilesDir());
+        new PlayMemoryCards(context.getFilesDir()).recover();
         System.loadLibrary("openemu_ps2_probe_jni");
         return nativePlayHle(library.getAbsolutePath(),root.getAbsolutePath(),game.getAbsolutePath(),surface,token);
     }

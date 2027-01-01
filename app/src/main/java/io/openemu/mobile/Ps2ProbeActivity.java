@@ -12,10 +12,11 @@ import java.util.concurrent.ExecutorService;
 
 /** Runs in :ps2. BIOS operations and native diagnostic share one worker. */
 public final class Ps2ProbeActivity extends Activity {
-    private static final int IMPORT=210,IMPORT_DISC=211,CARD_IMPORT=220,CARD_EXPORT=230;
+    private static final int IMPORT=210,IMPORT_DISC=211,CARD_IMPORT=220,CARD_EXPORT=230,
+        PLAY_CARD_IMPORT=240,PLAY_CARD_EXPORT=250,PLAY_PREVIOUS_EXPORT=260;
     private static final ExecutorService WORKER=Ps2NativeProbe.WORKER;
     private TextView report, firmware;
-    private Button run, addBios, choose, remove, importDisc, playDisc, cards, inspectPlay, bootPlay, playHle, playAuto, corePreferences;
+    private Button run, addBios, choose, remove, importDisc, playDisc, cards, inspectPlay, bootPlay, playHle, playAuto, corePreferences, playCards;
     private TextView engineSummary;
     private boolean biosReady;
     private TextView cardSummary;
@@ -61,8 +62,10 @@ public final class Ps2ProbeActivity extends Activity {
         playHle=new Button(this);playHle.setText("Play once with Play! (no BIOS, experimental)");
         playHle.setOnClickListener(v->chooseDisc(true));content.addView(playHle);
         cardSummary=new TextView(this);content.addView(cardSummary);
-        cards=new Button(this);cards.setText("Manage memory cards");
+        cards=new Button(this);cards.setText("Manage ARMSX2 memory cards");
         cards.setOnClickListener(v->cardMenu());content.addView(cards);
+        playCards=new Button(this);playCards.setText("Manage Play! virtual memory cards");
+        playCards.setOnClickListener(v->playCardMenu());content.addView(playCards);
         report=new TextView(this);
         report.setText("ARMSX2 needs a BIOS. The local experimental Play! bundle can attempt gameplay without one.");
         content.addView(report);
@@ -84,7 +87,7 @@ public final class Ps2ProbeActivity extends Activity {
         return new Ps2BiosStore(Ps2NativeProbe.base(getApplicationContext()));
     }
     private boolean alive() { return !isFinishing()&&!isDestroyed(); }
-    private void busy(boolean b) { jobBusy=b; run.setEnabled(!b); addBios.setEnabled(!b); choose.setEnabled(!b); remove.setEnabled(!b); importDisc.setEnabled(!b); playDisc.setEnabled(!b&&biosReady&&Ps2NativeProbe.armsx2Bundled(this)); playAuto.setEnabled(!b); corePreferences.setEnabled(!b); cards.setEnabled(!b); inspectPlay.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); bootPlay.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); playHle.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); }
+    private void busy(boolean b) { jobBusy=b; run.setEnabled(!b); addBios.setEnabled(!b); choose.setEnabled(!b); remove.setEnabled(!b); importDisc.setEnabled(!b); playDisc.setEnabled(!b&&biosReady&&Ps2NativeProbe.armsx2Bundled(this)); playAuto.setEnabled(!b); corePreferences.setEnabled(!b); cards.setEnabled(!b); playCards.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); inspectPlay.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); bootPlay.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); playHle.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); }
     private void submit(Job job) {
         busy(true); report.setText("Working…");
         WORKER.execute(()->{
@@ -102,7 +105,11 @@ public final class Ps2ProbeActivity extends Activity {
                 inventory="BIOS images: "+all.size()+"\n"+label;
             } catch(Exception e) { inventory="BIOS inventory error: "+e.getMessage(); }
             try{cardInfo=new Ps2MemoryCards(Ps2NativeProbe.base(getApplicationContext())).summary();}
-            catch(Exception e){cardInfo="Memory cards: "+e.getMessage();}
+            catch(Exception e){cardInfo="ARMSX2 memory cards: "+e.getMessage();}
+            if(Ps2NativeProbe.playBundled(getApplicationContext())){
+                try{cardInfo+="\n\n"+new PlayMemoryCards(getApplicationContext().getFilesDir()).summary();}
+                catch(Exception e){cardInfo+="\nPlay! virtual cards: "+e.getMessage();}
+            }
             final String result=message, summary=inventory, cardText=cardInfo;
             final boolean ready=available;
             final boolean bundled=Ps2NativeProbe.playBundled(getApplicationContext());
@@ -119,6 +126,28 @@ public final class Ps2ProbeActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null||data.getData()==null||!alive()) return;
         Uri uri=data.getData();
+        if(request==PLAY_CARD_IMPORT||request==PLAY_CARD_IMPORT+1){
+            if(!Ps2NativeProbe.playBundled(this))return;
+            int slot=request-PLAY_CARD_IMPORT;
+            submit(()->{
+                try(InputStream in=getContentResolver().openInputStream(uri)){
+                    new PlayMemoryCards(getFilesDir()).restoreCard(slot,in);
+                }
+                return "Play! slot "+(slot+1)+" restored. Previous directory retained when present.";
+            });return;
+        }
+        if(request==PLAY_CARD_EXPORT||request==PLAY_CARD_EXPORT+1||
+           request==PLAY_PREVIOUS_EXPORT||request==PLAY_PREVIOUS_EXPORT+1){
+            if(!Ps2NativeProbe.playBundled(this))return;
+            boolean previous=request>=PLAY_PREVIOUS_EXPORT;
+            int slot=request-(previous?PLAY_PREVIOUS_EXPORT:PLAY_CARD_EXPORT);
+            submit(()->{
+                try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"w")){
+                    new PlayMemoryCards(getFilesDir()).exportCard(slot,previous,out);
+                }
+                return "Play! "+(previous?"previous ":"")+"slot "+(slot+1)+" exported";
+            });return;
+        }
         if(request==CARD_IMPORT+1||request==CARD_IMPORT+2){
             int slot=request-CARD_IMPORT;
             submit(()->{
@@ -164,9 +193,37 @@ public final class Ps2ProbeActivity extends Activity {
             }
         });
     }
+    private void playCardMenu(){
+        if(jobBusy||!Ps2NativeProbe.playBundled(this))return;
+        new AlertDialog.Builder(this).setTitle("Play! virtual memory cards")
+            .setItems(new String[]{"Slot 1 (mc0)","Slot 2 (mc1)"},(d,slot)->{
+                String[] actions={"Export current ZIP","Restore Open Emu Play! ZIP","Export previous ZIP","Clear previous backup"};
+                new AlertDialog.Builder(this).setTitle("Play! slot "+(slot+1))
+                    .setItems(actions,(dialog,index)->{
+                        if(index==0||index==2){
+                            Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                            i.setType("application/zip");i.addCategory(Intent.CATEGORY_OPENABLE);
+                            i.putExtra(Intent.EXTRA_TITLE,"OpenEmu-Play-mc"+slot+(index==2?"-previous":"")+".zip");
+                            startActivityForResult(i,(index==2?PLAY_PREVIOUS_EXPORT:PLAY_CARD_EXPORT)+slot);
+                        }else if(index==1){
+                            new AlertDialog.Builder(this).setTitle("Replace virtual memory card?")
+                                .setMessage("Only Open Emu Play! ZIP backups for this slot are supported. The current directory is preserved; an existing previous backup must be exported and cleared first.")
+                                .setPositiveButton("Select ZIP",(confirm,w)->{
+                                    Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                                    i.setType("application/zip");i.addCategory(Intent.CATEGORY_OPENABLE);
+                                    startActivityForResult(i,PLAY_CARD_IMPORT+slot);
+                                }).setNegativeButton("Cancel",null).show();
+                        }else new AlertDialog.Builder(this).setTitle("Delete previous Play! backup?")
+                            .setMessage("Export it first if you want to retain it. The current virtual card is not deleted.")
+                            .setPositiveButton("Delete",(confirm,w)->submit(()->{
+                                new PlayMemoryCards(getFilesDir()).clearPrevious(slot);return "Previous Play! backup cleared";
+                            })).setNegativeButton("Cancel",null).show();
+                    }).setNegativeButton("Cancel",null).show();
+            }).setNegativeButton("Close",null).show();
+    }
     private void cardMenu(){
         String[] items={"Export slot 1","Export slot 2","Restore slot 1","Restore slot 2"};
-        new AlertDialog.Builder(this).setTitle("Shared PS2 memory cards")
+        new AlertDialog.Builder(this).setTitle("ARMSX2 raw memory cards")
             .setItems(items,(dialog,index)->{
                 int slot=index%2+1;
                 if(index<2){

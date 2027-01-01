@@ -106,8 +106,9 @@ jobs:
           pkg=app/src/main/java/io/openemu/mobile
           work="$(mktemp -d)"
           trap 'rm -rf "$work"' EXIT
-          javac -d "$work" "$pkg/Ps2CoreManager.java" "$pkg/Ps2CorePreferences.java" tests/Ps2CoreManagerSmoke.java
+          javac -d "$work" "$pkg/Ps2CoreManager.java" "$pkg/Ps2CorePreferences.java" "$pkg/PlayMemoryCards.java" tests/Ps2CoreManagerSmoke.java tests/PlayMemoryCardsSmoke.java
           java -cp "$work" io.openemu.mobile.Ps2CoreManagerSmoke
+          java -cp "$work" io.openemu.mobile.PlayMemoryCardsSmoke
       - name: ROM store feed regression test
         run: bash scripts/test-rom-providers.sh
       - name: Control tuning regression test
