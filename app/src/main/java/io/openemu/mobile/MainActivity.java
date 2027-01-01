@@ -292,6 +292,7 @@ public final class MainActivity extends Activity {
         add(root,section("Diagnostics"),0);
         LinearLayout diagnostic=card();add(diagnostic,SettingsUi.row(this,"PSP diagnostics","View native startup and session information",v->showPspDiagnostics()),6);
         if(BuildConfig.EMBEDDED_PSP)add(diagnostic,SettingsUi.row(this,"Vulkan diagnostic","Test the device graphics driver",v->startActivity(new Intent(this,PspVulkanProbeActivity.class))),0);
+        if(BuildConfig.DEBUG&&BuildConfig.EXPERIMENTAL_PS2)add(diagnostic,SettingsUi.row(this,"PS2 diagnostics","Experimental native initialization only",v->startActivity(new Intent(this,Ps2ProbeActivity.class))),0);
         add(root,diagnostic,8);
         add(root,section("About"),0);
         LinearLayout about=card();add(about,heading("Open Emu "+BuildConfig.VERSION_NAME,17),6);

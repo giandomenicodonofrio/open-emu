@@ -1,10 +1,18 @@
-/* Runtime loader probe only: never initializes or runs the core. */
+/* Loader or explicitly requested init/deinit probe; never runs a game. */
 #include <stdio.h>
+#include <string.h>
 #include "core_loader.h"
+#include "init_probe.h"
 
 int main(int argc, char **argv) {
+    if (argc == 5 && !strcmp(argv[1], "--init")) {
+        char report[512];
+        int status = oe_ps2_init_probe(argv[2], argv[3], argv[4], report, sizeof(report));
+        fprintf(status ? stderr : stdout, "%s\n", report);
+        return status ? 1 : 0;
+    }
     if (argc != 2) {
-        fprintf(stderr, "Usage: %s /absolute/path/libarmsx2_libretro.so\n", argv[0]);
+        fprintf(stderr, "Usage: %s /absolute/core.so OR --init /absolute/core.so /system /save\n", argv[0]);
         return 2;
     }
     struct oe_ps2_core core = {0};

@@ -4,6 +4,38 @@ def pspBundle = rootProject.file('.openemu-psp')
 if (embeddedPsp && !new File(pspBundle, 'jniLibs/arm64-v8a/libppsspp_libretro.so').isFile()) {
     throw new GradleException('Run scripts/prepare-embedded-psp.sh before building Open Emu (PSP included by default)')
 }
+// Opt-in local debug experiment only. Default and release builds stay seven-core.
+def experimentalPs2 = providers.gradleProperty('experimentalPs2').orElse('false').get() == 'true'
+def ps2Result = null
+if (experimentalPs2) {
+    if (!embeddedPsp) throw new GradleException('PS2 diagnostic requires the seven-core ARM64 base')
+    def pin = new Properties()
+    rootProject.file('experiments/ps2/upstream.env').withInputStream { pin.load(it) }
+    ps2Result = rootProject.file(".openemu-ps2/${pin.ARMSX2_REV}-api${pin.PS2_ANDROID_API}-ndk${pin.PS2_NDK_VERSION}/result")
+    def marker = new File(ps2Result, 'verified.json')
+    if (!marker.isFile()) throw new GradleException('Run scripts/prepare-ps2-poc.sh successfully before experimental PS2 build')
+    def report = new groovy.json.JsonSlurper().parse(marker)
+    def digest = { File f ->
+        if (!f.isFile()) throw new GradleException("Missing PS2 library: ${f}")
+        def md = java.security.MessageDigest.getInstance('SHA-256')
+        f.withInputStream { stream ->
+            byte[] buffer = new byte[65536]
+            int n
+            while ((n = stream.read(buffer)) != -1) md.update(buffer, 0, n)
+        }
+        md.digest().encodeHex().toString()
+    }
+    def libs = new File(ps2Result, 'jniLibs/arm64-v8a')
+    def expectedLibs = ['libarmsx2_libretro.so', 'libopenemu_ps2_probe_jni.so'] as Set
+    if (((libs.list()?.toList() ?: []) as Set) != expectedLibs)
+        throw new GradleException('Unexpected files in PS2 native staging directory')
+    if (report.upstream != pin.ARMSX2_REV || report.architecture != 'AArch64' ||
+        report.page_alignment != 16384 ||
+        report.sha256 != digest(new File(libs, 'libarmsx2_libretro.so')) ||
+        report.jni_sha256 != digest(new File(libs, 'libopenemu_ps2_probe_jni.so'))) {
+        throw new GradleException('PS2 bundle does not match the verified build; rebuild it')
+    }
+}
 android {
     namespace 'io.openemu.mobile'
     compileSdk 35
@@ -15,6 +47,8 @@ android {
         versionCode 60
         versionName '0.13.24'
         buildConfigField 'boolean', 'EMBEDDED_PSP', embeddedPsp.toString()
+        buildConfigField 'boolean', 'EXPERIMENTAL_PS2', 'false'
+        manifestPlaceholders = [ps2ProbeEnabled: 'false', openEmuLabel: 'Open Emu']
         ndk {
             if (embeddedPsp) abiFilters 'arm64-v8a'
             else abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
@@ -25,6 +59,17 @@ android {
         sourceSets.main.jniLibs.srcDir(new File(pspBundle, 'jniLibs'))
         sourceSets.main.assets.srcDir(new File(pspBundle, 'assets'))
         packaging { jniLibs { useLegacyPackaging = true } }
+    }
+    if (experimentalPs2) {
+        sourceSets.debug.jniLibs.srcDir(new File(ps2Result, 'jniLibs'))
+        buildTypes {
+            debug {
+                applicationIdSuffix '.ps2dev'
+                versionNameSuffix '-ps2-dev'
+                buildConfigField 'boolean', 'EXPERIMENTAL_PS2', 'true'
+                manifestPlaceholders = [ps2ProbeEnabled: 'true', openEmuLabel: 'Open Emu PS2 Dev']
+            }
+        }
     }
     def signingVars = ['OPENEMU_KEYSTORE_PATH','OPENEMU_STORE_PASSWORD','OPENEMU_KEY_ALIAS','OPENEMU_KEY_PASSWORD']
     def signingValues = signingVars.collect { System.getenv(it) }

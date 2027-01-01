@@ -22,6 +22,48 @@ void retro_get_system_info(struct retro_system_info *i) {
     i->block_extract = true;
 }
 void retro_get_system_av_info(struct retro_system_av_info *i) { (void)i; abort(); }
+#ifdef FIXTURE_LIFECYCLE
+#include <assert.h>
+static retro_environment_t env;
+static unsigned callbacks;
+static bool initialized;
+static const struct retro_variable opts[] = {
+    {"armsx2_test", "Test; default|other"},
+    {"armsx2_bios", "BIOS; auto|example.bin"},
+    {NULL, NULL}
+};
+void retro_set_environment(retro_environment_t cb) {
+    env = cb;
+    callbacks = 0;
+    assert(!initialized);
+    const char *dir = NULL;
+    assert(env(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &dir) && dir && dir[0] == '/');
+    assert(env(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &dir) && dir && dir[0] == '/');
+    unsigned version = 99;
+    assert(env(RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION, &version) && version == 0);
+    assert(env(RETRO_ENVIRONMENT_SET_VARIABLES, (void *)opts));
+    struct retro_log_callback logger;
+    assert(env(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &logger) && logger.log);
+}
+void retro_set_video_refresh(retro_video_refresh_t cb) { assert(cb); callbacks |= 1; }
+void retro_set_audio_sample(retro_audio_sample_t cb) { assert(cb); callbacks |= 2; }
+void retro_set_audio_sample_batch(retro_audio_sample_batch_t cb) { assert(cb); callbacks |= 4; }
+void retro_set_input_poll(retro_input_poll_t cb) { assert(cb); callbacks |= 8; }
+void retro_set_input_state(retro_input_state_t cb) { assert(cb); callbacks |= 16; }
+void retro_init(void) {
+    assert(env && callbacks == 31 && !initialized);
+    struct retro_variable v = {"armsx2_test", NULL};
+    assert(env(RETRO_ENVIRONMENT_GET_VARIABLE, &v) && !strcmp(v.value, "default"));
+    v.key = "missing";
+    assert(!env(RETRO_ENVIRONMENT_GET_VARIABLE, &v) && !v.value);
+    bool changed = true;
+    assert(env(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &changed) && !changed);
+    struct retro_hw_render_callback hw = {0};
+    assert(!env(RETRO_ENVIRONMENT_SET_HW_RENDER, &hw));
+    initialized = true;
+}
+void retro_deinit(void) { assert(initialized); initialized = false; }
+#else
 void retro_set_environment(retro_environment_t cb) { (void)cb; abort(); }
 void retro_set_video_refresh(retro_video_refresh_t cb) { (void)cb; abort(); }
 void retro_set_audio_sample(retro_audio_sample_t cb) { (void)cb; abort(); }
@@ -30,6 +72,7 @@ void retro_set_input_poll(retro_input_poll_t cb) { (void)cb; abort(); }
 void retro_set_input_state(retro_input_state_t cb) { (void)cb; abort(); }
 void retro_init(void) { abort(); }
 void retro_deinit(void) { abort(); }
+#endif
 bool retro_load_game(const struct retro_game_info *g) { (void)g; abort(); }
 void retro_unload_game(void) { abort(); }
 #ifndef FIXTURE_MISSING_RUN

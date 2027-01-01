@@ -23,7 +23,9 @@ src="$out/source"
 prefix="$out/deps"
 build="$out/build"
 result="$out/result"
-mkdir -p "$out" "$prefix"
+mkdir -p "$out" "$prefix" "$result"
+# Invalidate packaging on every attempted build, including failed source/tests.
+rm -f "$result/verified.json"
 if [ ! -d "$src/.git" ]; then
   git init "$src"
   git -C "$src" remote add origin https://github.com/ARMSX2/ARMSX2.git
@@ -34,9 +36,6 @@ test "$(git -C "$src" rev-parse HEAD)" = "$ARMSX2_REV"
 test -z "$(git -C "$src" status --porcelain --untracked-files=no)" || { echo "Tracked ARMSX2 sources modified" >&2; exit 1; }
 git -C "$src" submodule update --init --recursive
 bash "$root/scripts/test-ps2-loader.sh" "$src/3rdparty/libretro"
-# Always remove the completion marker before attempting a new build.
-mkdir -p "$result"
-rm -f "$result/verified.json"
 # Upstream's pinned recipe builds its dependency sources with static PIC.
 # The recipe uses getconf for parallelism; CMake core compilation is bounded below.
 # Re-run the recipe so a partially prepared prefix is never accepted as complete.
@@ -58,10 +57,10 @@ core="$build/bin/armsx2_libretro.so"
 test -f "$core"
 cp "$core" "$result/libarmsx2_libretro.so"
 "$llvm/aarch64-linux-android${PS2_ANDROID_API}-clang" -std=c11 -O2 -Wall -Wextra -Werror \
-  -I"$src/3rdparty/libretro" "$root/experiments/ps2/core_loader.c" "$root/experiments/ps2/probe.c" -ldl -o "$result/ps2-probe"
+  -I"$src/3rdparty/libretro" "$root/experiments/ps2/core_loader.c" "$root/experiments/ps2/init_probe.c" "$root/experiments/ps2/probe.c" -ldl -llog -pthread -o "$result/ps2-probe"
 "$llvm/aarch64-linux-android${PS2_ANDROID_API}-clang" -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC \
-  -I"$src/3rdparty/libretro" "$root/experiments/ps2/core_loader.c" "$root/experiments/ps2/android_probe_jni.c" \
-  -ldl -Wl,-z,defs -o "$result/libopenemu_ps2_probe_jni.so"
+  -I"$src/3rdparty/libretro" "$root/experiments/ps2/core_loader.c" "$root/experiments/ps2/init_probe.c" "$root/experiments/ps2/android_probe_jni.c" \
+  -ldl -llog -pthread -Wl,-z,defs -o "$result/libopenemu_ps2_probe_jni.so"
 cp "$src/COPYING.GPLv3" "$result/"
 cp "$src/bin/docs/ThirdPartyLicenses.html" "$result/"
 # Record resolved source revisions; upstream dependency tags are not a full immutable lock.
@@ -76,6 +75,28 @@ for repo in repos:
 (out / "result" / "source-revisions.json").write_text(json.dumps(data, indent=2) + "\n")
 PY
 python3 "$root/scripts/verify-ps2-core.py" --readelf "$llvm/llvm-readelf" \
-  --core "$result/libarmsx2_libretro.so" --report "$result/verified.json"
+  --core "$result/libarmsx2_libretro.so" --report "$result/core-static.json"
+# Stage only the exact statically checked core and matching JNI diagnostic.
+python3 - "$result" "$ARMSX2_REV" <<'PY'
+import hashlib, json, pathlib, shutil, sys
+root = pathlib.Path(sys.argv[1])
+report = json.loads((root / "core-static.json").read_text())
+dest = root / "jniLibs" / "arm64-v8a"
+if dest.exists():
+    shutil.rmtree(dest)
+dest.mkdir(parents=True)
+for name in ("libarmsx2_libretro.so", "libopenemu_ps2_probe_jni.so"):
+    shutil.copyfile(root / name, dest / name)
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+if digest(dest / "libarmsx2_libretro.so") != report["sha256"]:
+    raise SystemExit("Staged PS2 core hash mismatch")
+report["jni_sha256"] = digest(dest / "libopenemu_ps2_probe_jni.so")
+report["upstream"] = sys.argv[2]
+tmp = root / "verified.json.tmp"
+tmp.write_text(json.dumps(report, indent=2) + "\n")
+tmp.replace(root / "verified.json")
+PY
 echo "Static ABI checks passed: $result"
-echo "Next: run ps2-probe on an API 28+ ARM64 device. No emulation or APK integration yet."
+echo "Next: run ps2-probe on an API 28+ ARM64 device; optional private debug APK via -PexperimentalPs2=true. No gameplay."

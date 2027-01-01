@@ -1,8 +1,8 @@
 # PS2 integration — phase 0: isolated core build
 
-Status: build recipe, verification tooling and experimental ABI/JNI loader implemented; real ARMSX2 binary
-and on-device loading not yet validated. No PS2 entry in the app, no new JNI
-library in the APK, no change to default seven-console distribution.
+Status: isolated build recipe, ABI loader, init/deinit diagnostic and opt-in
+private debug packaging implemented. Real ARM64 build and device validation
+pending. Default seven-console distribution unchanged.
 
 ## Build locally (Linux x86_64)
 
@@ -37,9 +37,10 @@ After the build succeeds, from the result directory:
     adb shell chmod 700 /data/local/tmp/openemu-ps2/ps2-probe
     adb shell /data/local/tmp/openemu-ps2/ps2-probe /data/local/tmp/openemu-ps2/libarmsx2_libretro.so
 
-This probe only dlopens the core, resolves all 22 mandatory frontend exports,
-and checks Libretro API/identity and ISO/CHD full-path contract. It does not
-initialize JIT, render, boot firmware, or open a game. No external app is
+The default probe only dlopens the core and checks ABI and content contract.
+Pass --init to additionally register diagnostic callbacks and invoke
+retro_init/retro_deinit; this does not initialize guest JIT, render, boot
+firmware or open a game. No external app is
 required for the final product; adb is a development-only smoke test.
 
 ## Integration constraints
@@ -66,14 +67,37 @@ required for the final product; adb is a development-only smoke test.
 
 The shared C loader rejects missing symbols, incompatible API versions, wrong
 identity and incompatible content contracts before publishing a handle. It can
-be closed and reopened without retaining stale pointers. The C probe and the
-experimental JNI adapter use the same loader; neither calls retro_init.
+be closed and reopened without retaining stale pointers. The default C probe and experimental JNI init diagnostic share the loader.
 
     bash scripts/test-ps2-loader.sh /path/to/pinned/ARMSX2/3rdparty/libretro
 
 The host test builds synthetic shared objects with deliberate ABI failures;
-these are not ARMSX2 binaries or gameplay tests. The Android recipe also builds
-libopenemu_ps2_probe_jni.so, but does not package it or the Java class in the APK.
-No JNI execution, process isolation, GPU negotiation or guest execution has been
-validated. The next gate remains the real ARM64 build and device dlopen, then
-an opt-in private :ps2 process with a complete environment callback contract.
+these are not ARMSX2 binaries or gameplay tests. The Android recipe also builds libopenemu_ps2_probe_jni.so and stages both
+native libraries with a hash-checked static acceptance record. No actual JNI
+execution, process isolation, GPU negotiation or guest execution is validated.
+
+## Phase 1 — private initialization diagnostic
+
+After preparing the seven standard cores and running the PS2 build recipe,
+use the project's normal Gradle invocation with -PexperimentalPs2=true and
+assembleDebug. This is a private developer APK with application ID
+io.openemu.mobile.ps2dev, launcher label Open Emu PS2 Dev and version suffix
+-ps2-dev; it installs alongside
+the ordinary app and has separate data. Do not distribute before license audit.
+The debug source set alone packages the two verified native libraries. Normal
+builds and release variants do not include them. Open Settings > Diagnostics >
+PS2 diagnostics and run the test. The non-exported activity uses a separate
+:ps2 process (same app UID, not a security sandbox) and a single worker thread.
+The native diagnostic uses private system/save directories, logging, legacy
+option defaults and neutral input/audio/video callbacks. It explicitly refuses
+unsupported GPU/VFS/rumble interfaces; retro_load_game and retro_run are never
+called. A returned report means only that init/deinit returned, not that hardware
+checks, BIOS or gameplay succeeded. Native failures may terminate :ps2; inspect
+adb logcat -s OpenEmuPS2 for core logs. The next gate is a real ARM64 build and
+on-device execution before expanding to BIOS/resources and rendering.
+
+For the CLI initialization diagnostic on the device, create absolute system and
+save directories under /data/local/tmp/openemu-ps2 and invoke:
+
+    adb shell /data/local/tmp/openemu-ps2/ps2-probe --init /data/local/tmp/openemu-ps2/libarmsx2_libretro.so /data/local/tmp/openemu-ps2/system /data/local/tmp/openemu-ps2/save
+
