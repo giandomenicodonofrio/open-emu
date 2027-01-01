@@ -306,7 +306,7 @@ public final class MainActivity extends Activity {
             for(int j=i;j<Math.min(i+2,platforms.length);j++){
                 final StorePlatform system=platforms[j];LinearLayout tile=card();
                 add(tile,heading(system.name(),20),4);add(tile,secondary(system.label),4);
-                add(tile,secondary("Browse catalog"),0);
+                add(tile,secondary(system==StorePlatform.PSP||system==StorePlatform.PS2?"CoolROM category observed":"CoolROM category not listed"),0);
                 tile.setFocusable(true);tile.setContentDescription("Browse "+system.label+" catalog");
                 tile.setOnClickListener(v->openRomStore("browse",system.id));
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);if(j==i)lp.rightMargin=dp(8);pair.addView(tile,lp);
@@ -316,7 +316,7 @@ public final class MainActivity extends Activity {
         add(root,section("Providers"),0);
         LinearLayout providers=card();
         add(providers,heading("CoolROM",18),4);
-        add(providers,secondary("Eight console categories · Public metadata refresh. Provider coverage is not yet verified."),8);
+        add(providers,secondary("Homepage snapshot 2027-01-01: PSP and PS2 ROM categories listed. All eight systems remain available in the Store. Refresh to check current coverage."),8);
         add(providers,button("Open CoolROM",v->openRomStore("browse")),0);add(root,providers,8);
         add(root,section("Downloads"),0);
         LinearLayout downloads=card();

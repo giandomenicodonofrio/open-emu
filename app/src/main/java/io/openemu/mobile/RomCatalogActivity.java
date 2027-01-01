@@ -19,6 +19,8 @@ public final class RomCatalogActivity extends Activity {
     private StorePlatform platform=StorePlatform.PS2;
     private CoolRomProvider provider=new CoolRomProvider();
     private Spinner platformPicker;
+    private CoolRomDiscovery discovery;
+    private TextView coverage;
     private final List<RomProvider.Entry> entries=new ArrayList<>();
     private TextView status,results,stored,coolStatus;
     private LinearLayout catalogRows;
@@ -48,6 +50,7 @@ public final class RomCatalogActivity extends Activity {
         platformPicker.setAdapter(adapter);platformPicker.setSelection(platform.ordinal());
         platformPicker.setContentDescription("Select console catalog");
         root.addView(platformPicker,new LinearLayout.LayoutParams(-1,ProductUi.dp(this,48)));
+        coverage=ProductUi.text(this,"CoolROM coverage not yet checked on this device.",13,DesignTokens.SECONDARY,false);root.addView(coverage);
         coolStatus=ProductUi.text(this,"Live access unverified. Refresh checks public access policy.",13,DesignTokens.SECONDARY,false);root.addView(coolStatus);
         refreshCool=button(root,"Refresh CoolROM catalog",()->refreshCoolRom());
         ProductUi.primary(refreshCool);
@@ -105,13 +108,13 @@ public final class RomCatalogActivity extends Activity {
             }
         }
         if(selected==null)restoreLatest();
-        setBusy(false);render();restoreCatalogs();
+        setBusy(false);updateCoverage();render();restoreCatalogs();
         platformPicker.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onItemSelected(AdapterView<?> parent,android.view.View view,int position,long id){
                 StorePlatform next=StorePlatform.values()[position];
                 if(next==platform)return;
                 if(busy){platformPicker.setSelection(platform.ordinal());return;}
-                platform=next;provider=new CoolRomProvider(next);entries.clear();
+                platform=next;provider=new CoolRomProvider(next);entries.clear();updateCoverage();
                 coolStatus.setText("No cached "+platform.label+" catalog; refresh to check availability.");
                 render();restoreCatalogs();
             }
@@ -143,13 +146,22 @@ public final class RomCatalogActivity extends Activity {
                 });
             }).setNegativeButton("Cancel",null).show();
     }
+    private void updateCoverage(){
+        if(discovery==null){coverage.setText("Homepage snapshot (2027-01-01): "+((platform==StorePlatform.PSP||platform==StorePlatform.PS2)?"ROM category listed":"ROM category not listed")+". Refresh to check current coverage.");return;}
+        coverage.setText(discovery.roms.containsKey(platform)?"ROM category listed on last checked homepage":discovery.emulators.contains(platform)?"Emulator category only; ROM category not listed":"ROM category not listed on last checked homepage");
+    }
     private File coolFile(){return new File(getFilesDir(),"coolrom-"+platform.id+"-catalog.html");}
     private void refreshCoolRom(){
         if(busy)return;
         setBusy(true);coolStatus.setText("Checking CoolROM · "+platform.label+"…");
         job=worker.submit(()->{
             try{
-                String html=CoolRomAccess.fetch(provider.catalogUrl());
+                CoolRomDiscovery found=CoolRomDiscovery.parse(CoolRomAccess.fetch(CoolRomDiscovery.HOME));
+                String discovered=found.roms.get(platform);
+                runOnUiThread(()->{if(alive()){discovery=found;updateCoverage();}});
+                if(discovered==null)throw new IOException("ROM category not listed on current homepage");
+                if(!discovered.equals(provider.catalogUrl()))throw new IOException("New category URL layout; parser requires verification");
+                String html=CoolRomAccess.fetch(discovered);
                 List<RomProvider.Entry> parsed=provider.parse(html);
                 provider.cache(coolFile(),html);
                 runOnUiThread(()->{if(alive()){
@@ -158,7 +170,7 @@ public final class RomCatalogActivity extends Activity {
                     setBusy(false);
                 }});
             }catch(Exception e){runOnUiThread(()->{if(alive()){
-                coolStatus.setText("CoolROM unavailable: "+e.getMessage()+". Cached catalog retained.");
+                coolStatus.setText("Refresh not completed: "+e.getMessage()+". Cached catalog retained.");
                 setBusy(false);
             }});}
         });

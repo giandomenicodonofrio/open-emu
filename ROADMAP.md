@@ -131,8 +131,8 @@ Development policy: direct pushes to develop; main reserved for explicit release
 
 ### Store roadmap (independent versions)
 - [ ] Store 0.1.0: provider foundation; current single adapter and interface.
-- [ ] Store 0.2.0: discovery/access. Catalog and robots requests unavailable in development; real HTML fixtures still required.
-- [ ] Store 0.3.0: multi-system catalog. Eight platform IDs, provisional URL mapping, console-specific parsing, separate caches, Store grid and selector implemented; actual provider coverage unverified.
+- [ ] Store 0.2.0: discovery/access. Italian homepage MHTML supplied by user (2027-01-01); discovery parser passed local Java test on that page. Distinguishes ROM vs emulator category links; among supported systems PSP and PS2 ROM categories listed. Live robots/catalog access still pending.
+- [ ] Store 0.3.0: multi-system catalog. Eight platform IDs, console-specific parsing, separate caches, Store grid and selector implemented. Refresh now discovers categories from the public homepage before requesting a listed catalog. Snapshot coverage is not live availability; real catalog-page fixtures pending.
 - [ ] Store 0.4.0: catalog scraping, observed pagination and metadata normalization.
 - [ ] Store 0.5.0: SQLite catalog and incremental cache.
 - [ ] Store 0.6.0: global search and filters.

@@ -74,3 +74,16 @@ console. The existing authorized download flow remains PS2-only; no download
 or import support for other consoles is claimed. Pagination, real fixtures,
 coverage and live tests remain open. Synthetic host fixtures cover all eight
 platforms, cross-system rejection and retaining cache on a failed parse.
+
+## Homepage discovery verified on saved source (2027-01-01)
+The user supplied a saved MHTML of the Italian CoolROM homepage. The Java
+CoolRomDiscovery parser was compiled and run against its decoded HTML locally.
+It recognized PSP and PS2 as ROM categories and GBC, GBA, DS, NES, SNES, PSP,
+and PS2 as emulator categories; GB did not occur in either set. This only
+establishes which links were listed on the saved homepage, not the content
+or availability of each catalog. All eight Store categories remain selectable.
+Refresh first discovers the actual ROM category link and stops when it is
+absent or uses a new unverified URL layout. Last valid game caches remain intact.
+No original homepage HTML or game links are checked into the repository.
+The category parser was tested against the actual saved page; synthetic
+regression tests are added to CI but the Android build remains unverified.

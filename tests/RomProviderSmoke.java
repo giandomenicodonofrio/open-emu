@@ -7,6 +7,18 @@ import java.util.List;
 public final class RomProviderSmoke {
     static void check(boolean b){if(!b)throw new AssertionError();}
     public static void main(String[] args)throws Exception{
+        // Synthetic fixture reproducing the category link shapes observed in
+        // the Italian homepage snapshot on 2027-01-01, not the site's content.
+        String home="<a href='/it/emulators/gba/'>Emulator</a>"
+            +"<a href='/it/roms/ps2/'>PS2</a><a href='/it/roms/psp/'>PSP</a>"
+            +"<a href='/it/roms/ps2/'>Duplicate</a><a href='/it/roms/dc/'>Unsupported system</a>"
+            +"<a href='https://example.org/it/roms/gb/'>Foreign</a>"
+            +"<script><a href='/it/roms/gba/'>Script</a></script>"
+            +"<a href='/it/roms/nds/123/example.php'>Not a category</a>";
+        CoolRomDiscovery discovered=CoolRomDiscovery.parse(home);
+        check(discovered.roms.size()==2&&discovered.roms.containsKey(StorePlatform.PSP)&&discovered.roms.containsKey(StorePlatform.PS2));
+        check(discovered.emulators.contains(StorePlatform.GBA)&&!discovered.roms.containsKey(StorePlatform.GBA));
+        try{CoolRomDiscovery.parse("<html>challenge</html>");throw new AssertionError();}catch(IOException expected){}
         CoolRomProvider p=new CoolRomProvider();
         List<RomProvider.Entry> e=p.parse("<a href='/it/roms/ps2/101/Example.php'>Example &amp; demo</a>"
             +"<a href='/roms/ps2/101/Other.php'>Duplicate</a><a href='https://evil.example/roms/ps2/102/Evil.php'>Bad</a>"
