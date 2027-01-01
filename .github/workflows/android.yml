@@ -100,6 +100,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: PS2 static ELF gate regression test
         run: python3 scripts/test-ps2-core-verifier.py
+      - name: PS2 automatic engine and per-disc preference regression test
+        run: |
+          set -eu
+          pkg=app/src/main/java/io/openemu/mobile
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          javac -d "$work" "$pkg/Ps2CoreManager.java" "$pkg/Ps2CorePreferences.java" tests/Ps2CoreManagerSmoke.java
+          java -cp "$work" io.openemu.mobile.Ps2CoreManagerSmoke
       - name: ROM store feed regression test
         run: bash scripts/test-rom-providers.sh
       - name: Control tuning regression test
