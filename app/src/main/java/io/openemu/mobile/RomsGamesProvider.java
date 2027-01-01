@@ -92,6 +92,7 @@ final class RomsGamesProvider implements RomProvider {
         if(result.isEmpty())throw new IOException("No supported ROMsGames categories found");
         return result;
     }
+    boolean acceptsDetail(String page){return detail(resolve(HOME,page));}
     String detailTitle(String html,String page)throws IOException{
         if(!detail(resolve(HOME,page)))throw new IOException("Invalid detail page");
         Matcher h=Pattern.compile("(?is)<h1\\b([^<>]{0,8192})>(.{0,4096}?)</h1\\s*>").matcher(clean(html));

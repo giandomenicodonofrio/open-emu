@@ -60,6 +60,15 @@ public final class RomProviderSmoke {
         check(RomsGamesProvider.discover(home).size()==8);
         check(ProviderRegistry.defaultId(StorePlatform.GBA).equals(ProviderRegistry.ROMS));
         check(ProviderRegistry.defaultId(StorePlatform.PS2).equals(ProviderRegistry.COOL));
+        RomsGamesProvider gba=new RomsGamesProvider(StorePlatform.GBA);
+        String detailPage=RomsGamesProvider.HOME+"gameboy-advance-rom-demo/";
+        StoreGameMetadata meta=StoreGameMetadata.parseRomsGames("<h1 itemprop='name'>Demo</h1>"+
+            "<span class='rating-total-display'>3.83 <span>|</span> 14,495</span>"+
+            "<div><img src='https://www.romsgames.net/image/usa-flag.png'>United States (English)</div><div>5.19 MB</div>"+
+            "<button>Ignore</button><div>99 GB</div>",gba,detailPage);
+        check(meta.title.equals("Demo")&&meta.locale.equals("United States (English)")&&meta.size.equals("5.19 MB")&&meta.rating.equals("3.83")&&meta.votes.equals("14,495"));
+        StoreGameMetadata empty=StoreGameMetadata.parseRomsGames("<h1 itemprop='name'>Demo</h1>",gba,detailPage);
+        check(empty.size.isEmpty()&&empty.rating.isEmpty());
         String detail="https://coolrom.com/roms/ps2/101/Example.php";
         List<String> links=CoolRomProvider.publicDiscLinks("<a href='/files/demo.iso'>Disc</a>"
             +"<a href='https://elsewhere.example/demo.chd'>Other origin</a>"

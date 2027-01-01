@@ -222,18 +222,7 @@ public final class RomCatalogActivity extends Activity {
     }
     private void selectRomsGame(RomProvider.Entry entry){
         if(busy)return;
-        new android.app.AlertDialog.Builder(this).setTitle(entry.title)
-            .setMessage(platform.label+" · ROMsGames metadata. Artwork reference "+(entry.artworkUrl.isEmpty()?"not present":"available")+".\nDownload availability and distribution permission are not verified.")
-            .setPositiveButton("Check metadata",(d,w)->{
-                if(busy)return;RomsGamesProvider source=(RomsGamesProvider)provider;
-                setBusy(true);coolStatus.setText("Checking game metadata…");
-                job=worker.submit(()->{
-                    try{
-                        String title=source.detailTitle(RomsGamesAccess.fetch(entry.sourceUrl),entry.sourceUrl);
-                        runOnUiThread(()->{if(alive()){coolStatus.setText("Game metadata: "+title);setBusy(false);}});
-                    }catch(Exception e){runOnUiThread(()->{if(alive()){coolStatus.setText("Metadata unavailable: "+e.getMessage());setBusy(false);}});}
-                });
-            }).setNegativeButton("Close",null).show();
+        startActivity(StoreGameActivity.intent(this,platform,provider.id(),entry.title,entry.sourceUrl));
     }
     private void selectCoolRom(RomProvider.Entry entry){
         if(busy)return;

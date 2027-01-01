@@ -98,14 +98,7 @@ public final class StoreSearchActivity extends Activity {
             card.addView(ProductUi.text(this,hit.title,16,DesignTokens.TEXT,true));
             card.addView(ProductUi.text(this,hit.platform.label+" · "+label,13,DesignTokens.SECONDARY,false));
             card.setContentDescription(hit.title+", "+hit.platform.label+", "+label+", cached metadata");
-            card.setFocusable(true);card.setOnClickListener(v->new AlertDialog.Builder(this).setTitle(hit.title)
-                .setMessage(hit.platform.label+" · "+label+"\nLast observed: "+DateFormat.getDateTimeInstance().format(new Date(hit.seen))+
-                    "\nArtwork reference: "+(hit.artwork.isEmpty()?"not present":"present")+
-                    "\nCatalog metadata only; availability and distribution permission are not verified.")
-                .setPositiveButton("Browse console", (d,w)->{
-                    Intent intent=new Intent(this,RomCatalogActivity.class);intent.putExtra("platform",hit.platform.id);
-                    intent.putExtra("provider",hit.provider);startActivity(intent);
-                }).setNegativeButton("Close",null).show());
+            card.setFocusable(true);card.setOnClickListener(v->startActivity(StoreGameActivity.intent(this,hit.platform,hit.provider,hit.title,hit.sourceUrl)));
         }
         previous.setEnabled(skip>0);next.setEnabled(hits.size()>CatalogIndexPolicy.PAGE_SIZE);
     }

@@ -101,3 +101,6 @@ Authorized direct transfers are submitted to a persistent private queue (up to 6
 
 ## Store 0.5–0.6 catalog index
 Search Store indexes public metadata from successful refreshes and HTML imports into a private SQLite database. Entries are keyed by provider, platform and provider entry ID; transactions merge pages rather than replacing earlier pages. Each provider/platform scope retains at most 10,000 most recently observed entries. The old latest-page HTML cache remains intact and seeds empty index scopes on first global search. Search uses normalized title tokens, bound SQL arguments, console/provider filters and 50-row pages. Only observed metadata is searchable offline; this is not a complete or current provider catalog. Artwork references are stored but no image requests or download endpoint integration are added. Android verification pending.
+
+## Game details
+ROMsGames metadata screen reads the supplied GBA page structure: title, displayed region/language, displayed size and rating/count. Missing fields remain unknown. SQLite schema v2 adds the observed page URL (not a file download URL); existing rows are retained and become detail-refreshable after catalog refresh. Metadata refresh is explicit and uses the existing robots gate. No artwork fetch or download flow is inferred from a metadata page.
