@@ -200,9 +200,8 @@ public final class MainActivity extends Activity {
         Button quick=button("+ Import",v->pick());ProductUi.primary(quick);
         top.addView(quick,new LinearLayout.LayoutParams(dp(96),dp(48)));add(root,top,4);
         add(root,secondary("Your games. Your way."),16);
-        if(BuildConfig.DEBUG&&BuildConfig.EXPERIMENTAL_PS2){
-            LinearLayout ps2=card();add(ps2,SettingsUi.row(this,"PlayStation 2","Experimental ARM64 player · BIOS and ISO/CHD",v->startActivity(new Intent(this,Ps2ProbeActivity.class))),0);add(root,ps2,8);
-        }
+        final boolean ps2Included=BuildConfig.DEBUG&&BuildConfig.EXPERIMENTAL_PS2;
+        final int ps2Count=ps2Included?Ps2DiscStore.countExisting(new File(getFilesDir(),"ps2-diagnostic/games")):0;
         ArrayList<Object> all=new ArrayList<>();int[] counts=new int[ConsoleSystem.values().length];
         long duration=0;
         for(ConsoleSystem system:ConsoleSystem.values())if(system.enabled){
@@ -233,7 +232,7 @@ public final class MainActivity extends Activity {
             Button play=button(live?"Resume game":"Play again",v->openEntry(latest));ProductUi.primary(play);add(hero,play,0);add(root,hero,12);
         }else{
             LinearLayout empty=card();add(empty,heading(all.isEmpty()?"Start your collection":"Ready to play",22),8);
-            add(empty,secondary(all.isEmpty()?"Import your own game files. Seven consoles, one library.":"Choose a game from your library and start playing."),12);
+            add(empty,secondary(all.isEmpty()?(ps2Included?"Import your own game files. Eight systems, including experimental PS2.":"Import your own game files. Seven consoles, one library."):"Choose a game from your library and start playing."),12);
             Button action=button(all.isEmpty()?"Choose game files":"Open library",v->{if(all.isEmpty())pick();else openLibrary(null,false);});ProductUi.primary(action);add(empty,action,0);add(root,empty,12);
         }
         LinearLayout summary=row();summary.setGravity(Gravity.CENTER_VERTICAL);
@@ -255,21 +254,25 @@ public final class MainActivity extends Activity {
         }
         add(root,section("Systems"),0);
         ConsoleSystem[] systems=ConsoleSystem.values();
-        for(int i=0;i<systems.length+1;i+=2){
+        int systemCount=systems.length+1+(ps2Included?1:0);
+        for(int i=0;i<systemCount;i+=2){
             LinearLayout pair=row();
-            for(int k=i;k<Math.min(i+2,systems.length+1);k++){
-                final boolean isPsp=k==systems.length;
-                final ConsoleSystem system=isPsp?null:systems[k];
-                int n=isPsp?portable.size():counts[k];int color=isPsp?ACCENT:system.accent;
-                String shortName=isPsp?"PSP":system.shortLabel,fullName=isPsp?"PlayStation Portable":system.label;
+            for(int k=i;k<Math.min(i+2,systemCount);k++){
+                final boolean isPsp=k==systems.length, isPs2=k==systems.length+1;
+                final ConsoleSystem system=(isPsp||isPs2)?null:systems[k];
+                int n=isPs2?ps2Count:isPsp?portable.size():counts[k];
+                int color=isPs2?0xffc7b5ee:isPsp?ACCENT:system.accent;
+                String shortName=isPs2?"PS2":isPsp?"PSP":system.shortLabel;
+                String fullName=isPs2?"PlayStation 2":isPsp?"PlayStation Portable":system.label;
                 LinearLayout tile=card();tile.setBackground(ProductUi.ripple(this,PANEL,DesignTokens.CARD_RADIUS,true));tile.setFocusable(true);
                 TextView mark=heading(shortName,22);mark.setTextColor(color);add(tile,mark,8);
                 TextView name=heading(fullName,14);name.setMinLines(2);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);add(tile,name,4);
                 add(tile,secondary(n+(n==1?" game":" games")),0);
-                tile.setContentDescription(fullName+", "+n+" games");tile.setOnClickListener(v->{if(isPsp)openPspLibrary();else showSystem(system);});
+                tile.setContentDescription(fullName+", "+n+" games"+(isPs2?", experimental":""));
+                tile.setOnClickListener(v->{if(isPs2)openPs2Library();else if(isPsp)openPspLibrary();else showSystem(system);});
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);if(k==i)lp.rightMargin=dp(8);pair.addView(tile,lp);
             }
-            if(i+1==systems.length+1)pair.addView(new View(this),new LinearLayout.LayoutParams(0,-1,1));
+            if(i+1==systemCount)pair.addView(new View(this),new LinearLayout.LayoutParams(0,-1,1));
             add(root,pair,8);
         }
         browsePage(root,0);
@@ -278,6 +281,15 @@ public final class MainActivity extends Activity {
         TextView t=heading(label,16);t.setGravity(Gravity.CENTER);t.setTextColor(color);t.setBackground(ProductUi.shape(this,DesignTokens.ELEVATED,10,false));return t;
     }
     private void openEntry(Object entry){if(entry instanceof File)openGame((File)entry);else launchPsp((PspLinks.Game)entry);}
+    private boolean refreshHomeAfterPs2;
+    private void openPs2Library(){
+        if(!BuildConfig.DEBUG||!BuildConfig.EXPERIMENTAL_PS2)return;
+        if(android.os.Build.VERSION.SDK_INT<28){
+            new AlertDialog.Builder(this).setTitle("PlayStation 2").setMessage("Android 9 or later required.").setPositiveButton("OK",null).show();return;
+        }
+        refreshHomeAfterPs2=true;
+        startActivity(new Intent(this,Ps2ProbeActivity.class));
+    }
     private void openPspLibrary(){libraryFilter=null;pspOnly=true;favoritesOnly=false;query="";libraryScrollY=0;libraryLimit=LibraryPresentation.PAGE_SIZE;sortMode=getPreferences(0).getInt("library_sort",1);showLibrary();}
     private void showSettings(){
         leavePlayer();detailsGame=null;home=false;settingsPage=true;gameList=null;libraryScroll=null;
@@ -295,7 +307,7 @@ public final class MainActivity extends Activity {
         add(root,section("Diagnostics"),0);
         LinearLayout diagnostic=card();add(diagnostic,SettingsUi.row(this,"PSP diagnostics","View native startup and session information",v->showPspDiagnostics()),6);
         if(BuildConfig.EMBEDDED_PSP)add(diagnostic,SettingsUi.row(this,"Vulkan diagnostic","Test the device graphics driver",v->startActivity(new Intent(this,PspVulkanProbeActivity.class))),0);
-        if(BuildConfig.DEBUG&&BuildConfig.EXPERIMENTAL_PS2)add(diagnostic,SettingsUi.row(this,"PS2 diagnostics","Experimental native initialization only",v->startActivity(new Intent(this,Ps2ProbeActivity.class))),0);
+        if(BuildConfig.DEBUG&&BuildConfig.EXPERIMENTAL_PS2)add(diagnostic,SettingsUi.row(this,"PS2 diagnostics","Experimental player, BIOS and native initialization",v->openPs2Library()),0);
         add(root,diagnostic,8);
         add(root,section("About"),0);
         LinearLayout about=card();add(about,heading("Open Emu "+BuildConfig.VERSION_NAME,17),6);
@@ -1455,7 +1467,7 @@ public final class MainActivity extends Activity {
         if(now-lastSave>5_000_000_000L){saveGame();recordPlay();lastSave=now;}
         Choreographer.getInstance().postFrameCallback(tick);
     }
-    @Override protected void onResume(){super.onResume();foreground=true;if(refreshHomeAfterPsp){refreshHomeAfterPsp=false;if(home)showHome();}if(refreshPspDetails!=null){String id=refreshPspDetails;refreshPspDetails=null;if(detailsGame instanceof PspLinks.Game&&((PspLinks.Game)detailsGame).id.equals(id))showDetails(detailsGame);}if(playing&&loaded)cadence.request(1e9/core.framePeriod());syncLoop();}
+    @Override protected void onResume(){super.onResume();foreground=true;if(refreshHomeAfterPs2){refreshHomeAfterPs2=false;if(home)showHome();}if(refreshHomeAfterPsp){refreshHomeAfterPsp=false;if(home)showHome();}if(refreshPspDetails!=null){String id=refreshPspDetails;refreshPspDetails=null;if(detailsGame instanceof PspLinks.Game&&((PspLinks.Game)detailsGame).id.equals(id))showDetails(detailsGame);}if(playing&&loaded)cadence.request(1e9/core.framePeriod());syncLoop();}
     @Override protected void onPause(){foreground=false;finishMotion();clearInput();stopLoop();releaseAudio();cadence.restore();saveGame();super.onPause();}
     @Override protected void onDestroy(){finishMotion();if(controllers!=null)controllers.close();stopLoop();releaseAudio();cadence.restore();core.close();super.onDestroy();}
     @Override public void onWindowFocusChanged(boolean has){super.onWindowFocusChanged(has);if(playing){if(has)applyPlayerInsets();syncLoop();}else if(!has)clearInput();}

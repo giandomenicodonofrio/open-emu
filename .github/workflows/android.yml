@@ -182,7 +182,7 @@ jobs:
   build:
     needs: bridge-test
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - name: Signing configuration preflight
@@ -226,6 +226,35 @@ jobs:
           test -f "$SDK_ROOT/ndk/28.2.13676358/build/cmake/android.toolchain.cmake"
           test -x "$SDK_ROOT/cmake/3.22.1/bin/cmake"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+      - name: Install PS2 build toolchain
+        run: |
+          set -eu
+          source experiments/ps2/upstream.env
+          sudo apt-get install -y build-essential flex bison nasm zlib1g-dev
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          fi
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "ndk;$PS2_NDK_VERSION" "cmake;$PS2_CMAKE_VERSION"
+      - name: Build and verify required ARMSX2 core
+        env:
+          PS2_JOBS: '2'
+        run: |
+          set -o pipefail
+          bash scripts/prepare-ps2-poc.sh 2>&1 | tee "$RUNNER_TEMP/ps2-build.log"
+      - name: Publish PS2 build report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps2-combined-build-report
+          path: |
+            ${{ runner.temp }}/ps2-build.log
+            .openemu-ps2/**/result/verified.json
+            .openemu-ps2/**/result/source-revisions.json
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
       - name: Fetch PPSSPP and pinned submodules
         run: |
           git clone --depth 1 --branch v1.19.3 --recurse-submodules --shallow-submodules https://github.com/hrydgard/ppsspp.git "$RUNNER_TEMP/ppsspp"
@@ -383,16 +412,22 @@ jobs:
           set -eu
           cp "$RUNNER_TEMP/ppsspp/LICENSE.TXT" .openemu-psp/assets/OPENEMU-GPL-COPYING.txt
           cp DISTRIBUTION.md .openemu-psp/assets/OPENEMU-DISTRIBUTION-LICENSE.md
+          source experiments/ps2/upstream.env
+          ps2=".openemu-ps2/$ARMSX2_REV-api$PS2_ANDROID_API-ndk$PS2_NDK_VERSION/result"
+          mkdir -p .openemu-psp/assets/PS2-LICENSES
+          cp "$ps2/COPYING.GPLv3" "$ps2/ThirdPartyLicenses.html" "$ps2/source-revisions.json" .openemu-psp/assets/PS2-LICENSES/
           cat > .openemu-psp/assets/OPENEMU-DISTRIBUTION.txt <<EOF
-          Open Emu combined PSP build
+          Open Emu combined experimental PSP + PS2 build
           Original Open Emu code in this combined distribution is licensed under GPL-2.0-or-later. See DISTRIBUTION.md in the corresponding source.
           Third-party components retain their applicable copyright and license notices.
           Corresponding source and build scripts are supplied in the source artifact from the same workflow run.
           Open Emu revision: $GITHUB_SHA
           PPSSPP revision: $(git -C "$RUNNER_TEMP/ppsspp" rev-parse HEAD)
+          ARMSX2 revision: $(sed -n 's/^ARMSX2_REV=//p' experiments/ps2/upstream.env)
+          ARMSX2 is GPLv3; its license and third-party notices are packaged under assets/PS2-LICENSES/.
           Source: https://github.com/${GITHUB_REPOSITORY}/tree/$GITHUB_SHA
           EOF
-      - name: Build default Android APK with all seven cores
+      - name: Build combined experimental Android APK with all eight cores
         env:
           KEYSTORE_B64: ${{ secrets.OPENEMU_KEYSTORE_B64 }}
           OPENEMU_STORE_PASSWORD: ${{ secrets.OPENEMU_STORE_PASSWORD }}
@@ -406,18 +441,26 @@ jobs:
             trap 'rm -f "$OPENEMU_KEYSTORE_PATH"' EXIT
             printf '%s' "$KEYSTORE_B64" | base64 --decode > "$OPENEMU_KEYSTORE_PATH"
           fi
-          gradle --no-daemon :app:assembleDebug :app:lintDebug
-      - name: Verify PSP libraries and assets in the APK
+          gradle --no-daemon -PexperimentalPs2=true -PcombinedPs2=true :app:assembleDebug :app:lintDebug
+      - name: Verify all required native libraries and assets in the APK
         run: |
           python3 - <<'PY'
           import zipfile
           with zipfile.ZipFile("app/build/outputs/apk/debug/app-debug.apk") as apk:
               names=set(apk.namelist())
-              for name in ("lib/arm64-v8a/libppsspp_libretro.so","lib/arm64-v8a/libopenemu_psp_bridge.so","lib/arm64-v8a/libopenemu_vulkan_probe.so","lib/arm64-v8a/libopenemu.so","lib/arm64-v8a/libopenemu_nds.so","lib/arm64-v8a/libopenemu_nes.so","lib/arm64-v8a/libopenemu_sfc.so","assets/psp-system/PPSSPP/UPSTREAM_COMMIT.txt","assets/OPENEMU-GPL-COPYING.txt","assets/OPENEMU-DISTRIBUTION-LICENSE.md"):
+              for name in ("lib/arm64-v8a/libppsspp_libretro.so","lib/arm64-v8a/libopenemu_psp_bridge.so","lib/arm64-v8a/libopenemu_vulkan_probe.so","lib/arm64-v8a/libopenemu.so","lib/arm64-v8a/libopenemu_nds.so","lib/arm64-v8a/libopenemu_nes.so","lib/arm64-v8a/libopenemu_sfc.so","assets/psp-system/PPSSPP/UPSTREAM_COMMIT.txt","assets/OPENEMU-GPL-COPYING.txt","assets/OPENEMU-DISTRIBUTION-LICENSE.md","lib/arm64-v8a/libarmsx2_libretro.so","lib/arm64-v8a/libopenemu_ps2_probe_jni.so","assets/ps2/armsx2-resources.zip","assets/PS2-LICENSES/COPYING.GPLv3","assets/PS2-LICENSES/ThirdPartyLicenses.html","assets/PS2-LICENSES/source-revisions.json"):
                   assert name in names, name
               assert not any(n.startswith(("lib/armeabi-v7a/","lib/x86_64/")) for n in names)
-              print("Embedded PSP libraries and assets verified.")
+              for name in ("lib/arm64-v8a/libarmsx2_libretro.so","lib/arm64-v8a/libopenemu_ps2_probe_jni.so"):
+                  assert apk.getinfo(name).file_size > 4096, name
+                  with apk.open(name) as stream:
+                      header=stream.read(20)
+                  assert header[:5]==b"\x7fELF\x02" and int.from_bytes(header[18:20],"little")==183, name
+              print("Required PSP and PS2 libraries and assets verified.")
           PY
+          # Verify the packaged identity (upgrade, not a second application).
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk > "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "package: name='io.openemu.mobile' versionCode='61' versionName='0.14.0-experimental'" "$RUNNER_TEMP/apk-badging.txt"
       - name: Prepare verified APK and corresponding source
         env:
           SIGNING_MODE: ${{ steps.signing.outputs.mode }}
@@ -429,10 +472,10 @@ jobs:
           mkdir -p "$dist" "$src/OpenEmu" "$src/PPSSPP"
           suffix=""
           if [ "$SIGNING_MODE" = development ]; then suffix="-DEV"; fi
-          apk="$dist/OpenEmu-0.13.24-PSP-arm64$suffix.apk"
+          apk="$dist/OpenEmu-0.14.0-PSP-PS2-arm64$suffix.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/openemu-certificate.txt"
-          python3 scripts/signing-policy.py verify --mode "$SIGNING_MODE" --report "$RUNNER_TEMP/openemu-certificate.txt" --apk "$apk" --output "$dist/SIGNING.json" --revision "$GITHUB_SHA" --version 0.13.24
+          python3 scripts/signing-policy.py verify --mode "$SIGNING_MODE" --report "$RUNNER_TEMP/openemu-certificate.txt" --apk "$apk" --output "$dist/SIGNING.json" --revision "$GITHUB_SHA" --version 0.14.0-experimental
           # Exact project checkout, then the actual vendor sources used by the build.
           git archive HEAD | tar -xf - -C "$src/OpenEmu"
           mkdir -p "$src/OpenEmu/app/src/main/cpp/vendor"
@@ -440,28 +483,31 @@ jobs:
           tar --exclude=.git -C "$RUNNER_TEMP/ppsspp" -cf - . | tar -xf - -C "$src/PPSSPP"
           git -C "$RUNNER_TEMP/ppsspp" rev-parse HEAD > "$src/PPSSPP-REVISION.txt"
           git -C "$RUNNER_TEMP/ppsspp" submodule status --recursive > "$src/PPSSPP-SUBMODULES.txt"
+          # Include actual tracked ARMSX2 and dependency sources, including submodules,
+          # excluding build outputs. The helper also records every checked-out revision.
+          bash scripts/package-ps2-source.sh "$src/ARMSX2-bundle"
           mkdir -p "$src/RGBDS"
           git -C "$RUNNER_TEMP/rgbds" archive HEAD | tar -xf - -C "$src/RGBDS"
           git -C "$RUNNER_TEMP/rgbds" rev-parse HEAD > "$src/RGBDS-REVISION.txt"
           cp "$src/PPSSPP-REVISION.txt" "$src/PPSSPP/.openemu-source-revision"
           cp .openemu-psp/assets/OPENEMU-DISTRIBUTION.txt "$src/OpenEmu/DISTRIBUTION.txt"
           cp .openemu-psp/assets/OPENEMU-GPL-COPYING.txt "$src/OpenEmu/COPYING"
-          tar -C "$src" -czf "$dist/OpenEmu-0.13.24-corresponding-source.tar.gz" .
+          tar -C "$src" -czf "$dist/OpenEmu-0.14.0-corresponding-source.tar.gz" .
           cd "$dist"
           sha256sum *.apk *.tar.gz SIGNING.json > SHA256SUMS.txt
       - name: Publish corresponding source
         uses: actions/upload-artifact@v4
         with:
           name: open-emu-corresponding-source
-          path: ${{ runner.temp }}/openemu-dist/OpenEmu-0.13.24-corresponding-source.tar.gz
+          path: ${{ runner.temp }}/openemu-dist/OpenEmu-0.14.0-corresponding-source.tar.gz
           if-no-files-found: error
           retention-days: 30
-      - name: Publish default APK (PSP included)
+      - name: Publish combined experimental APK (PSP and PS2 included)
         uses: actions/upload-artifact@v4
         with:
           name: open-emu-android
           path: |
-            ${{ runner.temp }}/openemu-dist/OpenEmu-0.13.24-PSP-arm64*.apk
+            ${{ runner.temp }}/openemu-dist/OpenEmu-0.14.0-PSP-PS2-arm64*.apk
             ${{ runner.temp }}/openemu-dist/SIGNING.json
           if-no-files-found: error
           retention-days: 30
@@ -476,12 +522,12 @@ jobs:
         env:
           SIGNING_MODE: ${{ steps.signing.outputs.mode }}
         run: |
-          echo '## Open Emu v0.13.24 — PSP included' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Download **open-emu-android** in Artifacts. This is the single ARM64 APK with all seven cores. No external PSP app is needed.' >> "$GITHUB_STEP_SUMMARY"
+          echo '## Open Emu v0.14.0-experimental — PSP and PS2 included' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Download **open-emu-android** in Artifacts. This is the single ARM64 APK with all eight packaged cores. Android 9+ required. PS2 is experimental and needs your own BIOS and disc.' >> "$GITHUB_STEP_SUMMARY"
           echo "Signing mode: **$SIGNING_MODE**. See SIGNING.json inside the Android artifact for the APK hash and certificate." >> "$GITHUB_STEP_SUMMARY"
           if [ "$SIGNING_MODE" = development ]; then
             echo '**DEV: temporary signature. Do not uninstall a previous installation without exporting and verifying all saves, including PSP.**' >> "$GITHUB_STEP_SUMMARY"
           else
             echo 'Persistent certificate verified. Updates require the same installed certificate and a compatible version code. This remains a debuggable development APK, not a public stable release.' >> "$GITHUB_STEP_SUMMARY"
           fi
-          echo 'The corresponding source and checksums are published in separate artifacts from this same run. PSP device runtime and performance are still experimental.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'The corresponding source and checksums are published in separate artifacts from this same run. PS2 hardware boot and gameplay remain unverified; packaged libraries are not proof of compatibility.' >> "$GITHUB_STEP_SUMMARY"

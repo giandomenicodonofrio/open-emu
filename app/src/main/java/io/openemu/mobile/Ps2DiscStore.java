@@ -8,6 +8,10 @@ import java.util.*;
 final class Ps2DiscStore {
     private final File root;
     Ps2DiscStore(File base)throws IOException { root=Ps2BiosStore.directory(new File(base,"games")); }
+    static int countExisting(File directory){
+        String[] files=directory.list((dir,name)->name.matches("[0-9a-f]{64}\\\\.(iso|chd)")&&new File(dir,name).isFile());
+        return files==null?0:files.length;
+    }
     static String extension(String name)throws IOException {
         String n=name.toLowerCase(Locale.ROOT);
         if(n.endsWith(".iso"))return "iso";

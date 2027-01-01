@@ -17,5 +17,14 @@ PPSSPP: https://github.com/hrydgard/ppsspp (v1.19.3)
 Third-party components retain the licenses in their source trees and
 bundled notices. No copyrighted game images or proprietary BIOS are included.
 
-## Experimental PS2 core (not distributed)
-The ARMSX2 experiment under experiments/ps2 is not part of the default APK or its artifacts. The core is GPLv3. Any future combined distribution requires a documented GPLv3-compatible license/dependency audit and complete corresponding source including ARMSX2's dependencies and build scripts. No binary redistribution is enabled by the experiment.
+## Experimental PS2 combined APK
+The 0.14.0-experimental debug APK is intended to include ARMSX2 (GPLv3).
+Original Open Emu code remains GPL-2.0-or-later; the combined distribution
+including ARMSX2 is provided under GPLv3-compatible terms, retaining all
+third-party notices. The workflow packages ARMSX2's GPLv3 text, upstream
+third-party notices and revision manifest and archives the checked-out
+ARMSX2 and dependency source trees alongside the APK. No BIOS or game
+images are distributed. A full third-party license audit and device
+compatibility validation remain required before a stable public release.
+ARMSX2 source: https://github.com/ARMSX2/ARMSX2
+See experiments/ps2/upstream.env for the pinned revision.

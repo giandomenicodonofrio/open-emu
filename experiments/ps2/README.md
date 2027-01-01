@@ -204,3 +204,18 @@ Only port 1 is mapped; no device-specific remapping, rumble or Smart Touch yet.
 Host fixtures for state atomicity/CRC, card preservation and pad math are
 registered in the existing PS2 preparation tests; real ARM64 validation is
 still required.
+
+## Combined experimental APK pipeline
+
+The normal Android APK workflow now builds ARMSX2 before the existing cores and
+assembles with -PexperimentalPs2=true -PcombinedPs2=true. Version 0.14.0-experimental
+uses the original application ID and version code 61; minimum Android 9. The PS2
+system tile appears alongside PSP and opens the dedicated BIOS/disc/player hub.
+ZIP and package identity checks must pass before publishing the APK. The PS2-only
+manual workflow remains a diagnostic mode. Local opt-in without combinedPs2 still
+uses the separate .ps2dev ID. The combined build is not validated gameplay; do not
+uninstall an existing app unless saves are safely exported. Same signing certificate
+is needed for in-place upgrades. The source archive includes actual checked-out
+ARMSX2 and dependency sources and packaged GPLv3 notices. Full license review and
+device tests are outstanding. Earlier descriptions of seven-core-only default CI
+are superseded by this section.

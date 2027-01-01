@@ -120,7 +120,7 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] v0.14.8: shared core-managed memory card directory, raw 8 MiB slot import/export and local backup on replacement implemented; persistence and hardware validation pending.
 - [ ] v0.14.9: quick save/load on native owner thread, atomic CRC-protected state, per-disc/BIOS/core isolation and UI implemented; multi-slot/resume and real roundtrip pending.
 - [ ] v0.14.10: graphics settings, v0.14.11: thermal/performance, v0.14.12: compatibility.
-- [ ] v0.14.13: audited eight-core APK and corresponding source.
+- [ ] v0.14.13: combined experimental eight-core APK pipeline, original app ID, version 0.14.0-experimental, PS2 Home tile and native ZIP gate implemented. Actual build, full license audit and device verification pending.
 
 ## ROM providers (parallel experimental track)
 - [ ] Provider interface and offline CoolROM PS2 snapshot metadata adapter implemented; actual listing unavailable, live scraping not verified or enabled.
@@ -131,4 +131,4 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] Manually run Android APK workflow on develop with ps2_core_only=true; pass host tests, ARM64 build and ELF checks.
 - [ ] Real device: successful dlopen, init/deinit, BIOS preparation and ISO/CHD boot with hardware frames (not Null GS).
 - [ ] Interactive Android player: visible output, lifecycle, audio, DS2 controls, game library and persistence.
-- [ ] Audit licenses and exact corresponding source, include PS2 in standard ARM64 APK, verify ZIP contents and device regression tests. No release declared before these gates.
+- [ ] Audit licenses and exact corresponding source, include PS2 in standard ARM64 APK, verify ZIP contents and device regression tests. No stable release declared before these gates. Combined experimental build intended for device testing only.
