@@ -13,21 +13,21 @@ import javax.net.ssl.HttpsURLConnection;
 final class StoreArtworkCache {
     private static final Object LOCK=new Object(),FETCH_LOCK=new Object();
     private static File folder(Context context){return new File(context.getCacheDir(),"store-artwork-v1");}
-    private static File target(Context context,String url){return new File(folder(context),StoreArtworkPolicy.key(url)+".jpg");}
+    private static File target(Context context,String url){return new File(folder(context),StoreArtworkPolicy.key(url)+StoreArtworkPolicy.suffix(url));}
     static Bitmap cached(Context context,String provider,String url,int max){
         if(!StoreArtworkPolicy.accepts(provider,url))return null;
         synchronized(LOCK){
             File f=target(context,url);
             if(!f.isFile()||f.length()<=0||f.length()>StoreArtworkPolicy.MAX_BYTES)return null;
-            Bitmap image=decode(f,max);
+            Bitmap image=decode(f,max,StoreArtworkPolicy.mime(url));
             if(image==null)f.delete();else f.setLastModified(System.currentTimeMillis());
             return image;
         }
     }
-    private static Bitmap decode(File file,int max){
+    private static Bitmap decode(File file,int max,String mime){
         BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;
         BitmapFactory.decodeFile(file.getAbsolutePath(),opts);
-        if(!StoreArtworkPolicy.dimensions(opts.outWidth,opts.outHeight)||!"image/jpeg".equals(opts.outMimeType))return null;
+        if(!StoreArtworkPolicy.dimensions(opts.outWidth,opts.outHeight)||!mime.equals(opts.outMimeType))return null;
         int limit=Math.max(64,Math.min(512,max)),sample=1;
         while(Math.max(opts.outWidth,opts.outHeight)/sample>limit)sample*=2;
         opts.inJustDecodeBounds=false;opts.inSampleSize=sample;opts.inPreferredConfig=Bitmap.Config.RGB_565;
@@ -67,7 +67,8 @@ final class StoreArtworkCache {
             HttpsURLConnection c=null;
             Bitmap image=null;
             try{
-                c=connect(u,"image/jpeg");response(c,"image/jpeg");
+                String mime=StoreArtworkPolicy.mime(url);
+                c=connect(u,mime);response(c,mime);
                 long total=0;
                 try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(tmp)){
                     byte[] b=new byte[16384];int n;
@@ -77,7 +78,7 @@ final class StoreArtworkCache {
                     }
                     out.getFD().sync();
                 }
-                image=decode(tmp,512);if(image==null)throw new IOException("Invalid artwork image");
+                image=decode(tmp,512,mime);if(image==null)throw new IOException("Invalid artwork image");
                 if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Cancelled");
                 synchronized(LOCK){
                     File dest=target(context,url);
@@ -89,7 +90,7 @@ final class StoreArtworkCache {
         }
     }
     private static void trim(File dir,File keep){
-        File[] files=dir.listFiles((d,n)->n.matches("[0-9a-f]{64}\\.jpg"));
+        File[] files=dir.listFiles((d,n)->n.matches("[0-9a-f]{64}\\.(jpg|png)"));
         if(files==null)return;
         long bytes=0;int count=files.length;for(File f:files)bytes+=f.length();
         Arrays.sort(files,(a,b)->Long.compare(a.lastModified(),b.lastModified()));

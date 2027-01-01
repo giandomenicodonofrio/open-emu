@@ -76,6 +76,8 @@ public final class RomProviderSmoke {
                 cover.replace("cache.downloadroms.io","cache.downloadroms.io.evil.example"),cover.replace("image.jpeg","image.png"),
                 cover.replace("cache.downloadroms.io","user@cache.downloadroms.io"),cover.replace("image.jpeg","%69mage.jpeg")})
             check(!StoreArtworkPolicy.accepts("romsgames",invalid));
+        String pngCover="https://cache.downloadroms.io/static/88950ce61d8a0221b9edcb815706230fed1e9015/image.png";
+        check(StoreArtworkPolicy.accepts("romsgames",pngCover)&&StoreArtworkPolicy.mime(pngCover).equals("image/png")&&StoreArtworkPolicy.suffix(pngCover).equals(".png"));
         check(StoreArtworkPolicy.dimensions(512,512)&&!StoreArtworkPolicy.dimensions(4096,4096)&&!StoreArtworkPolicy.dimensions(0,32));
         check(StoreArtworkPolicy.key(cover).matches("[0-9a-f]{64}"));
         String detail="https://coolrom.com/roms/ps2/101/Example.php";

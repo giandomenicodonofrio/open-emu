@@ -107,3 +107,5 @@ ROMsGames metadata screen reads the supplied GBA page structure: title, displaye
 
 ## Artwork cache
 All 36 GBA catalog card images in the supplied MHTML use cache.downloadroms.io/static/<40 hex>/image.jpg or image.jpeg. Only these ROMsGames references are accepted. Detail screens offer explicit cover retrieval subject to CDN robots policy; search shows only existing cached covers. No redirects, cookies or arbitrary image hosts. JPEG limit 2 MiB, decoded bounds up to 4096 pixels per side and 12 megapixels, sampled to 512 or 160 pixels; cache capped at 128 entries or 32 MiB (best-effort LRU deletion). Failed retrieval leaves the placeholder. No bundled third-party images; distribution rights and live service compatibility must be validated. Android testing pending.
+
+The artwork allowlist also recognizes the observed PNG image path. JPEG and PNG are validated against the declared path type and decoded bitmap MIME; existing JPEG cache keys remain unchanged. The cache uses the same 128-entry / 32 MiB limits.

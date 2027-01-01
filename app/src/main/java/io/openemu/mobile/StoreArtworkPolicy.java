@@ -17,9 +17,11 @@ final class StoreArtworkPolicy {
             URI u=URI.create(value);
             return "https".equals(u.getScheme())&&HOST.equals(u.getHost())&&u.getPort()==-1&&
                 u.getUserInfo()==null&&u.getRawQuery()==null&&u.getRawFragment()==null&&
-                u.getRawPath()!=null&&u.getRawPath().matches("/static/[0-9a-f]{40}/image\\.(jpg|jpeg)")&&u.normalize().equals(u);
+                u.getRawPath()!=null&&u.getRawPath().matches("/static/[0-9a-f]{40}/image\\.(jpg|jpeg|png)")&&u.normalize().equals(u);
         }catch(IllegalArgumentException ex){return false;}
     }
+    static String mime(String url){return url.endsWith(".png")?"image/png":"image/jpeg";}
+    static String suffix(String url){return url.endsWith(".png")?".png":".jpg";}
     static String key(String value){
         try{
             byte[] digest=MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));

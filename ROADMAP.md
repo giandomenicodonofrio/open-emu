@@ -167,3 +167,5 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] Store 0.7 detail increment: dedicated metadata screen, GBA-observed region/language, size, rating and count parsing, explicit public refresh and exact indexed detail link; additive SQLite v1→v2 migration. Older entries require refresh. No automatic artwork retrieval or verified provider downloads. Host/Android validation pending.
 
 - [ ] Store 0.7 artwork increment: observed ROMsGames cover CDN allowlist, explicit policy-gated JPEG fetch, private bounded cache, sampled decoding, placeholders and offline thumbnails in global search. All 36 GBA cover references match observed CDN path; live image access, rights and Android validation pending. CoolROM artwork layout not yet observed.
+
+- [ ] Artwork hardening: add PNG path observed in supplied ROMsGames detail snapshot, MIME-specific validation, preserve existing JPEG cache filenames, cancel pending artwork tasks on activity destruction. Device tests pending.

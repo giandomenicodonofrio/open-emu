@@ -11,7 +11,7 @@ import java.util.concurrent.*;
  * automatic acquisition or permission inference from provider listing. */
 public final class StoreGameActivity extends Activity {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private Future<?> job;
+    private Future<?> job,coverJob;
     private TextView title,status,metadata;
     private Button refresh;
     private StorePlatform platform;
@@ -61,7 +61,7 @@ public final class StoreGameActivity extends Activity {
     private void loadCover(boolean network){
         if(!StoreArtworkPolicy.accepts(source,artwork))return;
         loadArtwork.setEnabled(false);artworkStatus.setText(network?"Loading public artwork…":"Checking cached artwork…");
-        worker.execute(()->{
+        coverJob=worker.submit(()->{
             android.graphics.Bitmap image=null;
             try{image=network?StoreArtworkCache.fetch(this,source,artwork):StoreArtworkCache.cached(this,source,artwork,512);}catch(IOException|RuntimeException ignored){}
             final android.graphics.Bitmap result=image;
@@ -92,5 +92,5 @@ public final class StoreGameActivity extends Activity {
         });
     }
     private static String value(String v){return v.isEmpty()?"Not provided":v;}
-    @Override protected void onDestroy(){if(job!=null)job.cancel(true);worker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){if(job!=null)job.cancel(true);if(coverJob!=null)coverJob.cancel(true);worker.shutdownNow();super.onDestroy();}
 }
