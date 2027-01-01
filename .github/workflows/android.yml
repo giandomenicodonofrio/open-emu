@@ -9,9 +9,9 @@ on:
         type: boolean
         default: false
       dual_ps2:
-        description: "Experimental nine-core APK including Play! HLE (ignored in PS2 core-only mode)"
+        description: "Include Play! HLE in nine-core APK (disable only for eight-core diagnostic fallback)"
         type: boolean
-        default: false
+        default: true
       require_persistent_signing:
         description: "Fail unless a persistent signing key and pinned certificate are configured"
         type: boolean
@@ -244,7 +244,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
-      DUAL_PS2: ${{ github.event_name == 'workflow_dispatch' && inputs.dual_ps2 }}
+      DUAL_PS2: ${{ github.event_name == 'push' || inputs.dual_ps2 }}
     steps:
       - uses: actions/checkout@v4
       - name: Signing configuration preflight
@@ -293,35 +293,7 @@ jobs:
           test -f "$SDK_ROOT/ndk/28.2.13676358/build/cmake/android.toolchain.cmake"
           test -x "$SDK_ROOT/cmake/3.22.1/bin/cmake"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-      - name: Install PS2 build toolchain
-        run: |
-          set -eu
-          source experiments/ps2/upstream.env
-          sudo apt-get install -y build-essential flex bison nasm zlib1g-dev
-          SDKMANAGER="$(command -v sdkmanager || true)"
-          if [ -z "$SDKMANAGER" ]; then
-            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
-          fi
-          test -x "$SDKMANAGER"
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "ndk;$PS2_NDK_VERSION" "cmake;$PS2_CMAKE_VERSION"
-      - name: Build and verify required ARMSX2 core
-        env:
-          PS2_JOBS: '2'
-        run: |
-          set -o pipefail
-          bash scripts/prepare-ps2-poc.sh 2>&1 | tee "$RUNNER_TEMP/ps2-build.log"
-      - name: Publish PS2 build report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ps2-combined-build-report
-          path: |
-            ${{ runner.temp }}/ps2-build.log
-            .openemu-ps2/**/result/verified.json
-            .openemu-ps2/**/result/source-revisions.json
-          include-hidden-files: true
-          if-no-files-found: warn
-          retention-days: 7
+      # Fail early on the new HLE core before compiling the much larger ARMSX2 tree.
       - name: Install Play! toolchain for dual-core APK
         if: ${{ env.DUAL_PS2 == 'true' }}
         run: |
@@ -350,6 +322,35 @@ jobs:
             .openemu-play/**/result/verified.json
             .openemu-play/**/result/submodules.txt
             .openemu-play/**/result/THIRD-PARTY-NOTICES.zip
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Install PS2 build toolchain
+        run: |
+          set -eu
+          source experiments/ps2/upstream.env
+          sudo apt-get install -y build-essential flex bison nasm zlib1g-dev
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          fi
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "ndk;$PS2_NDK_VERSION" "cmake;$PS2_CMAKE_VERSION"
+      - name: Build and verify required ARMSX2 core
+        env:
+          PS2_JOBS: '2'
+        run: |
+          set -o pipefail
+          bash scripts/prepare-ps2-poc.sh 2>&1 | tee "$RUNNER_TEMP/ps2-build.log"
+      - name: Publish PS2 build report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps2-combined-build-report
+          path: |
+            ${{ runner.temp }}/ps2-build.log
+            .openemu-ps2/**/result/verified.json
+            .openemu-ps2/**/result/source-revisions.json
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 7
@@ -647,7 +648,7 @@ jobs:
             echo 'Download **open-emu-android** in Artifacts. Play! HLE can attempt PS2 gameplay without an external BIOS; ARMSX2 still needs one. Android 9+ ARM64. Runtime and license audit pending.' >> "$GITHUB_STEP_SUMMARY"
           else
             echo '## Open Emu v0.14.0-experimental — PSP and PS2 included' >> "$GITHUB_STEP_SUMMARY"
-            echo 'Download **open-emu-android** in Artifacts. Eight packaged cores. Android 9+ ARM64. ARMSX2 needs a BIOS.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'Download **open-emu-android** in Artifacts. Eight packaged cores. Android 9+ ARM64. ARMSX2 needs a BIOS. Diagnostic fallback: versionCode 61 cannot update the nine-core versionCode 62 in place.' >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "Signing mode: **$SIGNING_MODE**. See SIGNING.json inside the Android artifact for the APK hash and certificate." >> "$GITHUB_STEP_SUMMARY"
           if [ "$SIGNING_MODE" = development ]; then

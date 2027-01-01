@@ -81,6 +81,7 @@ def main():
         }
         report = {
             "core": "Play!", "architecture": "AArch64", "page_alignment": 16384, "upstream": rev,
+            "ndk": "25.2.9519653", "cmake": "3.31.1", "android_api": 28, "required_exports": 22,
             "sha256": digest(payload[lib]),
             "license_sha256": digest(payload[assets + "License.txt"]),
             "submodule_manifest_sha256": digest(payload[assets + "submodules.txt"]),
@@ -96,16 +97,30 @@ def main():
                     archive.writestr(name, value)
 
         write(payload)
-        apk_gate.verify(apk, result)
+        pin = {"PLAY_REV": rev, "PLAY_NDK_VERSION": "25.2.9519653",
+               "PLAY_CMAKE_VERSION": "3.31.1", "PLAY_ANDROID_API": "28"}
+        apk_gate.verify(apk, result, pin)
+        rejects(lambda: apk_gate.verify(apk, result, {**pin, "PLAY_REV": "wrong"}))
+        rejects(lambda: apk_gate.verify(apk, result, {**pin, "PLAY_NDK_VERSION": "wrong"}))
         rejects(lambda: apk_gate.verify(apk))
         for changed in (
             {lib: payload[lib] + b"x"},
             {assets + "License.txt": b"tampered"},
             {"lib/x86_64/libplay_libretro.so": b"x"},
+            {"lib/x86/libother.so": b"x"},
+            {"lib/armeabi-v7a/libother.so": b"x"},
             {assets + "UPSTREAM_COMMIT.txt": b"wrong"},
         ):
             write({**payload, **changed})
             rejects(lambda: apk_gate.verify(apk, result))
+        import warnings
+        write(payload)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            with zipfile.ZipFile(apk, "a") as duplicate:
+                duplicate.writestr("classes.dex", b"first")
+                duplicate.writestr("classes.dex", b"second")
+        rejects(lambda: apk_gate.verify(apk, result, pin))
         write({"classes.dex": b"fixture"})
         apk_gate.verify(apk)
         rejects(lambda: apk_gate.verify(apk, result))

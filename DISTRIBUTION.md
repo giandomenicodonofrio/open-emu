@@ -29,5 +29,7 @@ compatibility validation remain required before a stable public release.
 ARMSX2 source: https://github.com/ARMSX2/ARMSX2
 See experiments/ps2/upstream.env for the pinned revision.
 
-## Optional Play! HLE dual-core experimental build
-The manual dual_ps2 build adds Play! (upstream BSD-2-Clause-style notice) to the combined debug APK. Its pinned source including recursive gitlinks, upstream notice and tracked notice inventory are supplied alongside the build; the APK includes assets/ps2/play/ notices and revision manifest. This is not a full audit of linked third-party components; complete that audit before public stable release. No proprietary BIOS or commercial game ROMs are supplied. See experiments/ps2/play-upstream.env and https://github.com/jpd002/Play-.
+## Play! HLE dual-core experimental build
+The default main-branch experimental APK and the manual dual_ps2 build add Play! (upstream BSD-2-Clause-style notice) to the combined debug APK. Its pinned source including recursive gitlinks, upstream notice and tracked notice inventory are supplied alongside the build; the APK includes assets/ps2/play/ notices and revision manifest. This is not a full audit of linked third-party components; complete that audit before public stable release. No proprietary BIOS or commercial game ROMs are supplied. See experiments/ps2/play-upstream.env and https://github.com/jpd002/Play-.
+
+Manual builds with dual_ps2 disabled remain available as an eight-core diagnostic fallback, not an in-place downgrade from versionCode 62. The default experimental distribution requires both PS2 core build gates to pass; no silent fallback to a BIOS-only APK.

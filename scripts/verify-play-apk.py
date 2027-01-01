@@ -9,9 +9,14 @@ import zipfile
 LIB = "lib/arm64-v8a/libplay_libretro.so"
 ASSETS = "assets/ps2/play/"
 
-def verify(apk_path, result=None):
+def verify(apk_path, result=None, pin=None):
     with zipfile.ZipFile(apk_path) as apk:
         names = apk.namelist()
+        if len(names) != len(set(names)):
+            raise ValueError("Duplicate APK entry")
+        if any(n.startswith("lib/") and not n.endswith("/") and
+               not n.startswith("lib/arm64-v8a/") for n in names):
+            raise ValueError("Unexpected non-ARM64 APK native library")
         play_libs = [n for n in names if n.startswith("lib/") and n.endswith("/libplay_libretro.so")]
         play_assets = [n for n in names if n.startswith(ASSETS) and not n.endswith("/")]
         if result is None:
@@ -28,6 +33,16 @@ def verify(apk_path, result=None):
         report = json.loads((result / "verified.json").read_text())
         if report["core"] != "Play!" or report["architecture"] != "AArch64" or report["page_alignment"] != 16384:
             raise ValueError("Invalid Play! build report")
+        if pin is not None:
+            expected_pin = {
+                "upstream": pin["PLAY_REV"],
+                "ndk": pin["PLAY_NDK_VERSION"],
+                "cmake": pin["PLAY_CMAKE_VERSION"],
+                "android_api": int(pin["PLAY_ANDROID_API"]),
+                "required_exports": 22,
+            }
+            if any(report.get(k) != val for k, val in expected_pin.items()):
+                raise ValueError("Play! build report does not match pinned toolchain/revision")
         with apk.open(LIB) as stream:
             header = stream.read(20)
             if header[:5] != b"\x7fELF\x02" or int.from_bytes(header[18:20], "little") != 183:
@@ -52,4 +67,4 @@ if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
     pin = dict(line.split("=", 1) for line in (root / "experiments/ps2/play-upstream.env").read_text().splitlines() if "=" in line and not line.startswith("#"))
     result = root / ".openemu-play" / (pin["PLAY_REV"]+"-api"+pin["PLAY_ANDROID_API"]+"-ndk"+pin["PLAY_NDK_VERSION"]) / "result"
-    verify(args.apk, None if args.absent else result)
+    verify(args.apk, None if args.absent else result, pin)
