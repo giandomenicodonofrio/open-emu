@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Synthetic source provenance and APK inventory regression; no Android SDK."""
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import tarfile
+import tempfile
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / (name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+def git(repo, *args):
+    return subprocess.check_output(["git", "-C", str(repo), *args],
+                                   stderr=subprocess.DEVNULL, text=True).strip()
+
+def init(repo):
+    repo.mkdir()
+    git(repo, "init")
+    git(repo, "config", "user.name", "Open Emu fixture")
+    git(repo, "config", "user.email", "fixture@example.invalid")
+    git(repo, "config", "commit.gpgsign", "false")
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+def rejects(fn):
+    try:
+        fn()
+    except (ValueError, KeyError, zipfile.BadZipFile):
+        return
+    raise AssertionError("Expected gate refusal")
+
+def main():
+    source_gate = load("package-play-source")
+    apk_gate = load("verify-play-apk")
+    with tempfile.TemporaryDirectory() as work:
+        root = Path(work)
+        sub = root / "dep"
+        init(sub)
+        (sub / "LICENSE").write_text("fixture dependency")
+        (sub / "dependency.c").write_text("int x;")
+        git(sub, "add", ".")
+        git(sub, "commit", "-m", "dep")
+        repo = root / "source"
+        init(repo)
+        (repo / "License.txt").write_text("fixture")
+        (repo / "source.c").write_text("int main(void){return 0;}")
+        git(repo, "-c", "protocol.file.allow=always", "submodule", "add", str(sub), "deps/sub")
+        git(repo, "add", ".")
+        git(repo, "commit", "-m", "root")
+        rev = git(repo, "rev-parse", "HEAD")
+        result = root / "result"
+        assert source_gate.package(repo, result, rev) == (5, 2)
+        with tarfile.open(result / "Play-corresponding-source.tar.gz") as archive:
+            assert "Play/deps/sub/dependency.c" in archive.getnames()
+        with zipfile.ZipFile(result / "THIRD-PARTY-NOTICES.zip") as notices:
+            assert "deps/sub/LICENSE" in notices.namelist()
+        rejects(lambda: source_gate.package(repo, result, "wrong"))
+        (repo / "source.c").write_text("dirty")
+        rejects(lambda: source_gate.package(repo, result, rev))
+        git(repo, "checkout", "--", "source.c")
+
+        elf = bytearray(4096)
+        elf[:5] = b"\x7fELF\x02"
+        elf[18:20] = (183).to_bytes(2, "little")
+        lib, assets = apk_gate.LIB, apk_gate.ASSETS
+        payload = {
+            lib: bytes(elf),
+            assets + "License.txt": (repo / "License.txt").read_bytes(),
+            assets + "submodules.txt": b"fixture revisions",
+            assets + "THIRD-PARTY-NOTICES.zip": (result / "THIRD-PARTY-NOTICES.zip").read_bytes(),
+            assets + "UPSTREAM_COMMIT.txt": rev.encode(),
+        }
+        report = {
+            "core": "Play!", "architecture": "AArch64", "page_alignment": 16384, "upstream": rev,
+            "sha256": digest(payload[lib]),
+            "license_sha256": digest(payload[assets + "License.txt"]),
+            "submodule_manifest_sha256": digest(payload[assets + "submodules.txt"]),
+            "notices_sha256": digest(payload[assets + "THIRD-PARTY-NOTICES.zip"]),
+            "source_archive_sha256": digest((result / "Play-corresponding-source.tar.gz").read_bytes()),
+        }
+        (result / "verified.json").write_text(json.dumps(report))
+        apk = root / "fixture.apk"
+
+        def write(data):
+            with zipfile.ZipFile(apk, "w") as archive:
+                for name, value in data.items():
+                    archive.writestr(name, value)
+
+        write(payload)
+        apk_gate.verify(apk, result)
+        rejects(lambda: apk_gate.verify(apk))
+        for changed in (
+            {lib: payload[lib] + b"x"},
+            {assets + "License.txt": b"tampered"},
+            {"lib/x86_64/libplay_libretro.so": b"x"},
+            {assets + "UPSTREAM_COMMIT.txt": b"wrong"},
+        ):
+            write({**payload, **changed})
+            rejects(lambda: apk_gate.verify(apk, result))
+        write({"classes.dex": b"fixture"})
+        apk_gate.verify(apk)
+        rejects(lambda: apk_gate.verify(apk, result))
+        write(payload)
+        (result / "Play-corresponding-source.tar.gz").write_bytes(b"tampered")
+        rejects(lambda: apk_gate.verify(apk, result))
+    print("Play! package provenance fixture passed (synthetic only)")
+
+if __name__ == "__main__":
+    main()
