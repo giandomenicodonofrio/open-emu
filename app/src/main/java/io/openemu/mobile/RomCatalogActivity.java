@@ -33,8 +33,7 @@ public final class RomCatalogActivity extends Activity {
     private CheckBox rights;
     private File selected;
     private boolean busy;
-    private volatile Thread downloadThread;
-    private volatile boolean cancelRequested;
+
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         platform=StorePlatform.fromId(state==null?getIntent().getStringExtra("platform"):state.getString("platform"));
@@ -87,7 +86,7 @@ public final class RomCatalogActivity extends Activity {
         rights=new CheckBox(this);rights.setText("I have permission to download this file");root.addView(rights);
         status=new TextView(this);root.addView(status);
         download=button(root,"Download and verify",()->startDownload());
-        cancel=button(root,"Cancel download",()->{cancelRequested=true;Thread t=downloadThread;if(t!=null)t.interrupt();status.setText("Cancellation requested");});
+        cancel=button(root,"Open Download Manager",()->startActivity(new Intent(this,StoreDownloadActivity.class)));
         root.addView(ProductUi.text(this,"Verified downloads",20,DesignTokens.TEXT,true));
         stored=ProductUi.text(this,"",13,DesignTokens.SECONDARY,false);root.addView(stored);
         chooseDownload=button(root,"Select downloaded game",()->chooseStored());
@@ -356,7 +355,7 @@ public final class RomCatalogActivity extends Activity {
         chooseDownload.setEnabled(!b&&selected!=null);
         addToLibrary.setEnabled(!b&&selected!=null&&canImport());
         addToLibrary.setText("Add to "+platform.label+" library");
-        cancel.setEnabled(false);
+        cancel.setEnabled(true);
         stored.setText(selected==null?"No verified downloads":downloadTitle(selected)+" · "+(selected.length()/1048576)+" MiB");
     }
     private void render(){
@@ -385,26 +384,21 @@ public final class RomCatalogActivity extends Activity {
         if(busy)return;
         if(!rights.isChecked()){status.setText("Confirm download permission first.");return;}
         String link=url.getText().toString().trim(),hash=sha.getText().toString().trim(),label=titleField.getText().toString();
-        try{UniversalRomDownload.validate(platform,link,hash);}catch(IOException e){status.setText(e.getMessage());return;}
-        cancelRequested=false;setBusy(true);cancel.setEnabled(true);status.setText("Downloading image…");
-        job=worker.submit(()->{
-            downloadThread=Thread.currentThread();
-            try{
-                if(cancelRequested)throw new InterruptedIOException("Download cancelled");
-                java.net.URI requested=java.net.URI.create(link);
-                if("coolrom.com".equalsIgnoreCase(requested.getHost())||"www.coolrom.com".equalsIgnoreCase(requested.getHost()))CoolRomAccess.checkAllowed(link);
-                if("www.romsgames.net".equalsIgnoreCase(requested.getHost())||"romsgames.net".equalsIgnoreCase(requested.getHost()))throw new IOException("Direct ROMsGames file distribution is not verified. Use an authorized publisher feed or file source.");
-                if(cancelRequested)throw new InterruptedIOException("Download cancelled");
-                File f=UniversalRomDownload.download(platform,link,hash,folder(),(n,total)->runOnUiThread(()->{
-                    if(alive())status.setText("Received "+(n/1048576)+" MiB"+(total>0?" / "+(total/1048576)+" MiB":""));
-                }));
-                String message="Verified download ready. Add to selected console library or export.";
-                try{rememberTitle(f,label);}catch(IOException e){message="Verified download ready; title could not be saved.";}
-                final String result=message;
-                runOnUiThread(()->{if(alive()){selected=f;status.setText(result);setBusy(false);}});
-            }catch(Exception e){runOnUiThread(()->{if(alive()){status.setText("Download failed: "+e.getMessage());setBusy(false);}});}
-            finally{downloadThread=null;Thread.interrupted();}
-        });
+        try{
+            UniversalRomDownload.validate(platform,link,hash);
+            StoreDownloadQueue.enqueue(getFilesDir(),platform,label,link,hash);
+            rights.setChecked(false);
+            try{StoreDownloadService.start(this);status.setText("Download queued");}
+            catch(RuntimeException e){status.setText("Download queued. Start the service from Download Manager.");}
+            startActivity(new Intent(this,StoreDownloadActivity.class));
+        }catch(IOException e){status.setText(e.getMessage());}
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        if(!busy&&stored!=null){
+            if(selected!=null&&!selected.isFile())selected=null;
+            restoreLatest();setBusy(false);
+        }
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);

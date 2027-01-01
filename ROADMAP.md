@@ -142,7 +142,7 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] Store 0.10.0: safe archive processing.
 - [ ] Store 0.11.0: universal ROM identification.
 - [ ] Store 0.12.0: universal library routing.
-- [ ] Store 0.13.0: background download manager.
+- [ ] Store 0.13.0: persistent foreground-service queue for authorized transfers; Android notification, serial execution, cancellation, retry, interruption recovery and verified-file navigation implemented. Device/CI validation pending; byte-range resume not implemented.
 - [ ] Store 0.14.0: product experience.
 - [ ] Store 0.15.0: quality and compatibility.
 - [ ] Store 1.0.0: verified release.
@@ -159,3 +159,5 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] Store 0.8–0.12 increment: eight-platform authorized direct HTTPS and publisher feeds, per-console download namespaces, header checks, cartridge ZIP screening through existing staged importer, canonical cartridge library install, private PSP content URI and existing PS2 adoption. Provider-specific commercial download resolution is not enabled. Host/Android verification pending; PSP/PS2 archives and background queue not implemented.
 
 - [ ] Universal Store hardening: PSP size ceiling, ZIP space reserve, cancellation during staging, private PSP canonical path and deletion checks, variant-safe cartridge title metadata. Added synthetic regression assertions; CI and device tests pending.
+
+- [ ] Store queue increment: private bounded persistent queue, service independent of catalog screen, notification and queue UI, explicit retry from start and manual library import. No automatic provider download resolution or unattended restart. Synthetic queue state test added; Android and host tests pending.

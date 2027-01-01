@@ -325,7 +325,8 @@ public final class MainActivity extends Activity {
         int count=UniversalRomDownload.count(getFilesDir());
         add(downloads,heading(count+" verified "+(count==1?"image":"images"),18),4);
         add(downloads,secondary("Download authorized direct files or publisher feeds for all eight consoles. Import into the selected library."),8);
-        add(downloads,button("Manage downloads",v->openRomStore("downloads")),0);add(root,downloads,8);
+        add(downloads,button("Download Manager",v->startActivityForResult(new Intent(this,StoreDownloadActivity.class),7412)),8);
+        add(downloads,button("Verified files by console",v->openRomStore("downloads")),0);add(root,downloads,8);
         browsePage(root,4);
     }
     private void openRomStore(String mode){openRomStore(mode,StorePlatform.PS2.id);}
