@@ -59,10 +59,10 @@ core="$build/bin/armsx2_libretro.so"
 test -f "$core"
 cp "$core" "$result/libarmsx2_libretro.so"
 "$llvm/aarch64-linux-android${PS2_ANDROID_API}-clang" -std=c11 -O2 -Wall -Wextra -Werror \
-  -I"$src/3rdparty/libretro" "$root/experiments/ps2/core_loader.c" "$root/experiments/ps2/init_probe.c" "$root/experiments/ps2/gles_boot.c" "$root/experiments/ps2/probe.c" -ldl -llog -lEGL -lGLESv3 -landroid -laaudio -pthread -o "$result/ps2-probe"
+  -I"$src/3rdparty/libretro" "$root/experiments/ps2/core_loader.c" "$root/experiments/ps2/init_probe.c" "$root/experiments/ps2/gles_boot.c" "$root/experiments/ps2/state_store.c" "$root/experiments/ps2/probe.c" -ldl -llog -lEGL -lGLESv3 -landroid -laaudio -lz -pthread -o "$result/ps2-probe"
 "$llvm/aarch64-linux-android${PS2_ANDROID_API}-clang" -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC \
-  -I"$src/3rdparty/libretro" "$root/experiments/ps2/core_loader.c" "$root/experiments/ps2/init_probe.c" "$root/experiments/ps2/gles_boot.c" "$root/experiments/ps2/android_probe_jni.c" \
-  -ldl -llog -lEGL -lGLESv3 -landroid -laaudio -pthread -Wl,-z,defs -o "$result/libopenemu_ps2_probe_jni.so"
+  -I"$src/3rdparty/libretro" "$root/experiments/ps2/core_loader.c" "$root/experiments/ps2/init_probe.c" "$root/experiments/ps2/gles_boot.c" "$root/experiments/ps2/state_store.c" "$root/experiments/ps2/android_probe_jni.c" \
+  -ldl -llog -lEGL -lGLESv3 -landroid -laaudio -lz -pthread -Wl,-z,defs -o "$result/libopenemu_ps2_probe_jni.so"
 cp "$src/COPYING.GPLv3" "$result/"
 cp "$src/bin/docs/ThirdPartyLicenses.html" "$result/"
 # Record resolved source revisions; upstream dependency tags are not a full immutable lock.

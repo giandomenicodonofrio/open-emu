@@ -76,3 +76,14 @@ Java_io_openemu_mobile_Ps2NativeProbe_nativeInput(JNIEnv *env,jclass type,jlong 
     (void)env;(void)type;
     if(token>0)oe_ps2_input((uint64_t)token,(unsigned)mask,lx,ly,rx,ry);
 }
+
+JNIEXPORT jboolean JNICALL
+Java_io_openemu_mobile_Ps2NativeProbe_nativeRequestState(JNIEnv *env,jclass type,jlong token,jint command) {
+    (void)env;(void)type;
+    return token>0&&oe_ps2_request_state((uint64_t)token,command)?JNI_TRUE:JNI_FALSE;
+}
+JNIEXPORT jint JNICALL
+Java_io_openemu_mobile_Ps2NativeProbe_nativeStateStatus(JNIEnv *env,jclass type,jlong token) {
+    (void)env;(void)type;
+    return token>0?oe_ps2_state_status((uint64_t)token):-2;
+}

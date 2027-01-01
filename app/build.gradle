@@ -7,10 +7,12 @@ if (embeddedPsp && !new File(pspBundle, 'jniLibs/arm64-v8a/libppsspp_libretro.so
 // Opt-in local debug experiment only. Default and release builds stay seven-core.
 def experimentalPs2 = providers.gradleProperty('experimentalPs2').orElse('false').get() == 'true'
 def ps2Result = null
+def ps2Revision = 'disabled'
 if (experimentalPs2) {
     if (!embeddedPsp) throw new GradleException('PS2 diagnostic requires the seven-core ARM64 base')
     def pin = new Properties()
     rootProject.file('experiments/ps2/upstream.env').withInputStream { pin.load(it) }
+    ps2Revision = pin.ARMSX2_REV
     ps2Result = rootProject.file(".openemu-ps2/${pin.ARMSX2_REV}-api${pin.PS2_ANDROID_API}-ndk${pin.PS2_NDK_VERSION}/result")
     def marker = new File(ps2Result, 'verified.json')
     if (!marker.isFile()) throw new GradleException('Run scripts/prepare-ps2-poc.sh successfully before experimental PS2 build')
@@ -63,6 +65,7 @@ android {
         versionName '0.13.24'
         buildConfigField 'boolean', 'EMBEDDED_PSP', embeddedPsp.toString()
         buildConfigField 'boolean', 'EXPERIMENTAL_PS2', 'false'
+        buildConfigField 'String', 'PS2_REVISION', '"'+ps2Revision+'"'
         manifestPlaceholders = [ps2ProbeEnabled: 'false', openEmuLabel: 'Open Emu']
         ndk {
             if (embeddedPsp) abiFilters 'arm64-v8a'

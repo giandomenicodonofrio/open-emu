@@ -29,6 +29,11 @@ final class Ps2NativeProbe {
         File save = Ps2BiosStore.directory(new File(base, "save"));
         Ps2Bios bios = new Ps2BiosStore(base).prepareActive();
         if(game!=null&&bios==null)throw new IOException("Import and select a PS2 BIOS first");
+        Ps2BiosStore.directory(new File(system,"pcsx2/memcards"));
+        if(game!=null){
+            // Exact disc, BIOS and pinned core identity prevent cross-title loads.
+            save=Ps2BiosStore.directory(new File(save,"states/"+game.getName()+"/"+bios.hash+"/"+BuildConfig.PS2_REVISION));
+        }
         int resources;
         try (java.io.InputStream in = context.getAssets().open("ps2/armsx2-resources.zip")) {
             resources = Ps2Resources.install(in, system);
@@ -49,6 +54,16 @@ final class Ps2NativeProbe {
         if(token<=0)return;
         try{nativeInput(token,mask,lx,ly,rx,ry);}catch(LinkageError ignored){}
     }
+    static boolean requestState(long token,boolean load) {
+        if(token<=0)return false;
+        try{return nativeRequestState(token,load?2:1);}catch(LinkageError e){return false;}
+    }
+    static int stateStatus(long token) {
+        if(token<=0)return -2;
+        try{return nativeStateStatus(token);}catch(LinkageError e){return -2;}
+    }
+    private static native boolean nativeRequestState(long token,int command);
+    private static native int nativeStateStatus(long token);
     private static native String nativePlay(String library,String system,String save,String game,android.view.Surface surface,long token);
     private static native void nativeStop(long token);
     private static native void nativeInput(long token,int mask,int lx,int ly,int rx,int ry);

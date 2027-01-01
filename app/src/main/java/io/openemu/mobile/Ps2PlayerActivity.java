@@ -9,8 +9,8 @@ import java.io.File;
 import java.util.concurrent.atomic.AtomicLong;
 
 /** First integrated PS2 player. Native EGL and VM lifecycle share one worker.
- * Stopping/backgrounding unloads the game; resume/save states are future work. */
-public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.Callback {
+ * Stopping/backgrounding unloads the game; explicit quick save/load is available. */
+public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.Callback, android.hardware.input.InputManager.InputDeviceListener {
     private static final AtomicLong SEQUENCE=new AtomicLong();
     private SurfaceView video;
     private Button start;
@@ -18,6 +18,21 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
     private long token;
     private boolean ready, running;
     private int buttons,lx,ly,rx,ry;
+    private int physicalButtons,hatButtons,triggerButtons,plx,ply,prx,pry,deviceId=-1;
+    private Button quickSave,quickLoad;
+    private android.hardware.input.InputManager inputManager;
+    private final android.os.Handler stateHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean statePending;
+    private final Runnable statePoll=new Runnable(){
+        public void run(){
+            if(!running||!statePending)return;
+            int code=Ps2NativeProbe.stateStatus(token);
+            if(code>=1&&code<=3){stateHandler.postDelayed(this,150);return;}
+            statePending=false;
+            quickSave.setEnabled(true);quickLoad.setEnabled(true);
+            status.setText(code==4?"Quick state saved":code==5?"Quick state restored":"State operation failed or session ended");
+        }
+    };
     private String disc;
     private final Stick[] sticks=new Stick[2];
 
@@ -37,6 +52,17 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
         Button close=new Button(this);close.setText("Close");close.setOnClickListener(v->finish());
         top.addView(close,new LinearLayout.LayoutParams(dp(84),dp(44)));
         root.addView(top);
+        LinearLayout tools=row();
+        quickSave=new Button(this);quickSave.setText("Quick save");
+        quickLoad=new Button(this);quickLoad.setText("Quick load");
+        quickSave.setEnabled(false);quickLoad.setEnabled(false);
+        quickSave.setOnClickListener(v->state(false));
+        quickLoad.setOnClickListener(v->new android.app.AlertDialog.Builder(this)
+            .setTitle("Restore quick state?").setMessage("Current unsaved progress will be replaced.")
+            .setPositiveButton("Restore",(dialog,which)->state(true)).setNegativeButton("Cancel",null).show());
+        tools.addView(quickSave,new LinearLayout.LayoutParams(0,dp(40),1));
+        tools.addView(quickLoad,new LinearLayout.LayoutParams(0,dp(40),1));
+        root.addView(tools);
         LinearLayout center=row();center.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout left=column(),right=column();
         left.setGravity(Gravity.CENTER);right.setGravity(Gravity.CENTER);
@@ -57,6 +83,8 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
         center.addView(right,new LinearLayout.LayoutParams(dp(144),-1));
         root.addView(center,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
+        inputManager=(android.hardware.input.InputManager)getSystemService(INPUT_SERVICE);
+        if(inputManager!=null)inputManager.registerInputDeviceListener(this,stateHandler);
     }
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);return l;}
@@ -85,7 +113,7 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
         running=true;token=SEQUENCE.incrementAndGet();
         final long session=token;final Surface surface=video.getHolder().getSurface();
         final android.content.Context app=getApplicationContext();
-        resetInput();start.setText("Stop");status.setText("Preparing BIOS, resources and game…");
+        resetInput();quickSave.setEnabled(true);quickLoad.setEnabled(true);start.setText("Stop");status.setText("Preparing BIOS, resources and game…");
         Ps2NativeProbe.WORKER.execute(()->{
             String result;
             try{
@@ -96,26 +124,110 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
             final String message=result;
             runOnUiThread(()->{
                 if(isDestroyed()||token!=session)return;
-                running=false;token=0;resetInput();
+                running=false;token=0;resetInput();clearStateUi();
                 start.setText("Start");start.setEnabled(ready);status.setText(message);
             });
         });
     }
-    private void send(){if(running&&token>0)Ps2NativeProbe.input(token,buttons,lx,ly,rx,ry);}
+    private void state(boolean load){
+        if(!running||statePending)return;
+        if(!Ps2NativeProbe.requestState(token,load)){
+            status.setText("State unavailable: wait for the first rendered frame");return;
+        }
+        statePending=true;quickSave.setEnabled(false);quickLoad.setEnabled(false);
+        status.setText(load?"Restoring quick state…":"Saving quick state…");
+        stateHandler.postDelayed(statePoll,150);
+    }
+    private void clearStateUi(){
+        stateHandler.removeCallbacks(statePoll);statePending=false;
+        quickSave.setEnabled(false);quickLoad.setEnabled(false);
+    }
+    private void send(){
+        if(running&&token>0)Ps2NativeProbe.input(token,buttons|physicalButtons|hatButtons|triggerButtons,
+            Ps2PadInput.mergeAxis(lx,plx),Ps2PadInput.mergeAxis(ly,ply),
+            Ps2PadInput.mergeAxis(rx,prx),Ps2PadInput.mergeAxis(ry,pry));
+    }
+    private void clearPhysical(){
+        physicalButtons=hatButtons=triggerButtons=plx=ply=prx=pry=0;deviceId=-1;send();
+    }
+    private boolean useDevice(int id){
+        if(!running||id<0)return false;
+        if(deviceId!=id){clearPhysical();deviceId=id;}
+        return true;
+    }
+    private static int keyBit(int key){
+        switch(key){
+            case KeyEvent.KEYCODE_BUTTON_A:return 0;
+            case KeyEvent.KEYCODE_BUTTON_X:return 1;
+            case KeyEvent.KEYCODE_BUTTON_SELECT:return 2;
+            case KeyEvent.KEYCODE_BUTTON_START:return 3;
+            case KeyEvent.KEYCODE_DPAD_UP:return 4;
+            case KeyEvent.KEYCODE_DPAD_DOWN:return 5;
+            case KeyEvent.KEYCODE_DPAD_LEFT:return 6;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:return 7;
+            case KeyEvent.KEYCODE_BUTTON_B:return 8;
+            case KeyEvent.KEYCODE_BUTTON_Y:return 9;
+            case KeyEvent.KEYCODE_BUTTON_L1:return 10;
+            case KeyEvent.KEYCODE_BUTTON_R1:return 11;
+            case KeyEvent.KEYCODE_BUTTON_L2:return 12;
+            case KeyEvent.KEYCODE_BUTTON_R2:return 13;
+            case KeyEvent.KEYCODE_BUTTON_THUMBL:return 14;
+            case KeyEvent.KEYCODE_BUTTON_THUMBR:return 15;
+            default:return -1;
+        }
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent event){
+        int bit=keyBit(event.getKeyCode());
+        int source=event.getSource();
+        if(bit>=0&&((source&InputDevice.SOURCE_GAMEPAD)==InputDevice.SOURCE_GAMEPAD||
+            (source&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK||
+            ((source&InputDevice.SOURCE_DPAD)==InputDevice.SOURCE_DPAD&&event.getDevice()!=null&&event.getDevice().supportsSource(InputDevice.SOURCE_GAMEPAD)))&&useDevice(event.getDeviceId())){
+            if(event.getAction()==KeyEvent.ACTION_DOWN)physicalButtons|=1<<bit;
+            else if(event.getAction()==KeyEvent.ACTION_UP)physicalButtons&=~(1<<bit);
+            send();return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+    private static boolean hasAxis(MotionEvent e,int axis){
+        return e.getDevice()!=null&&e.getDevice().getMotionRange(axis,e.getSource())!=null;
+    }
+    private static int axis(MotionEvent e,int axis){
+        InputDevice.MotionRange range=e.getDevice()==null?null:e.getDevice().getMotionRange(axis,e.getSource());
+        return range==null?0:Ps2PadInput.axis(e.getAxisValue(axis),Math.max(.15f,range.getFlat()));
+    }
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent event){
+        if((event.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK&&
+           event.getActionMasked()==MotionEvent.ACTION_MOVE&&useDevice(event.getDeviceId())){
+            plx=axis(event,MotionEvent.AXIS_X);ply=axis(event,MotionEvent.AXIS_Y);
+            prx=axis(event,hasAxis(event,MotionEvent.AXIS_Z)?MotionEvent.AXIS_Z:MotionEvent.AXIS_RX);
+            pry=axis(event,hasAxis(event,MotionEvent.AXIS_RZ)?MotionEvent.AXIS_RZ:MotionEvent.AXIS_RY);
+            hatButtons=Ps2PadInput.hat(event.getAxisValue(MotionEvent.AXIS_HAT_X),event.getAxisValue(MotionEvent.AXIS_HAT_Y));
+            triggerButtons=0;
+            if(Math.max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER),event.getAxisValue(MotionEvent.AXIS_BRAKE))>.5f)triggerButtons|=1<<12;
+            if(Math.max(event.getAxisValue(MotionEvent.AXIS_RTRIGGER),event.getAxisValue(MotionEvent.AXIS_GAS))>.5f)triggerButtons|=1<<13;
+            send();return true;
+        }
+        return super.dispatchGenericMotionEvent(event);
+    }
+    @Override public void onInputDeviceAdded(int id){}
+    @Override public void onInputDeviceChanged(int id){if(id==deviceId)clearPhysical();}
+    @Override public void onInputDeviceRemoved(int id){if(id==deviceId)clearPhysical();}
+    @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(!focus)resetInput();}
     private void resetInput(){
         buttons=lx=ly=rx=ry=0;
+        clearPhysical();
         for(Stick stick:sticks)if(stick!=null)stick.clear();
         send();
     }
     private void stop(){
         if(!running)return;
-        resetInput();Ps2NativeProbe.stop(token);start.setEnabled(false);status.setText("Stopping PS2…");
+        resetInput();clearStateUi();Ps2NativeProbe.stop(token);start.setEnabled(false);status.setText("Stopping PS2…");
     }
     @Override public void surfaceCreated(SurfaceHolder holder){ready=true;if(!running)start.setEnabled(true);}
     @Override public void surfaceChanged(SurfaceHolder holder,int format,int width,int height){}
     @Override public void surfaceDestroyed(SurfaceHolder holder){ready=false;stop();start.setEnabled(false);}
     @Override protected void onPause(){super.onPause();stop();}
-    @Override protected void onDestroy(){stop();super.onDestroy();}
+    @Override protected void onDestroy(){stop();stateHandler.removeCallbacksAndMessages(null);if(inputManager!=null)inputManager.unregisterInputDeviceListener(this);super.onDestroy();}
     private final class Stick extends View {
         private final boolean right;
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);

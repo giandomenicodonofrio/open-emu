@@ -12,10 +12,12 @@ import java.util.concurrent.ExecutorService;
 
 /** Runs in :ps2. BIOS operations and native diagnostic share one worker. */
 public final class Ps2ProbeActivity extends Activity {
-    private static final int IMPORT=210,IMPORT_DISC=211;
+    private static final int IMPORT=210,IMPORT_DISC=211,CARD_IMPORT=220,CARD_EXPORT=230;
     private static final ExecutorService WORKER=Ps2NativeProbe.WORKER;
     private TextView report, firmware;
-    private Button run, addBios, choose, remove, importDisc, playDisc;
+    private Button run, addBios, choose, remove, importDisc, playDisc, cards;
+    private TextView cardSummary;
+    private boolean jobBusy, hasResumed;
     private interface Job { String execute() throws Exception; }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -45,6 +47,9 @@ public final class Ps2ProbeActivity extends Activity {
         });content.addView(importDisc);
         playDisc=new Button(this);playDisc.setText("Play imported game (experimental)");
         playDisc.setOnClickListener(v->chooseDisc());content.addView(playDisc);
+        cardSummary=new TextView(this);content.addView(cardSummary);
+        cards=new Button(this);cards.setText("Manage memory cards");
+        cards.setOnClickListener(v->cardMenu());content.addView(cards);
         report=new TextView(this);
         report.setText("Experimental PS2 player. Import a valid BIOS and an ISO/CHD before starting.");
         content.addView(report);
@@ -56,15 +61,21 @@ public final class Ps2ProbeActivity extends Activity {
         ScrollView scroll=new ScrollView(this); scroll.addView(content); setContentView(scroll);
         submit(()->"Ready. Import a lawfully dumped retail PS2 BIOS if available.");
     }
+    @Override protected void onResume(){
+        super.onResume();
+        if(!alive()||cards==null)return;
+        if(hasResumed&&!jobBusy)submit(()->"PS2 inventory refreshed");
+        hasResumed=true;
+    }
     private Ps2BiosStore store() throws java.io.IOException {
         return new Ps2BiosStore(Ps2NativeProbe.base(getApplicationContext()));
     }
     private boolean alive() { return !isFinishing()&&!isDestroyed(); }
-    private void busy(boolean b) { run.setEnabled(!b); addBios.setEnabled(!b); choose.setEnabled(!b); remove.setEnabled(!b); importDisc.setEnabled(!b); playDisc.setEnabled(!b); }
+    private void busy(boolean b) { jobBusy=b; run.setEnabled(!b); addBios.setEnabled(!b); choose.setEnabled(!b); remove.setEnabled(!b); importDisc.setEnabled(!b); playDisc.setEnabled(!b); cards.setEnabled(!b); }
     private void submit(Job job) {
         busy(true); report.setText("Working…");
         WORKER.execute(()->{
-            String message, inventory;
+            String message, inventory, cardInfo;
             try { message=job.execute(); }
             catch(Exception|LinkageError e) { message="Failed: "+e.getMessage(); }
             try {
@@ -75,14 +86,37 @@ public final class Ps2ProbeActivity extends Activity {
                 for(Ps2Bios b:all) if(b.hash.equals(selected)) label=b.label();
                 inventory="BIOS images: "+all.size()+"\n"+label;
             } catch(Exception e) { inventory="BIOS inventory error: "+e.getMessage(); }
-            final String result=message, summary=inventory;
-            runOnUiThread(()->{ if(alive()) { report.setText(result); firmware.setText(summary); busy(false); } });
+            try{cardInfo=new Ps2MemoryCards(Ps2NativeProbe.base(getApplicationContext())).summary();}
+            catch(Exception e){cardInfo="Memory cards: "+e.getMessage();}
+            final String result=message, summary=inventory, cardText=cardInfo;
+            runOnUiThread(()->{ if(alive()) { report.setText(result); firmware.setText(summary); cardSummary.setText(cardText); busy(false); } });
         });
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
-        if((request!=IMPORT&&request!=IMPORT_DISC)||result!=RESULT_OK||data==null||data.getData()==null||!alive()) return;
+        if(result!=RESULT_OK||data==null||data.getData()==null||!alive()) return;
         Uri uri=data.getData();
+        if(request==CARD_IMPORT+1||request==CARD_IMPORT+2){
+            int slot=request-CARD_IMPORT;
+            submit(()->{
+                try(InputStream in=getContentResolver().openInputStream(uri)){
+                    new Ps2MemoryCards(Ps2NativeProbe.base(getApplicationContext())).importCard(slot,in);
+                }
+                return "Memory card restored to slot "+slot+". Previous supported card backed up locally.";
+            });
+            return;
+        }
+        if(request==CARD_EXPORT+1||request==CARD_EXPORT+2){
+            int slot=request-CARD_EXPORT;
+            submit(()->{
+                try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"w")){
+                    new Ps2MemoryCards(Ps2NativeProbe.base(getApplicationContext())).exportCard(slot,out);
+                }
+                return "Memory card slot "+slot+" exported";
+            });
+            return;
+        }
+        if(request!=IMPORT&&request!=IMPORT_DISC)return;
         if(request==IMPORT_DISC) {
             submit(()->{
                 String name=null;long size=-1;
@@ -106,6 +140,25 @@ public final class Ps2ProbeActivity extends Activity {
                 return "Imported: "+store().importBios(in).label();
             }
         });
+    }
+    private void cardMenu(){
+        String[] items={"Export slot 1","Export slot 2","Restore slot 1","Restore slot 2"};
+        new AlertDialog.Builder(this).setTitle("Shared PS2 memory cards")
+            .setItems(items,(dialog,index)->{
+                int slot=index%2+1;
+                if(index<2){
+                    Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    i.setType("application/octet-stream");i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.putExtra(Intent.EXTRA_TITLE,slot==1?"Mcd001.ps2":"Mcd002.ps2");
+                    startActivityForResult(i,CARD_EXPORT+slot);
+                }else new AlertDialog.Builder(this).setTitle("Replace slot "+slot+"?")
+                    .setMessage("Use a raw 8 MiB PS2 card with spare/ECC bytes. Current supported card will be backed up locally.")
+                    .setPositiveButton("Select backup",(d,w)->{
+                        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                        i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);
+                        startActivityForResult(i,CARD_IMPORT+slot);
+                    }).setNegativeButton("Cancel",null).show();
+            }).setNegativeButton("Close",null).show();
     }
     private void chooseDisc(){
         busy(true);

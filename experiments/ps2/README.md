@@ -163,7 +163,7 @@ resources and a real surface. It supplies a GLES framebuffer and fits the core's
 hardware frame within the independent SurfaceView, without resizing controls.
 Initial virtual DS2 buttons, two sticks and AAudio 48 kHz stereo output are
 implemented. Audio is nonblocking and may drop samples. Stop/background unloads
-the VM; no resume, save-state UI, physical mapping or Vulkan frontend yet.
+the VM; no automatic resume or Vulkan frontend yet.
 
 No Android or ARM64 run has verified this path. Do not call it a stable emulator
 or publish a standard eight-core APK until the release gates pass. Local test:
@@ -175,3 +175,32 @@ main APK. It uses a separate application ID to protect existing app data.
 
 The staged JNI marker also includes a digest of the C/header bridge sources;
 Gradle rejects a stale bundle after a bridge code change.
+
+## Persistence and controller pass
+
+Memory cards use the upstream shared system/pcsx2/memcards folder, not the
+Libretro save RAM API. ARMSX2 creates and formats its own cards. The manager
+supports default file slots Mcd001.ps2 and Mcd002.ps2, raw 8 MiB NAND + spare/ECC
+(8,650,752 bytes), with explicit export and import after native unload. Size
+validation is not a full filesystem or ECC check. Existing supported cards
+are copied to uniquely named local backups before replacement. Cards of other
+sizes or folder-card configurations are not managed by this UI. Backups are
+local; export separately to protect against uninstall. An interrupted SAF
+export may leave an incomplete document. No card is accessed concurrently
+with a running VM by the frontend.
+
+Quick save/load is available from the player once real hardware frames arrive.
+The owner thread executes the pinned core's serialize/unserialize between
+retro_run calls. The quick state is bounded to 68 MiB, length/CRC checked,
+written via fsync and atomic rename, and separated by exact disc identifier,
+BIOS hash and core source revision. Same revision does not guarantee all
+future build configurations are compatible. One slot only; not a substitute
+for in-game memory card saves. No automatic resume. Loading a state can
+replace current unsaved progress. The restore result is reported to the UI.
+
+Initial physical gamepad mapping uses standard Android key codes, hats,
+triggers and two analog sticks with deadzones, independent of touch sources.
+Only port 1 is mapped; no device-specific remapping, rumble or Smart Touch yet.
+Host fixtures for state atomicity/CRC, card preservation and pad math are
+registered in the existing PS2 preparation tests; real ARM64 validation is
+still required.

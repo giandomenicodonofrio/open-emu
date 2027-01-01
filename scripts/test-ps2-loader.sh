@@ -31,4 +31,7 @@ mkdir -p "$work/system" "$work/save"
 "$work/probe" --init "$work/lifecycle.so" "$work/system" "$work/save"
 touch "$work/disc.iso"
 if "$work/probe" --boot "$work/lifecycle.so" "$work/system" "$work/save" "$work/disc.iso"; then echo "Host boot unexpectedly accepted" >&2; exit 1; fi
+mkdir -p "$work/states"
+"$cc" "${flags[@]}" "$root/experiments/ps2/state_store.c" "$root/tests/ps2_state_smoke.c" -lz -o "$work/state-smoke"
+"$work/state-smoke" "$work/states"
 python3 "$root/tests/test_ps2_core_verifier.py"

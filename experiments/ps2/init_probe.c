@@ -11,6 +11,7 @@
 #include <android/log.h>
 #include "gles_boot.h"
 #include <aaudio/AAudio.h>
+#include "state_store.h"
 #endif
 
 #define OPTION_LIMIT 256
@@ -34,6 +35,29 @@ static struct frontend fe;
 static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
 #ifdef __ANDROID__
 static atomic_uint_fast64_t stopped_token,active_token;
+/* 0 idle, 1 save pending, 2 load pending, 3 busy, 4 saved, 5 loaded, -1 failed.
+ * No frontend thread calls the core while retro_run is active. */
+static atomic_int state_command;
+static atomic_bool state_ready;
+int oe_ps2_request_state(uint64_t token,int command) {
+    if(!token||atomic_load(&active_token)!=token||!atomic_load(&state_ready)||
+       (command!=1&&command!=2))return 0;
+    int old=atomic_load(&state_command);
+    while(old==0||old==4||old==5||old==-1) {
+        if(atomic_compare_exchange_weak(&state_command,&old,command))return 1;
+    }
+    return 0;
+}
+int oe_ps2_state_status(uint64_t token) {
+    return token&&atomic_load(&active_token)==token?atomic_load(&state_command):-2;
+}
+static void state_step(struct oe_ps2_core *core,const char *dir) {
+    int command=atomic_load(&state_command);
+    if(command!=1&&command!=2)return;
+    if(!atomic_compare_exchange_strong(&state_command,&command,3))return;
+    int ok=command==1?oe_ps2_state_save(core,dir):oe_ps2_state_load(core,dir);
+    atomic_store(&state_command,ok?(command==1?4:5):-1);
+}
 static atomic_uint pad_buttons;
 static atomic_int axes[4];
 static AAudioStream *audio_stream;
@@ -229,6 +253,8 @@ static int run_probe(const char *library, const char *system, const char *save,
     if(token) {
         atomic_store(&pad_buttons,0);
         for(unsigned i=0;i<4;i++)atomic_store(&axes[i],0);
+        atomic_store(&state_ready,false);
+        atomic_store(&state_command,0);
         atomic_store(&active_token,token);
     }
 #endif
@@ -261,12 +287,17 @@ static int run_probe(const char *library, const char *system, const char *save,
             unsigned runs=0;
             while((token||runs<budget)&&!stopped(token)&&!atomic_load(&fe.shutdown)&&!oe_ps2_gl_failed()) {
                 core.retro_run(); ++runs;
+                if(token&&oe_ps2_gl_frames()&&!atomic_load(&fe.shutdown)&&!stopped(token)) {
+                    atomic_store(&state_ready,true);
+                    state_step(&core,save);
+                }
                 if(token&&runs>=600&&!oe_ps2_gl_frames())break;
             }
             unsigned frames=oe_ps2_gl_frames();
             status=stopped(token)?0:((frames==0||oe_ps2_gl_failed()||atomic_load(&fe.shutdown))?1:0);
             snprintf(result,size,"GLES %s | retro_run=%u | hardware frames=%u | audio received=%llu | audio played=%llu | shutdown=%d",
                 stopped(token)?"STOPPED":(status?"FAILED":"PASS"),runs,frames,fe.audio_frames,token?audio_written:0ULL,(int)atomic_load(&fe.shutdown));
+            atomic_store(&state_ready,false);
             audio_close();
         }
         if(loaded) {
@@ -286,7 +317,7 @@ close:
     oe_ps2_close(&core);
 #ifdef __ANDROID__
     if(fe.boot) oe_ps2_gl_close();
-    if(token)atomic_store(&active_token,0);
+    if(token){atomic_store(&state_ready,false);atomic_store(&active_token,0);}
 #endif
     fe.boot=false;
     fe.system = NULL;

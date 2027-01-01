@@ -115,9 +115,10 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] v0.14.3: ISO/CHD import and storage. Private streaming import, SHA-256 deduplication, header screening and local PS2 game chooser implemented; unified library and device checks pending.
 - [ ] v0.14.4: GPU context and dynamic presentation. EGL/GLES 3.1+ offscreen boot probe, hardware frames and interactive SurfaceView with aspect-fit implemented; real build/device validation and Vulkan pending.
 - [ ] v0.14.5: DualShock 2 virtual controller. Initial 16 buttons and two analog sticks implemented; calibration, multitouch and device validation pending.
-- [ ] v0.14.6: Smart Touch and physical controller.
+- [ ] v0.14.6: Smart Touch and physical controller. Initial Android gamepad mapping, analog deadzones, trigger/hat support, independent touch/physical sources and disconnect reset implemented; remapping and Smart Touch integration pending.
 - [ ] v0.14.7: audio and timing. Initial AAudio stereo 48 kHz nonblocking output implemented; pacing, underrun and device validation pending.
-- [ ] v0.14.8: memory cards, v0.14.9: save states.
+- [ ] v0.14.8: shared core-managed memory card directory, raw 8 MiB slot import/export and local backup on replacement implemented; persistence and hardware validation pending.
+- [ ] v0.14.9: quick save/load on native owner thread, atomic CRC-protected state, per-disc/BIOS/core isolation and UI implemented; multi-slot/resume and real roundtrip pending.
 - [ ] v0.14.10: graphics settings, v0.14.11: thermal/performance, v0.14.12: compatibility.
 - [ ] v0.14.13: audited eight-core APK and corresponding source.
 
