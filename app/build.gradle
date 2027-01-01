@@ -36,7 +36,14 @@ if (experimentalPs2) {
     }
     if (assetFiles != ['ps2/armsx2-resources.zip'])
         throw new GradleException('Unexpected files in PS2 asset staging directory')
-    if (report.upstream != pin.ARMSX2_REV || report.architecture != 'AArch64' ||
+    def bridge = java.security.MessageDigest.getInstance('SHA-256')
+    rootProject.file('experiments/ps2').listFiles().findAll { it.name.endsWith('.c') || it.name.endsWith('.h') }.sort { it.name }.each { f ->
+        bridge.update(f.name.getBytes('UTF-8'))
+        bridge.update((byte) 0)
+        bridge.update(f.bytes)
+    }
+    if (report.bridge_sha256 != bridge.digest().encodeHex().toString() ||
+        report.upstream != pin.ARMSX2_REV || report.architecture != 'AArch64' ||
         report.page_alignment != 16384 ||
         report.sha256 != digest(new File(libs, 'libarmsx2_libretro.so')) ||
         report.jni_sha256 != digest(new File(libs, 'libopenemu_ps2_probe_jni.so')) ||

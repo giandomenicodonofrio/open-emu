@@ -34,3 +34,45 @@ done:
     }
     return (*env)->NewStringUTF(env, report);
 }
+
+#include <android/native_window_jni.h>
+JNIEXPORT jstring JNICALL
+Java_io_openemu_mobile_Ps2NativeProbe_nativePlay(JNIEnv *env,jclass type,jstring library,
+        jstring system,jstring save,jstring game,jobject surface,jlong token) {
+    (void)type;
+    const char *l=NULL,*s=NULL,*v=NULL,*g=NULL;
+    ANativeWindow *window=NULL;
+    char report[512]="Invalid player arguments";
+    int status=1;
+    if(!library||!system||!save||!game||!surface||token<=0)goto done;
+    l=(*env)->GetStringUTFChars(env,library,NULL);if(!l)goto done;
+    s=(*env)->GetStringUTFChars(env,system,NULL);if(!s)goto done;
+    v=(*env)->GetStringUTFChars(env,save,NULL);if(!v)goto done;
+    g=(*env)->GetStringUTFChars(env,game,NULL);if(!g)goto done;
+    window=ANativeWindow_fromSurface(env,surface);
+    if(!window)goto done;
+    status=oe_ps2_play(l,s,v,g,window,(uint64_t)token,report,sizeof(report));
+done:
+    if(window)ANativeWindow_release(window);
+    if(g)(*env)->ReleaseStringUTFChars(env,game,g);
+    if(v)(*env)->ReleaseStringUTFChars(env,save,v);
+    if(s)(*env)->ReleaseStringUTFChars(env,system,s);
+    if(l)(*env)->ReleaseStringUTFChars(env,library,l);
+    if((*env)->ExceptionCheck(env))return NULL;
+    if(status) {
+        jclass exception=(*env)->FindClass(env,"java/lang/IllegalStateException");
+        if(exception)(*env)->ThrowNew(env,exception,report);
+        return NULL;
+    }
+    return (*env)->NewStringUTF(env,report);
+}
+JNIEXPORT void JNICALL
+Java_io_openemu_mobile_Ps2NativeProbe_nativeStop(JNIEnv *env,jclass type,jlong token) {
+    (void)env;(void)type;if(token>0)oe_ps2_stop((uint64_t)token);
+}
+JNIEXPORT void JNICALL
+Java_io_openemu_mobile_Ps2NativeProbe_nativeInput(JNIEnv *env,jclass type,jlong token,
+        jint mask,jint lx,jint ly,jint rx,jint ry) {
+    (void)env;(void)type;
+    if(token>0)oe_ps2_input((uint64_t)token,(unsigned)mask,lx,ly,rx,ry);
+}

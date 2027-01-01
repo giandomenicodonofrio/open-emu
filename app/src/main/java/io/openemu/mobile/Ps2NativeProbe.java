@@ -9,8 +9,13 @@ import java.util.Arrays;
 
 /** Private diagnostic. All inputs are resolved internally, never from an Intent. */
 final class Ps2NativeProbe {
+    static final java.util.concurrent.ExecutorService WORKER=java.util.concurrent.Executors.newSingleThreadExecutor();
     private Ps2NativeProbe() {}
-    static String initialize(Context context) throws IOException {
+    static String initialize(Context context) throws IOException { return prepare(context,null,null,0); }
+    static String play(Context context,File game,android.view.Surface surface,long token)throws IOException {
+        return prepare(context,game,surface,token);
+    }
+    private static String prepare(Context context,File game,android.view.Surface surface,long token)throws IOException {
         if (!BuildConfig.DEBUG || !BuildConfig.EXPERIMENTAL_PS2)
             throw new IllegalStateException("Experimental PS2 build required");
         if (Build.VERSION.SDK_INT < 28 || !Process.is64Bit()
@@ -23,16 +28,29 @@ final class Ps2NativeProbe {
         File system = Ps2BiosStore.directory(new File(base, "system"));
         File save = Ps2BiosStore.directory(new File(base, "save"));
         Ps2Bios bios = new Ps2BiosStore(base).prepareActive();
+        if(game!=null&&bios==null)throw new IOException("Import and select a PS2 BIOS first");
         int resources;
         try (java.io.InputStream in = context.getAssets().open("ps2/armsx2-resources.zip")) {
             resources = Ps2Resources.install(in, system);
         }
         System.loadLibrary("openemu_ps2_probe_jni");
+        if(game!=null)return nativePlay(library.getAbsolutePath(),system.getAbsolutePath(),save.getAbsolutePath(),game.getAbsolutePath(),surface,token);
         return nativeInitialize(library.getAbsolutePath(), system.getAbsolutePath(), save.getAbsolutePath())
                 + "\nResources: " + resources + "\nBIOS: " + (bios == null ? "not imported (init-only test)" : bios.label());
     }
     static File base(Context context) throws IOException {
         return Ps2BiosStore.directory(new File(context.getFilesDir(), "ps2-diagnostic"));
     }
+    static void stop(long token) {
+        if(token<=0)return;
+        try{System.loadLibrary("openemu_ps2_probe_jni");nativeStop(token);}catch(LinkageError ignored){}
+    }
+    static void input(long token,int mask,int lx,int ly,int rx,int ry) {
+        if(token<=0)return;
+        try{nativeInput(token,mask,lx,ly,rx,ry);}catch(LinkageError ignored){}
+    }
+    private static native String nativePlay(String library,String system,String save,String game,android.view.Surface surface,long token);
+    private static native void nativeStop(long token);
+    private static native void nativeInput(long token,int mask,int lx,int ly,int rx,int ry);
     private static native String nativeInitialize(String library, String system, String save);
 }

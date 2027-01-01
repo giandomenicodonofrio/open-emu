@@ -29,4 +29,6 @@ mkdir -p "$work/system" "$work/save"
 "$cc" "${flags[@]}" "$root/experiments/ps2/core_loader.c" "$root/experiments/ps2/init_probe.c" "$root/tests/ps2_init_smoke.c" -ldl -pthread -o "$work/init-smoke"
 "$work/init-smoke" "$work/lifecycle.so" "$work/system" "$work/save"
 "$work/probe" --init "$work/lifecycle.so" "$work/system" "$work/save"
+touch "$work/disc.iso"
+if "$work/probe" --boot "$work/lifecycle.so" "$work/system" "$work/save" "$work/disc.iso"; then echo "Host boot unexpectedly accepted" >&2; exit 1; fi
 python3 "$root/tests/test_ps2_core_verifier.py"

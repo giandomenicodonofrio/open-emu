@@ -6,8 +6,11 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <stdint.h>
 #ifdef __ANDROID__
 #include <android/log.h>
+#include "gles_boot.h"
+#include <aaudio/AAudio.h>
 #endif
 
 #define OPTION_LIMIT 256
@@ -21,11 +24,57 @@ struct frontend {
     const char *save;
     struct option options[OPTION_LIMIT];
     unsigned count;
+    bool boot;
+    atomic_bool shutdown;
+    unsigned long long audio_frames;
     atomic_uint calls;
     atomic_uint rejected;
 };
 static struct frontend fe;
 static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
+#ifdef __ANDROID__
+static atomic_uint_fast64_t stopped_token,active_token;
+static atomic_uint pad_buttons;
+static atomic_int axes[4];
+static AAudioStream *audio_stream;
+static unsigned long long audio_written;
+void oe_ps2_stop(uint64_t token) {
+    uint_fast64_t seen=atomic_load(&stopped_token);
+    while(seen<token&&!atomic_compare_exchange_weak(&stopped_token,&seen,token)) {}
+}
+void oe_ps2_input(uint64_t token,unsigned buttons,int lx,int ly,int rx,int ry) {
+    if(!token||atomic_load(&active_token)!=token) return;
+    atomic_store(&pad_buttons,buttons&0xffffu);
+    atomic_store(&axes[0],lx);atomic_store(&axes[1],ly);
+    atomic_store(&axes[2],rx);atomic_store(&axes[3],ry);
+}
+static bool stopped(uint64_t token) { return token&&atomic_load(&stopped_token)>=token; }
+static void audio_close(void) {
+    if(audio_stream) { AAudioStream_requestStop(audio_stream); AAudioStream_close(audio_stream); audio_stream=NULL; }
+}
+static void audio_open(void) {
+    AAudioStreamBuilder *builder=NULL;
+    audio_written=0;
+    if(AAudio_createStreamBuilder(&builder)!=AAUDIO_OK) return;
+    AAudioStreamBuilder_setDirection(builder,AAUDIO_DIRECTION_OUTPUT);
+    AAudioStreamBuilder_setFormat(builder,AAUDIO_FORMAT_PCM_I16);
+    AAudioStreamBuilder_setChannelCount(builder,2);
+    AAudioStreamBuilder_setSampleRate(builder,48000);
+    AAudioStreamBuilder_setPerformanceMode(builder,AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    aaudio_result_t result=AAudioStreamBuilder_openStream(builder,&audio_stream);
+    AAudioStreamBuilder_delete(builder);
+    if(result!=AAUDIO_OK||!audio_stream) { audio_stream=NULL; return; }
+    if(AAudioStream_getSampleRate(audio_stream)!=48000||
+       AAudioStream_getChannelCount(audio_stream)!=2||
+       AAudioStream_getFormat(audio_stream)!=AAUDIO_FORMAT_PCM_I16||
+       AAudioStream_requestStart(audio_stream)!=AAUDIO_OK) audio_close();
+}
+static void audio_push(const int16_t *p,size_t frames) {
+    if(!audio_stream||!p||!frames||frames>INT32_MAX) return;
+    aaudio_result_t n=AAudioStream_write(audio_stream,p,(int32_t)frames,0);
+    if(n>0) audio_written+=(unsigned)n;
+}
+#endif
 
 static void logger(enum retro_log_level level, const char *format, ...) {
     va_list ap;
@@ -66,6 +115,24 @@ static bool options(const struct retro_variable *vars) {
 
 static bool environment(unsigned cmd, void *data) {
     atomic_fetch_add_explicit(&fe.calls, 1, memory_order_relaxed);
+#ifdef __ANDROID__
+    if (fe.boot) {
+        switch(cmd) {
+            case RETRO_ENVIRONMENT_SHUTDOWN: atomic_store(&fe.shutdown,true); return true;
+            case RETRO_ENVIRONMENT_SET_HW_SHARED_CONTEXT: return true;
+            case RETRO_ENVIRONMENT_SET_HW_RENDER: return oe_ps2_gl_negotiate(data);
+            case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
+                return data && *(const enum retro_pixel_format *)data == RETRO_PIXEL_FORMAT_XRGB8888;
+            case RETRO_ENVIRONMENT_SET_GEOMETRY:
+            case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: return data != NULL;
+            case RETRO_ENVIRONMENT_SET_MESSAGE:
+                if(data && ((const struct retro_message *)data)->msg)
+                    logger(RETRO_LOG_INFO,"%s",((const struct retro_message *)data)->msg);
+                return data != NULL;
+            default: break;
+        }
+    }
+#endif
     if (data) switch (cmd) {
         case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
             *(const char **)data = fe.system; return true;
@@ -84,6 +151,8 @@ static bool environment(unsigned cmd, void *data) {
             for (unsigned i = 0; v->key && i < fe.count; ++i) {
                 if (!strcmp(v->key, fe.options[i].key)) {
                     v->value = fe.options[i].value;
+                    if(fe.boot && !strcmp(v->key,"armsx2_renderer")) v->value="OpenGL";
+                    if(fe.boot && !strcmp(v->key,"armsx2_upscale")) v->value="1x";
                     return true;
                 }
             }
@@ -95,26 +164,49 @@ static bool environment(unsigned cmd, void *data) {
             return true;
         default: break;
     }
-    /* No hardware rendering, VFS, camera, rumble, or other unsupported
-     * capabilities are claimed. Guest execution is prohibited at this stage. */
+    /* Unsupported capabilities are refused rather than pretending to implement them. */
     atomic_fetch_add_explicit(&fe.rejected, 1, memory_order_relaxed);
     return false;
 }
 static void video(const void *p, unsigned w, unsigned h, size_t pitch) {
     (void)p; (void)w; (void)h; (void)pitch;
+#ifdef __ANDROID__
+    if(fe.boot) oe_ps2_gl_video(p,w,h);
+#endif
 }
-static void audio(int16_t l, int16_t r) { (void)l; (void)r; }
-static size_t audio_batch(const int16_t *p, size_t frames) { (void)p; return frames; }
+static void audio(int16_t l,int16_t r) {
+    (void)l;(void)r;
+    if(fe.boot) ++fe.audio_frames;
+#ifdef __ANDROID__
+    const int16_t pair[2]={l,r};
+    audio_push(pair,1);
+#endif
+}
+static size_t audio_batch(const int16_t *p,size_t frames) {
+    (void)p;
+    if(fe.boot) fe.audio_frames+=frames;
+#ifdef __ANDROID__
+    audio_push(p,frames);
+#endif
+    return frames;
+}
 static void poll(void) {}
 static int16_t input(unsigned port, unsigned device, unsigned index, unsigned id) {
-    (void)port; (void)device; (void)index; (void)id; return 0;
+    (void)port; (void)device; (void)index; (void)id;
+#ifdef __ANDROID__
+    if(port==0 && atomic_load(&active_token)) {
+        if(device==RETRO_DEVICE_JOYPAD && id<16) return (atomic_load(&pad_buttons)&(1u<<id))?1:0;
+        if(device==RETRO_DEVICE_ANALOG && index<2 && id<2) return (int16_t)atomic_load(&axes[index*2+id]);
+    }
+#endif
+    return 0;
 }
 static bool directory(const char *path) {
     struct stat st;
     return path && path[0] == '/' && !stat(path, &st) && S_ISDIR(st.st_mode);
 }
-int oe_ps2_init_probe(const char *library, const char *system, const char *save,
-                      char *result, size_t size) {
+static int run_probe(const char *library, const char *system, const char *save,
+                     const char *game, unsigned budget, void *window, uint64_t token, char *result, size_t size) {
     if (!result || !size) return 1;
     if (!directory(system) || !directory(save)) {
         snprintf(result, size, "System/save paths must be existing absolute directories");
@@ -127,9 +219,24 @@ int oe_ps2_init_probe(const char *library, const char *system, const char *save,
     struct oe_ps2_core core = {0};
     int status = oe_ps2_open(&core, library, result, size);
     if (status) goto done;
+    fe.boot = game != NULL;
+#ifndef __ANDROID__
+    (void)budget;(void)window;(void)token;
+    if(fe.boot) { snprintf(result,size,"Boot probe requires Android"); status=1; goto close; }
+#else
+    if(stopped(token)){snprintf(result,size,"Session cancelled");goto close;}
+    if(fe.boot && !oe_ps2_gl_open(window,result,size)) { status=1; goto close; }
+    if(token) {
+        atomic_store(&pad_buttons,0);
+        for(unsigned i=0;i<4;i++)atomic_store(&axes[i],0);
+        atomic_store(&active_token,token);
+    }
+#endif
     fe.system = system;
     fe.save = save;
     fe.count = 0;
+    atomic_store(&fe.shutdown,false);
+    fe.audio_frames=0;
     atomic_store(&fe.calls, 0);
     atomic_store(&fe.rejected, 0);
     core.retro_set_environment(environment);
@@ -139,12 +246,49 @@ int oe_ps2_init_probe(const char *library, const char *system, const char *save,
     core.retro_set_input_poll(poll);
     core.retro_set_input_state(input);
     core.retro_init();
+#ifdef __ANDROID__
+    if(fe.boot) {
+        struct retro_game_info info={0};
+        info.path=game;
+        bool loaded=core.retro_load_game(&info);
+        if(!loaded) { snprintf(result,size,"retro_load_game failed; see OpenEmuPS2 log"); status=1; }
+        else if(!oe_ps2_gl_accepted()) {
+            snprintf(result,size,"No compatible GLES hardware context negotiated"); status=1;
+        } else {
+            oe_ps2_gl_reset();
+            core.retro_set_controller_port_device(0,RETRO_DEVICE_JOYPAD);
+            if(token) audio_open();
+            unsigned runs=0;
+            while((token||runs<budget)&&!stopped(token)&&!atomic_load(&fe.shutdown)&&!oe_ps2_gl_failed()) {
+                core.retro_run(); ++runs;
+                if(token&&runs>=600&&!oe_ps2_gl_frames())break;
+            }
+            unsigned frames=oe_ps2_gl_frames();
+            status=stopped(token)?0:((frames==0||oe_ps2_gl_failed()||atomic_load(&fe.shutdown))?1:0);
+            snprintf(result,size,"GLES %s | retro_run=%u | hardware frames=%u | audio received=%llu | audio played=%llu | shutdown=%d",
+                stopped(token)?"STOPPED":(status?"FAILED":"PASS"),runs,frames,fe.audio_frames,token?audio_written:0ULL,(int)atomic_load(&fe.shutdown));
+            audio_close();
+        }
+        if(loaded) {
+            core.retro_unload_game();
+            oe_ps2_gl_destroy();
+        }
+        core.retro_deinit();
+        goto close;
+    }
+#endif
     core.retro_deinit();
     snprintf(result, size,
              "ARMSX2 %.100s | API %u | init/deinit returned | options=%u | environment=%u | declined=%u | no guest execution",
              core.info.library_version, core.retro_api_version(), fe.count,
              atomic_load(&fe.calls), atomic_load(&fe.rejected));
+close:
     oe_ps2_close(&core);
+#ifdef __ANDROID__
+    if(fe.boot) oe_ps2_gl_close();
+    if(token)atomic_store(&active_token,0);
+#endif
+    fe.boot=false;
     fe.system = NULL;
     fe.save = NULL;
     fe.count = 0;
@@ -153,3 +297,31 @@ done:
     pthread_mutex_unlock(&gate);
     return status;
 }
+
+int oe_ps2_init_probe(const char *library,const char *system,const char *save,char *result,size_t size) {
+    return run_probe(library,system,save,NULL,0,NULL,0,result,size);
+}
+int oe_ps2_boot_probe(const char *library,const char *system,const char *save,const char *game,
+                      unsigned budget,char *result,size_t size) {
+    if(!result||!size) return 1;
+    struct stat st;
+    if(!game||game[0]!='/'||stat(game,&st)||!S_ISREG(st.st_mode)||!budget||budget>1800) {
+        snprintf(result,size,"Expected absolute readable disc path and 1–1800 frames"); return 1;
+    }
+    const char *ext=strrchr(game,'.');
+    if(!ext||(strcmp(ext,".iso")&&strcmp(ext,".chd"))) {
+        snprintf(result,size,"Expected .iso or .chd disc image"); return 1;
+    }
+    return run_probe(library,system,save,game,budget,NULL,0,result,size);
+}
+
+#ifdef __ANDROID__
+int oe_ps2_play(const char *library,const char *system,const char *save,const char *game,
+                ANativeWindow *window,uint64_t token,char *result,size_t size) {
+    if(!window||!token||!game||game[0]!='/') {
+        if(result&&size)snprintf(result,size,"Invalid Android player arguments");
+        return 1;
+    }
+    return run_probe(library,system,save,game,0,window,token,result,size);
+}
+#endif

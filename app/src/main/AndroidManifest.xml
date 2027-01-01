@@ -2,6 +2,7 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <application android:label="${openEmuLabel}" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/OpenEmuTheme" android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".RomCatalogActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"/>
+        <activity android:name=".Ps2PlayerActivity" android:enabled="${ps2ProbeEnabled}" android:exported="false" android:process=":ps2" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"/>
         <activity android:name=".Ps2ProbeActivity" android:enabled="${ps2ProbeEnabled}" android:exported="false" android:process=":ps2" android:screenOrientation="portrait"/>
         <activity android:name=".PspVulkanProbeActivity" android:exported="false" android:process=":vulkan_probe" android:screenOrientation="portrait"/>
         <activity android:name=".PspPlayerActivity" android:exported="false" android:process=":psp" android:screenOrientation="sensorLandscape" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"/>

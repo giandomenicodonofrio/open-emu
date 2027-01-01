@@ -126,3 +126,52 @@ Install a host JDK 17 for the firmware fixture in addition to the prior tools.
 The fixture synthesizes ROMDIR records without copyrighted firmware. It tests
 metadata, invalid dumps, deduplication, selection, resource extraction and path
 traversal rejection. The init diagnostic still does not boot firmware or games.
+
+## Real boot gate (develop)
+
+The manual Android APK workflow now accepts ps2_core_only=true. Dispatch it
+on develop, not main (e.g. gh workflow run android.yml --ref develop -f
+ps2_core_only=true). It runs only the ARMSX2 native build and host gates,
+not the ordinary seven-core APK job. No automatic develop triggers and no
+PS2 binaries uploaded before distribution audit. The workflow report is
+not evidence of device boot.
+
+For a locally built core, stage the user's own valid firmware as
+<system>/pcsx2/bios/active.bin and extract the staged resources ZIP into
+<system>/pcsx2/resources. On an ARM64 Android 9+ device run the CLI with
+absolute paths to the .so, system, save and a lawfully obtained ISO/CHD:
+
+    adb shell /data/local/tmp/openemu-ps2/ps2-probe --boot /data/local/tmp/openemu-ps2/libarmsx2_libretro.so /data/local/tmp/openemu-ps2/system /data/local/tmp/openemu-ps2/save /data/local/tmp/openemu-ps2/game.iso
+
+The new boot mode creates an EGL pbuffer and a dedicated 2048×2048 framebuffer with GLES 3.1+, selects OpenGL at
+1x, negotiates shared hardware context, invokes load_game, context_reset,
+up to 600 retro_run calls, unload_game, context_destroy and deinit. It
+requires actual hardware frame callbacks and successful pixel readback,
+not Null GS placeholder frames. The report counts frame callbacks and audio
+frames, but CLI audio is discarded and controls neutral; use the opt-in Android player for interactive testing.
+Native calls may block or crash on an unsupported driver: run in a dedicated
+process and use a bounded external test timeout. No tested device result yet.
+
+## First interactive PS2 player (opt-in developer APK)
+
+Home > PlayStation 2 opens firmware management, private ISO/CHD import and a
+local game chooser. Import streams to disk with SHA-256 deduplication, a 9 GiB
+limit, free-space reserve and header screening. No archives or unified library
+insertion yet. The non-exported landscape player runs in :ps2, sharing the
+single native worker with the diagnostic. Start requires a staged valid BIOS,
+resources and a real surface. It supplies a GLES framebuffer and fits the core's
+hardware frame within the independent SurfaceView, without resizing controls.
+Initial virtual DS2 buttons, two sticks and AAudio 48 kHz stereo output are
+implemented. Audio is nonblocking and may drop samples. Stop/background unloads
+the VM; no resume, save-state UI, physical mapping or Vulkan frontend yet.
+
+No Android or ARM64 run has verified this path. Do not call it a stable emulator
+or publish a standard eight-core APK until the release gates pass. Local test:
+
+    bash scripts/test-ps2-disc.sh
+
+The developer APK remains opt-in (-PexperimentalPs2=true), not the ordinary
+main APK. It uses a separate application ID to protect existing app data.
+
+The staged JNI marker also includes a digest of the C/header bridge sources;
+Gradle rejects a stale bundle after a bridge code change.

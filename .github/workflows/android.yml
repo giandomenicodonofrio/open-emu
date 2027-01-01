@@ -4,6 +4,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      ps2_core_only:
+        description: "PS2 ARM64 build and static gates only (no APK publication)"
+        type: boolean
+        default: false
       require_persistent_signing:
         description: "Fail unless a persistent signing key and pinned certificate are configured"
         type: boolean
@@ -11,7 +15,45 @@ on:
 permissions:
   contents: read
 jobs:
+  ps2-core:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.ps2_core_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - name: Install ARMSX2 build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential ninja-build pkg-config flex bison nasm
+          source experiments/ps2/upstream.env
+          sdkmanager "ndk;$PS2_NDK_VERSION" "cmake;$PS2_CMAKE_VERSION"
+      - name: Build and verify pinned PS2 ARM64 core
+        env:
+          PS2_JOBS: '2'
+        run: |
+          set -o pipefail
+          bash scripts/prepare-ps2-poc.sh 2>&1 | tee "$RUNNER_TEMP/ps2-build.log"
+      - name: Publish build diagnostics (no binary or firmware)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps2-core-build-report
+          path: |
+            ${{ runner.temp }}/ps2-build.log
+            .openemu-ps2/**/result/verified.json
+            .openemu-ps2/**/result/source-revisions.json
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
   bridge-test:
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.ps2_core_only }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

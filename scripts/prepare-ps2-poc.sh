@@ -37,6 +37,7 @@ test -z "$(git -C "$src" status --porcelain --untracked-files=no)" || { echo "Tr
 git -C "$src" submodule update --init --recursive
 bash "$root/scripts/test-ps2-loader.sh" "$src/3rdparty/libretro"
 bash "$root/scripts/test-ps2-firmware.sh"
+bash "$root/scripts/test-ps2-disc.sh"
 # Upstream's pinned recipe builds its dependency sources with static PIC.
 # The recipe uses getconf for parallelism; CMake core compilation is bounded below.
 # Re-run the recipe so a partially prepared prefix is never accepted as complete.
@@ -58,10 +59,10 @@ core="$build/bin/armsx2_libretro.so"
 test -f "$core"
 cp "$core" "$result/libarmsx2_libretro.so"
 "$llvm/aarch64-linux-android${PS2_ANDROID_API}-clang" -std=c11 -O2 -Wall -Wextra -Werror \
-  -I"$src/3rdparty/libretro" "$root/experiments/ps2/core_loader.c" "$root/experiments/ps2/init_probe.c" "$root/experiments/ps2/probe.c" -ldl -llog -pthread -o "$result/ps2-probe"
+  -I"$src/3rdparty/libretro" "$root/experiments/ps2/core_loader.c" "$root/experiments/ps2/init_probe.c" "$root/experiments/ps2/gles_boot.c" "$root/experiments/ps2/probe.c" -ldl -llog -lEGL -lGLESv3 -landroid -laaudio -pthread -o "$result/ps2-probe"
 "$llvm/aarch64-linux-android${PS2_ANDROID_API}-clang" -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC \
-  -I"$src/3rdparty/libretro" "$root/experiments/ps2/core_loader.c" "$root/experiments/ps2/init_probe.c" "$root/experiments/ps2/android_probe_jni.c" \
-  -ldl -llog -pthread -Wl,-z,defs -o "$result/libopenemu_ps2_probe_jni.so"
+  -I"$src/3rdparty/libretro" "$root/experiments/ps2/core_loader.c" "$root/experiments/ps2/init_probe.c" "$root/experiments/ps2/gles_boot.c" "$root/experiments/ps2/android_probe_jni.c" \
+  -ldl -llog -lEGL -lGLESv3 -landroid -laaudio -pthread -Wl,-z,defs -o "$result/libopenemu_ps2_probe_jni.so"
 cp "$src/COPYING.GPLv3" "$result/"
 cp "$src/bin/docs/ThirdPartyLicenses.html" "$result/"
 # Record resolved source revisions; upstream dependency tags are not a full immutable lock.
@@ -80,7 +81,7 @@ python3 "$root/scripts/verify-ps2-core.py" --readelf "$llvm/llvm-readelf" \
 # Stage only tracked upstream resources, no firmware or games.
 python3 "$root/scripts/pack-ps2-resources.py" "$src" "$result/assets/ps2/armsx2-resources.zip"
 # Stage only the exact statically checked core and matching JNI diagnostic.
-python3 - "$result" "$ARMSX2_REV" <<'PY'
+python3 - "$result" "$ARMSX2_REV" "$root" <<'PY'
 import hashlib, json, pathlib, shutil, sys
 root = pathlib.Path(sys.argv[1])
 report = json.loads((root / "core-static.json").read_text())
@@ -98,9 +99,17 @@ if digest(dest / "libarmsx2_libretro.so") != report["sha256"]:
 report["jni_sha256"] = digest(dest / "libopenemu_ps2_probe_jni.so")
 report["resources_sha256"] = digest(root / "assets" / "ps2" / "armsx2-resources.zip")
 report["upstream"] = sys.argv[2]
+# Invalidate staged JNI when the frontend source changes, even with same upstream pin.
+source = pathlib.Path(sys.argv[3])
+bridge = hashlib.sha256()
+for path in sorted((source / "experiments" / "ps2").glob("*")):
+    if path.suffix not in {".c", ".h"}:
+        continue
+    bridge.update(path.name.encode("utf-8") + b"\0" + path.read_bytes())
+report["bridge_sha256"] = bridge.hexdigest()
 tmp = root / "verified.json.tmp"
 tmp.write_text(json.dumps(report, indent=2) + "\n")
 tmp.replace(root / "verified.json")
 PY
 echo "Static ABI checks passed: $result"
-echo "Next: run ps2-probe on an API 28+ ARM64 device; optional private debug APK via -PexperimentalPs2=true. No gameplay."
+echo "Next: run ps2-probe on an API 28+ ARM64 device; optional private debug APK via -PexperimentalPs2=true. Boot probe available via --boot; experimental player via local opt-in APK."

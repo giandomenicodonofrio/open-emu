@@ -112,10 +112,12 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] v0.14.0: isolated ARMSX2 ARM64 build and device loader probe. Recipe, static checks and test fixtures implemented; actual build/loading pending.
 - [ ] v0.14.1: dedicated JNI/Libretro bridge and isolated process. Shared ABI loader, init/deinit callback diagnostic, synthetic fixtures, private :ps2 activity and opt-in debug-only packaging implemented. Real core build/device validation and gameplay callbacks still pending.
 - [ ] v0.14.2: retail ROM0 structural validation, private deduplicated BIOS inventory, manual/automatic selection, active firmware staging, pinned resource packaging and safe extraction implemented; host/device validation and real firmware boot pending.
-- [ ] v0.14.3: ISO/CHD import and storage.
-- [ ] v0.14.4: GPU context and dynamic presentation.
-- [ ] v0.14.5: DualShock 2 virtual controller, v0.14.6: Smart Touch and physical controller.
-- [ ] v0.14.7: audio and timing, v0.14.8: memory cards, v0.14.9: save states.
+- [ ] v0.14.3: ISO/CHD import and storage. Private streaming import, SHA-256 deduplication, header screening and local PS2 game chooser implemented; unified library and device checks pending.
+- [ ] v0.14.4: GPU context and dynamic presentation. EGL/GLES 3.1+ offscreen boot probe, hardware frames and interactive SurfaceView with aspect-fit implemented; real build/device validation and Vulkan pending.
+- [ ] v0.14.5: DualShock 2 virtual controller. Initial 16 buttons and two analog sticks implemented; calibration, multitouch and device validation pending.
+- [ ] v0.14.6: Smart Touch and physical controller.
+- [ ] v0.14.7: audio and timing. Initial AAudio stereo 48 kHz nonblocking output implemented; pacing, underrun and device validation pending.
+- [ ] v0.14.8: memory cards, v0.14.9: save states.
 - [ ] v0.14.10: graphics settings, v0.14.11: thermal/performance, v0.14.12: compatibility.
 - [ ] v0.14.13: audited eight-core APK and corresponding source.
 
@@ -123,3 +125,9 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] Provider interface and offline CoolROM PS2 snapshot metadata adapter implemented; actual listing unavailable, live scraping not verified or enabled.
 - [ ] Authorized HTTPS ISO/CHD acquisition, SHA-256, structural screening and export implemented; host fixtures and Android/device checks pending.
 - [ ] Future: authorized provider API/feeds, persistent catalog, download lifecycle, and integration with PS2 storage/import once the native core works.
+
+### PS2 release gate (required before next main merge for PS2)
+- [ ] Manually run Android APK workflow on develop with ps2_core_only=true; pass host tests, ARM64 build and ELF checks.
+- [ ] Real device: successful dlopen, init/deinit, BIOS preparation and ISO/CHD boot with hardware frames (not Null GS).
+- [ ] Interactive Android player: visible output, lifecycle, audio, DS2 controls, game library and persistence.
+- [ ] Audit licenses and exact corresponding source, include PS2 in standard ARM64 APK, verify ZIP contents and device regression tests. No release declared before these gates.

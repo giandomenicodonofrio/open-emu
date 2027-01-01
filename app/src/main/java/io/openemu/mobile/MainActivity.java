@@ -200,6 +200,9 @@ public final class MainActivity extends Activity {
         Button quick=button("+ Import",v->pick());ProductUi.primary(quick);
         top.addView(quick,new LinearLayout.LayoutParams(dp(96),dp(48)));add(root,top,4);
         add(root,secondary("Your games. Your way."),16);
+        if(BuildConfig.DEBUG&&BuildConfig.EXPERIMENTAL_PS2){
+            LinearLayout ps2=card();add(ps2,SettingsUi.row(this,"PlayStation 2","Experimental ARM64 player · BIOS and ISO/CHD",v->startActivity(new Intent(this,Ps2ProbeActivity.class))),0);add(root,ps2,8);
+        }
         ArrayList<Object> all=new ArrayList<>();int[] counts=new int[ConsoleSystem.values().length];
         long duration=0;
         for(ConsoleSystem system:ConsoleSystem.values())if(system.enabled){
