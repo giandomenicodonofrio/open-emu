@@ -69,6 +69,10 @@ report.update(core="Play!", upstream=sys.argv[2], ndk=sys.argv[3],
               license_sha256=hashlib.sha256((out / "License.txt").read_bytes()).hexdigest())
 (out / "verified.json").write_text(json.dumps(report, indent=2) + "\n")
 PY
+# Package an opt-in debug-only Android diagnostic bundle.
+mkdir -p "$work/result/jniLibs/arm64-v8a" "$work/result/assets/ps2/play"
+cp "$work/result/libplay_libretro.so" "$work/result/jniLibs/arm64-v8a/"
+cp "$work/result/License.txt" "$work/result/submodules.txt" "$work/result/UPSTREAM_COMMIT.txt" "$work/result/assets/ps2/play/"
 # Synthetic dual-core ABI contract tests, using the exact Play! header.
 bash "$root/scripts/test-ps2-loader.sh" "$src/Source/ui_libretro/ext"
 rm -rf "$base/result"

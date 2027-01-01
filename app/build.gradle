@@ -8,6 +8,10 @@ if (embeddedPsp && !new File(pspBundle, 'jniLibs/arm64-v8a/libppsspp_libretro.so
 def experimentalPs2 = providers.gradleProperty('experimentalPs2').orElse('false').get() == 'true'
 def combinedPs2 = providers.gradleProperty('combinedPs2').orElse('false').get() == 'true'
 if (combinedPs2 && !experimentalPs2) throw new GradleException('combinedPs2 requires experimentalPs2=true')
+def experimentalPlay = providers.gradleProperty('experimentalPlay').orElse('false').get() == 'true'
+if (experimentalPlay && (!experimentalPs2 || combinedPs2)) throw new GradleException('Play! is a local PS2 debug diagnostic only (experimentalPs2=true, combinedPs2=false)')
+def playResult = null
+def playRevision = 'disabled'
 def ps2Result = null
 def ps2Revision = 'disabled'
 if (experimentalPs2) {
@@ -55,6 +59,43 @@ if (experimentalPs2) {
         throw new GradleException('PS2 bundle does not match the verified build; rebuild it')
     }
 }
+if (experimentalPlay) {
+    def pin = new Properties()
+    rootProject.file('experiments/ps2/play-upstream.env').withInputStream { pin.load(it) }
+    playRevision = pin.PLAY_REV
+    playResult = rootProject.file(".openemu-play/${pin.PLAY_REV}-api${pin.PLAY_ANDROID_API}-ndk${pin.PLAY_NDK_VERSION}/result")
+    def marker = new File(playResult, 'verified.json')
+    if (!marker.isFile()) throw new GradleException('Run scripts/prepare-play-poc.sh successfully before experimental Play! build')
+    def report = new groovy.json.JsonSlurper().parse(marker)
+    def digest = { File f ->
+        if (!f.isFile()) throw new GradleException("Missing Play! file: ${f}")
+        def md = java.security.MessageDigest.getInstance('SHA-256')
+        f.withInputStream { stream ->
+            byte[] buffer = new byte[65536]
+            int n
+            while ((n = stream.read(buffer)) != -1) md.update(buffer, 0, n)
+        }
+        md.digest().encodeHex().toString()
+    }
+    def libs = new File(playResult, 'jniLibs/arm64-v8a')
+    def assets = new File(playResult, 'assets')
+    def assetFiles = []
+    if (assets.isDirectory()) assets.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+        assetFiles.add(assets.toPath().relativize(f.toPath()).toString().replace(File.separator, '/'))
+    }
+    if (((libs.list()?.toList() ?: []) as Set) != (['libplay_libretro.so'] as Set) ||
+        (assetFiles as Set) != (['ps2/play/License.txt','ps2/play/submodules.txt','ps2/play/UPSTREAM_COMMIT.txt'] as Set) ||
+        report.core != 'Play!' || report.upstream != pin.PLAY_REV ||
+        report.ndk != pin.PLAY_NDK_VERSION || report.cmake != pin.PLAY_CMAKE_VERSION ||
+        report.android_api != pin.PLAY_ANDROID_API.toInteger() || report.architecture != 'AArch64' ||
+        report.page_alignment != 16384 || report.required_exports != 22 ||
+        report.sha256 != digest(new File(libs, 'libplay_libretro.so')) ||
+        report.license_sha256 != digest(new File(assets, 'ps2/play/License.txt')) ||
+        report.submodule_manifest_sha256 != digest(new File(assets, 'ps2/play/submodules.txt')) ||
+        new File(assets, 'ps2/play/UPSTREAM_COMMIT.txt').text.trim() != pin.PLAY_REV) {
+        throw new GradleException('Play! bundle does not match the verified build; rebuild it')
+    }
+}
 android {
     namespace 'io.openemu.mobile'
     compileSdk 35
@@ -67,6 +108,8 @@ android {
         versionName (combinedPs2 ? '0.14.0' : '0.13.24')
         buildConfigField 'boolean', 'EMBEDDED_PSP', embeddedPsp.toString()
         buildConfigField 'boolean', 'EXPERIMENTAL_PS2', 'false'
+        buildConfigField 'boolean', 'EXPERIMENTAL_PLAY', 'false'
+        buildConfigField 'String', 'PLAY_REVISION', '"'+playRevision+'"'
         buildConfigField 'String', 'PS2_REVISION', '"'+ps2Revision+'"'
         manifestPlaceholders = [ps2ProbeEnabled: 'false', openEmuLabel: 'Open Emu']
         ndk {
@@ -93,6 +136,11 @@ android {
                 manifestPlaceholders = [ps2ProbeEnabled: 'true', openEmuLabel: combinedPs2 ? 'Open Emu' : 'Open Emu PS2 Dev']
             }
         }
+    }
+    if (experimentalPlay) {
+        sourceSets.debug.jniLibs.srcDir(new File(playResult, 'jniLibs'))
+        sourceSets.debug.assets.srcDir(new File(playResult, 'assets'))
+        buildTypes { debug { buildConfigField 'boolean', 'EXPERIMENTAL_PLAY', 'true' } }
     }
     def signingVars = ['OPENEMU_KEYSTORE_PATH','OPENEMU_STORE_PASSWORD','OPENEMU_KEY_ALIAS','OPENEMU_KEY_PASSWORD']
     def signingValues = signingVars.collect { System.getenv(it) }

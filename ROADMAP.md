@@ -181,3 +181,5 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] v0.15.6: compatibility and performance device matrix; package both cores after all gates pass.
 
 - [ ] Play! build hardening: clean recursive gitlink checkout, disable optional S3 disc backend, hash license and recursive revision manifest in verification report. No change to ARMSX2 or normal APK build.
+
+- [ ] v0.15.1 core manager increment: debug-only Play! bundle opt-in and SHA-256 gates, separate private paths, explicit native identity diagnostic, BIOS readiness display and ARMSX2 launch gating. Play! init/boot and automatic runtime selection not enabled. Host/Android checks pending.

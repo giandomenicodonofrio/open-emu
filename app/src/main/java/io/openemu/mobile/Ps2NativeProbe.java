@@ -11,6 +11,20 @@ import java.util.Arrays;
 final class Ps2NativeProbe {
     static final java.util.concurrent.ExecutorService WORKER=java.util.concurrent.Executors.newSingleThreadExecutor();
     private Ps2NativeProbe() {}
+    static boolean playBundled(Context context){
+        return BuildConfig.DEBUG&&BuildConfig.EXPERIMENTAL_PLAY&&
+            new File(context.getApplicationInfo().nativeLibraryDir,Ps2CoreManager.Core.PLAY.library).isFile();
+    }
+    static String inspectPlay(Context context)throws IOException{
+        if(!BuildConfig.DEBUG||!BuildConfig.EXPERIMENTAL_PS2||!playBundled(context))throw new IOException("Play! diagnostic bundle not installed");
+        if(Build.VERSION.SDK_INT<28||!Process.is64Bit()||!Arrays.asList(Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a"))
+            throw new IOException("Play! requires ARM64 and Android 9+");
+        File library=Ps2CoreManager.coreLibrary(new File(context.getApplicationInfo().nativeLibraryDir),Ps2CoreManager.Core.PLAY);
+        for(String scope:new String[]{"system","save","config"})Ps2CoreManager.playData(context.getFilesDir(),scope);
+        System.loadLibrary("openemu_ps2_probe_jni");
+        return nativeInspectPlay(library.getAbsolutePath());
+    }
+    private static native String nativeInspectPlay(String library);
     static String initialize(Context context) throws IOException { return prepare(context,null,null,0); }
     static String play(Context context,File game,android.view.Surface surface,long token)throws IOException {
         return prepare(context,game,surface,token);
@@ -21,9 +35,7 @@ final class Ps2NativeProbe {
         if (Build.VERSION.SDK_INT < 28 || !Process.is64Bit()
                 || !Arrays.asList(Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a"))
             throw new IllegalStateException("PS2 requires ARM64 and Android 9+");
-        File library = new File(context.getApplicationInfo().nativeLibraryDir,
-                "libarmsx2_libretro.so");
-        if (!library.isFile()) throw new IOException("Bundled ARMSX2 library missing");
+        File library = Ps2CoreManager.coreLibrary(new File(context.getApplicationInfo().nativeLibraryDir),Ps2CoreManager.Core.ARMSX2);
         File base = base(context);
         File system = Ps2BiosStore.directory(new File(base, "system"));
         File save = Ps2BiosStore.directory(new File(base, "save"));

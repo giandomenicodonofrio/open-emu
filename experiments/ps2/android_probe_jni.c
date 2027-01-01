@@ -2,6 +2,7 @@
 #include <jni.h>
 #include <stdio.h>
 #include "init_probe.h"
+#include "core_loader.h"
 
 JNIEXPORT jstring JNICALL
 Java_io_openemu_mobile_Ps2NativeProbe_nativeInitialize(JNIEnv *env, jclass type,
@@ -86,4 +87,25 @@ JNIEXPORT jint JNICALL
 Java_io_openemu_mobile_Ps2NativeProbe_nativeStateStatus(JNIEnv *env,jclass type,jlong token) {
     (void)env;(void)type;
     return token>0?oe_ps2_state_status((uint64_t)token):-2;
+}
+
+/* Explicit Play! identity inspection only; no init, no BIOS or disc access. */
+JNIEXPORT jstring JNICALL
+Java_io_openemu_mobile_Ps2NativeProbe_nativeInspectPlay(JNIEnv *env,jclass type,jstring library) {
+    (void)type;
+    if(!library)return NULL;
+    const char *path=(*env)->GetStringUTFChars(env,library,NULL);
+    if(!path)return NULL;
+    struct oe_ps2_core core={0};
+    char report[512]="Play! attach failed";
+    int status=oe_ps2_open_kind(&core,path,OE_PS2_PLAY,report,sizeof(report));
+    if(!status)snprintf(report,sizeof(report),"Play! ABI and identity verified: %s\nNo guest initialized; BIOS-free gameplay not yet enabled.",core.info.library_version);
+    oe_ps2_close(&core);
+    (*env)->ReleaseStringUTFChars(env,library,path);
+    if(status){
+        jclass exception=(*env)->FindClass(env,"java/lang/IllegalStateException");
+        if(exception)(*env)->ThrowNew(env,exception,report);
+        return NULL;
+    }
+    return (*env)->NewStringUTF(env,report);
 }
