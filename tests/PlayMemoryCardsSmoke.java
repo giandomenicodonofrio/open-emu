@@ -26,6 +26,8 @@ public final class PlayMemoryCardsSmoke {
             check(Files.readString(new File(current,"GAME/save").toPath()).equals("one"));
             ByteArrayOutputStream exported=new ByteArrayOutputStream();cards.exportCard(0,false,exported);
             rejects(()->cards.restoreCard(1,new ByteArrayInputStream(exported.toByteArray())));
+            byte[] truncated=Arrays.copyOf(exported.toByteArray(),exported.size()-22);
+            rejects(()->cards.restoreCard(0,new ByteArrayInputStream(truncated)));
             rejects(()->cards.restoreCard(0,new ByteArrayInputStream(archive(prefix,"../escape","bad"))));
             check(!previous.exists()&&new File(current,"GAME/save").isFile());
             cards.restoreCard(0,new ByteArrayInputStream(archive(prefix,"GAME/save","two")));
