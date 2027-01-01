@@ -60,6 +60,7 @@ final class ProductUi {
             if(tab==0){path.moveTo(3,10);path.lineTo(12,3);path.lineTo(21,10);path.lineTo(21,21);path.lineTo(15,21);path.lineTo(15,14);path.lineTo(9,14);path.lineTo(9,21);path.lineTo(3,21);path.close();c.drawPath(path,p);}
             else if(tab==1){for(int y=0;y<2;y++)for(int x=0;x<2;x++)c.drawRoundRect(3+x*10,3+y*10,10+x*10,10+y*10,1.5f,1.5f,p);}
             else if(tab==2){for(int i=0;i<10;i++){double a=-Math.PI/2+i*Math.PI/5;float r=i%2==0?10:4.7f;float x=12+(float)Math.cos(a)*r,y=12+(float)Math.sin(a)*r;if(i==0)path.moveTo(x,y);else path.lineTo(x,y);}path.close();c.drawPath(path,p);}
+            else if(tab==4){c.drawRoundRect(4,8,20,21,2,2,p);path.moveTo(8,9);path.lineTo(8,6);path.cubicTo(8,2,16,2,16,6);path.lineTo(16,9);c.drawPath(path,p);}
             else{c.drawLine(4,6,20,6,p);c.drawLine(4,12,20,12,p);c.drawLine(4,18,20,18,p);p.setStyle(Paint.Style.FILL);c.drawCircle(9,6,2.6f,p);c.drawCircle(15,12,2.6f,p);c.drawCircle(8,18,2.6f,p);p.setStyle(Paint.Style.STROKE);}
             c.restore();
         }

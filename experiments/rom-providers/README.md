@@ -25,3 +25,23 @@ playback yet. Do not download files without authorization.
 
 Host fixture: bash scripts/test-rom-providers.sh
 Android build and device validation remain pending.
+
+## Store navigation and publisher feeds
+
+The Store tab is now in the primary navigation. It opens catalog browsing,
+source configuration and verified-download management. CoolROM remains a
+metadata-only HTML snapshot adapter, not a live download provider.
+An authorized publisher may provide a UTF-8 tab-separated catalog. The first
+line is `openemu-rom-feed-v1`; each following line has five columns:
+title, literal PS2, direct HTTPS ISO/CHD URL, expected SHA-256, license or
+permission description. No header row beyond the version line. Up to 500
+entries and 256 KiB. Import a local TSV or explicitly configure a publisher
+HTTPS URL; refreshing replaces the saved feed only after successful parsing.
+No feed is bundled, and publisher permission claims are not independently
+verified. The user must confirm permission before download. Titles are
+searchable and select the download parameters without manually copying hashes.
+Verified downloads can be selected, exported, deleted or moved into the
+private PS2 library without duplicating multi-gigabyte files. The PS2 action
+requires the packaged experimental core. The download is foreground activity
+work only; closing may cancel it. No archive support or automatic download
+from CoolROM. Android and network behavior still need validation.

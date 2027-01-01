@@ -158,10 +158,10 @@ public final class MainActivity extends Activity {
         shell.addView(sv,new LinearLayout.LayoutParams(-1,0,1));
         View line=new View(this);line.setBackgroundColor(DesignTokens.BORDER);shell.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
         LinearLayout nav=row();nav.setBackgroundColor(PANEL);nav.setPadding(dp(8),dp(4),dp(8),dp(4));
-        String[] names={"Home","Library","Favorites","Settings"};
-        for(int i=0;i<names.length;i++){
+        String[] names={"Home","Library","Favorites","Settings","Store"};
+        for(int i:new int[]{0,1,2,4,3}){
             final int tab=i;
-            LinearLayout item=ProductUi.navItem(this,i,names[i],i==activeTab,v->{if(tab==0)showHome();else if(tab==3)showSettings();else openLibrary(null,tab==2);});
+            LinearLayout item=ProductUi.navItem(this,i,names[i],i==activeTab,v->{if(tab==0)showHome();else if(tab==3)showSettings();else if(tab==4)showStore();else openLibrary(null,tab==2);});
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(2);lp.rightMargin=dp(2);item.setMinimumHeight(dp(56));nav.addView(item,lp);
         }
         shell.addView(nav,new LinearLayout.LayoutParams(-1,-2));setContentView(shell);
@@ -291,6 +291,31 @@ public final class MainActivity extends Activity {
         startActivity(new Intent(this,Ps2ProbeActivity.class));
     }
     private void openPspLibrary(){libraryFilter=null;pspOnly=true;favoritesOnly=false;query="";libraryScrollY=0;libraryLimit=LibraryPresentation.PAGE_SIZE;sortMode=getPreferences(0).getInt("library_sort",1);showLibrary();}
+    private void showStore(){
+        leavePlayer();detailsGame=null;home=false;settingsPage=false;libraryScroll=null;gameList=null;
+        LinearLayout root=page();add(root,heading("Store",DesignTokens.TITLE),4);
+        add(root,secondary("Discover games and manage verified downloads."),12);
+        LinearLayout browse=card();
+        add(browse,heading("Game catalog",20),4);
+        add(browse,secondary("PlayStation 2 · Connect a publisher feed or import a catalog snapshot."),12);
+        Button browseButton=button("Browse games",v->openRomStore("browse"));ProductUi.primary(browseButton);add(browse,browseButton,0);add(root,browse,12);
+        add(root,section("Providers"),0);
+        LinearLayout providers=card();
+        add(providers,heading("CoolROM",18),4);
+        add(providers,secondary("PS2 · Offline metadata only. Live catalog and download integration unavailable."),8);
+        add(providers,button("Manage catalog sources",v->openRomStore("browse")),0);add(root,providers,8);
+        add(root,section("Downloads"),0);
+        LinearLayout downloads=card();
+        int count=Ps2DiscStore.countExisting(new File(getFilesDir(),"verified-rom-downloads"));
+        add(downloads,heading(count+" verified "+(count==1?"image":"images"),18),4);
+        add(downloads,secondary("Download from authorized direct HTTPS links or imported provider feeds. Add verified discs to the PS2 library."),8);
+        add(downloads,button("Manage downloads",v->openRomStore("downloads")),0);add(root,downloads,8);
+        browsePage(root,4);
+    }
+    private void openRomStore(String mode){
+        Intent i=new Intent(this,RomCatalogActivity.class);i.putExtra("mode",mode);
+        startActivityForResult(i,7412);
+    }
     private void showSettings(){
         leavePlayer();detailsGame=null;home=false;settingsPage=true;gameList=null;libraryScroll=null;
         LinearLayout root=page();add(root,heading("Settings",DesignTokens.TITLE),4);
@@ -303,7 +328,7 @@ public final class MainActivity extends Activity {
         add(root,section("Gameplay"),0);
         LinearLayout gameplay=card();add(gameplay,SettingsUi.row(this,"Controller settings","Physical controller mapping for retro systems",v->chooseControllerConsole()),0);add(root,gameplay,8);
         add(root,section("Storage"),0);
-        LinearLayout data=card();add(data,SettingsUi.row(this,"Backup & restore","Export or restore supported library data",v->showBackupMenu()),6);add(data,SettingsUi.row(this,"ROM providers","Browse imported catalog metadata and acquire authorized images",v->startActivity(new Intent(this,RomCatalogActivity.class))),0);add(root,data,8);
+        LinearLayout data=card();add(data,SettingsUi.row(this,"Backup & restore","Export or restore supported library data",v->showBackupMenu()),6);add(data,SettingsUi.row(this,"ROM providers","Browse imported catalog metadata and acquire authorized images",v->showStore()),0);add(root,data,8);
         add(root,section("Diagnostics"),0);
         LinearLayout diagnostic=card();add(diagnostic,SettingsUi.row(this,"PSP diagnostics","View native startup and session information",v->showPspDiagnostics()),6);
         if(BuildConfig.EMBEDDED_PSP)add(diagnostic,SettingsUi.row(this,"Vulkan diagnostic","Test the device graphics driver",v->startActivity(new Intent(this,PspVulkanProbeActivity.class))),0);
@@ -1141,6 +1166,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==7412){showStore();return;}
         if(request==BACKUP_FULL||request==BACKUP_DATA||request==RESTORE_LIBRARY){
             if(result==RESULT_OK&&data!=null&&data.getData()!=null)handleLibraryBackup(request,data.getData());return;
         }

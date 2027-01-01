@@ -125,7 +125,7 @@ Development policy: direct pushes to develop; main reserved for explicit release
 ## ROM providers (parallel experimental track)
 - [ ] Provider interface and offline CoolROM PS2 snapshot metadata adapter implemented; actual listing unavailable, live scraping not verified or enabled.
 - [ ] Authorized HTTPS ISO/CHD acquisition, SHA-256, structural screening and export implemented; host fixtures and Android/device checks pending.
-- [ ] Future: authorized provider API/feeds, persistent catalog, download lifecycle, and integration with PS2 storage/import once the native core works.
+- [ ] Store: bottom navigation entry, persistent local or user-configured HTTPS publisher feed, searchable catalog, titled verified downloads, direct move into private PS2 library implemented. Host/Android validation pending; no bundled live catalog, background queue or other-console downloads yet.
 
 ### PS2 release gate (required before next main merge for PS2)
 - [ ] Manually run Android APK workflow on develop with ps2_core_only=true; pass host tests, ARM64 build and ELF checks.

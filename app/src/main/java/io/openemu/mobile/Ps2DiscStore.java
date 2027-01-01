@@ -9,7 +9,7 @@ final class Ps2DiscStore {
     private final File root;
     Ps2DiscStore(File base)throws IOException { root=Ps2BiosStore.directory(new File(base,"games")); }
     static int countExisting(File directory){
-        String[] files=directory.list((dir,name)->name.matches("[0-9a-f]{64}\\\\.(iso|chd)")&&new File(dir,name).isFile());
+        String[] files=directory.list((dir,name)->name.matches("[0-9a-f]{64}\\.(iso|chd)")&&new File(dir,name).isFile());
         return files==null?0:files.length;
     }
     static String extension(String name)throws IOException {
@@ -52,6 +52,29 @@ final class Ps2DiscStore {
             writeTitle(dest,name);
             return dest;
         }finally{if(tmp.exists())tmp.delete();}
+    }
+    /** Move a verified store download into the library without duplicating gigabytes.
+     * Caller uses a private, content-addressed source; existing discs are never overwritten. */
+    File adoptVerified(File source,String name)throws IOException {
+        if(source==null||!source.isFile()||!source.getName().matches("[0-9a-f]{64}\\.(iso|chd)"))
+            throw new IOException("Invalid verified image");
+        String id=source.getName().substring(0,64),ext=extension(source.getName());
+        if(!AuthorizedRomDownload.hash(source).equals(id))throw new IOException("Stored image integrity mismatch");
+        AuthorizedRomDownload.verifyHeader(source,ext);
+        File dest=new File(root,source.getName());
+        if(dest.exists()){
+            if(!AuthorizedRomDownload.hash(dest).equals(id))throw new IOException("Existing library image integrity mismatch");
+            writeTitle(dest,name);
+            // Keep the source if cleanup fails; the library already has the verified disc.
+            source.delete();return dest;
+        }
+        // Both directories are in internal app storage. Fail closed if rename fails.
+        writeTitle(dest,name);
+        if(!source.renameTo(dest)){
+            new File(root,dest.getName()+".title").delete();
+            throw new IOException("Cannot move verified image into library");
+        }
+        return dest;
     }
     File resolve(String id)throws IOException {
         if(id==null||!id.matches("[0-9a-f]{64}\\.(iso|chd)"))throw new IOException("Invalid disc identifier");

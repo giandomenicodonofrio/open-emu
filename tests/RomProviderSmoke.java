@@ -18,6 +18,18 @@ public final class RomProviderSmoke {
         for(String url:new String[]{"http://example.org/demo.iso","https://example.org/demo.exe","https://user@example.org/demo.chd"}){
             try{AuthorizedRomDownload.validate(url,hash);throw new AssertionError();}catch(IOException expected){}
         }
+        String row="Demo\tPS2\thttps://example.org/demo.iso\t"+hash+"\tHomebrew license";
+        String feed=AuthorizedRomFeed.HEADER+"\n"+row+"\n"+row+"\n";
+        check(AuthorizedRomFeed.parse(feed).size()==1);
+        for(String invalid:new String[]{feed.replace("https:","http:"),feed.replace("\tPS2\t","\tPSP\t"),feed.replace(hash,"bad")}){
+            try{AuthorizedRomFeed.parse(invalid);throw new AssertionError();}catch(IOException expected){}
+        }
+        File dir=Files.createTempDirectory("rom-feed").toFile();
+        File stored=new File(dir,"feed.tsv");
+        try{
+            AuthorizedRomFeed.persist(stored,feed);
+            try(InputStream in=new FileInputStream(stored)){check(AuthorizedRomFeed.parse(AuthorizedRomFeed.read(in)).size()==1);}
+        }finally{stored.delete();dir.delete();}
         File f=Files.createTempFile("disc",".iso").toFile();
         try{
             try(RandomAccessFile r=new RandomAccessFile(f,"rw")){r.setLength(17*2048);r.seek(16*2048);r.write(new byte[]{1,67,68,48,48,49,1});}

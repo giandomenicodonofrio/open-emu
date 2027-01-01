@@ -57,6 +57,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: ROM store feed regression test
+        run: bash scripts/test-rom-providers.sh
       - name: Control tuning regression test
         run: |
           javac -d /tmp/openemu-tuning app/src/main/java/io/openemu/mobile/ConsoleSystem.java app/src/main/java/io/openemu/mobile/PlayerProfile.java app/src/main/java/io/openemu/mobile/GameLayout.java app/src/main/java/io/openemu/mobile/PspSeparatedLayout.java app/src/main/java/io/openemu/mobile/PlayerZones.java app/src/main/java/io/openemu/mobile/SeparatedRetroLayout.java app/src/main/java/io/openemu/mobile/ControlTuning.java app/src/main/java/io/openemu/mobile/TouchHaptics.java app/src/main/java/io/openemu/mobile/ControlFeedback.java tests/SeparatedRetroLayoutSmoke.java tests/ControlTuningSmoke.java

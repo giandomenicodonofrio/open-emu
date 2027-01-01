@@ -18,6 +18,17 @@ public final class Ps2DiscSmoke {
         try{store.importDisc(new ByteArrayInputStream(iso),"Demo.zip",iso.length);throw new AssertionError();}catch(IOException expected){}
         try{store.importDisc(new ByteArrayInputStream(iso),"Demo.iso",iso.length+1);throw new AssertionError();}catch(IOException expected){}
         check(store.list().size()==1);
+        byte[] other=iso.clone();other[0]=42;
+        File download=new File(root,"incoming.iso");
+        try(FileOutputStream out=new FileOutputStream(download)){out.write(other);}
+        File verified=new File(root,AuthorizedRomDownload.hash(download)+".iso");
+        check(download.renameTo(verified));
+        File adopted=store.adoptVerified(verified,"Downloaded demo");
+        check(!verified.exists()&&store.title(adopted).equals("Downloaded demo")&&store.list().size()==2);
+        File bad=new File(root,adopted.getName());
+        try(FileOutputStream out=new FileOutputStream(bad)){out.write(iso);}
+        try{store.adoptVerified(bad,"Bad");throw new AssertionError();}catch(IOException expected){}
+        check(bad.exists()&&store.list().size()==2);
         System.out.println("PS2 disc staging fixture passed");
     }
 }

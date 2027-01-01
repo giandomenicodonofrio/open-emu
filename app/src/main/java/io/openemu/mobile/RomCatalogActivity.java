@@ -13,14 +13,16 @@ import java.util.concurrent.*;
 
 /** Catalog snapshots and authorized file acquisition are independent of the PS2 core. */
 public final class RomCatalogActivity extends Activity {
-    private static final int HTML=701, EXPORT=702;
+    private static final int HTML=701, EXPORT=702, FEED=703;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private Future<?> job;
     private final RomProvider provider=new CoolRomProvider();
     private final List<RomProvider.Entry> entries=new ArrayList<>();
-    private TextView status,results;
-    private Button load,download,export,cancel,remove;
-    private EditText search,url,sha;
+    private TextView status,results,stored;
+    private LinearLayout catalogRows;
+    private final List<AuthorizedRomFeed.Entry> feedEntries=new ArrayList<>();
+    private Button load,download,export,cancel,remove,loadFeed,onlineFeed,addToLibrary,chooseDownload;
+    private EditText search,url,sha,titleField;
     private CheckBox rights;
     private File selected;
     private boolean busy;
@@ -30,25 +32,39 @@ public final class RomCatalogActivity extends Activity {
         super.onCreate(state);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         int p=(int)(20*getResources().getDisplayMetrics().density);root.setPadding(p,p,p,p);
-        TextView title=new TextView(this);title.setText("ROM providers");title.setTextSize(24);root.addView(title);
+        root.setBackgroundColor(DesignTokens.BACKGROUND);
+        TextView title=ProductUi.text(this,"Store",30,DesignTokens.TEXT,true);root.addView(title);
+        root.addView(ProductUi.text(this,"Browse and download authorized games",15,DesignTokens.SECONDARY,false));
         TextView providerLabel=new TextView(this);providerLabel.setText("CoolROM · PS2 · offline catalog snapshot (experimental)");root.addView(providerLabel);
         load=button(root,"Import catalog HTML",()->{
             Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("text/html");i.addCategory(Intent.CATEGORY_OPENABLE);
             startActivityForResult(i,HTML);
         });
-        search=field(root,"Filter titles");search.addTextChangedListener(new TextWatcher(){
+        loadFeed=button(root,"Import authorized game feed",()->{
+            Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(i,FEED);
+        });
+        onlineFeed=button(root,"Connect publisher feed",()->connectFeed());
+        search=field(root,"Search games");search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int st,int c,int a){}
             public void onTextChanged(CharSequence s,int st,int b,int c){render();}
             public void afterTextChanged(Editable e){}
         });
-        results=new TextView(this);root.addView(results);
-        TextView info=new TextView(this);info.setText("Catalog entries are metadata only. For homebrew or files you are authorized to obtain, use a direct HTTPS ISO/CHD URL and its trusted SHA-256.");root.addView(info);
+        results=ProductUi.text(this,"",13,DesignTokens.SECONDARY,false);root.addView(results);
+        catalogRows=new LinearLayout(this);catalogRows.setOrientation(LinearLayout.VERTICAL);root.addView(catalogRows);
+        root.addView(ProductUi.text(this,"Download",20,DesignTokens.TEXT,true));
+        TextView info=new TextView(this);info.setText("CoolROM entries are metadata only. Choose a title from an authorized feed, or enter a direct HTTPS ISO/CHD URL and trusted SHA-256.");root.addView(info);
+        titleField=field(root,"Game title (optional)");
         url=field(root,"Authorized direct HTTPS URL");url.setSingleLine(true);url.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
         sha=field(root,"Expected SHA-256");sha.setSingleLine(true);
         rights=new CheckBox(this);rights.setText("I have permission to download this file");root.addView(rights);
         status=new TextView(this);root.addView(status);
         download=button(root,"Download and verify",()->startDownload());
         cancel=button(root,"Cancel download",()->{cancelRequested=true;Thread t=downloadThread;if(t!=null)t.interrupt();status.setText("Cancellation requested");});
+        root.addView(ProductUi.text(this,"Verified downloads",20,DesignTokens.TEXT,true));
+        stored=ProductUi.text(this,"",13,DesignTokens.SECONDARY,false);root.addView(stored);
+        chooseDownload=button(root,"Select downloaded game",()->chooseStored());
+        addToLibrary=button(root,"Add to PS2 library",()->importSelected());
         export=button(root,"Export verified image",()->{
             if(selected==null)return;
             Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/octet-stream");i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -60,7 +76,7 @@ public final class RomCatalogActivity extends Activity {
             new android.app.AlertDialog.Builder(this).setTitle("Delete verified image?")
                 .setMessage(f.getName()).setNegativeButton("Cancel",null)
                 .setPositiveButton("Delete",(dialog,which)->{
-                    if(f.delete()){selected=null;restoreLatest();status.setText("Stored image deleted");}
+                    if(f.delete()){new File(folder(),f.getName()+".title").delete();selected=null;restoreLatest();status.setText("Stored image deleted");}
                     else status.setText("Cannot delete stored image");
                     setBusy(false);
                 }).show();
@@ -74,30 +90,125 @@ public final class RomCatalogActivity extends Activity {
             }
         }
         if(selected==null)restoreLatest();
-        setBusy(false);render();
+        setBusy(false);render();restoreFeed();
+        if("downloads".equals(getIntent().getStringExtra("mode")))scroll.post(()->scroll.smoothScrollTo(0,download.getTop()));
+    }
+    private void connectFeed(){
+        EditText field=new EditText(this);field.setSingleLine(true);field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        field.setHint("https://publisher.example/catalog.tsv");
+        field.setText(getPreferences(0).getString("publisher_feed",""));
+        new android.app.AlertDialog.Builder(this).setTitle("Authorized publisher feed")
+            .setMessage("Enter the HTTPS address of a publisher's Open Emu TSV feed. Confirm permission to download individual titles separately.")
+            .setView(field).setPositiveButton("Refresh",(d,w)->{
+                if(busy)return;
+                String address=field.getText().toString().trim();
+                setBusy(true);status.setText("Refreshing publisher catalog…");
+                job=worker.submit(()->{
+                    try{
+                        String value=AuthorizedRomFeed.fetch(address);
+                        List<AuthorizedRomFeed.Entry> parsed=AuthorizedRomFeed.parse(value);
+                        AuthorizedRomFeed.persist(feedFile(),value);
+                        runOnUiThread(()->{if(alive()){
+                            getPreferences(0).edit().putString("publisher_feed",address).apply();
+                            feedEntries.clear();feedEntries.addAll(parsed);render();
+                            status.setText("Publisher catalog refreshed");setBusy(false);
+                        }});
+                    }catch(Exception e){runOnUiThread(()->{if(alive()){status.setText("Feed error: "+e.getMessage());setBusy(false);}});}
+                });
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private File feedFile(){return new File(getFilesDir(),"authorized-rom-feed.tsv");}
+    private void restoreFeed(){
+        if(!feedFile().isFile())return;
+        setBusy(true);
+        job=worker.submit(()->{
+            try(InputStream in=new FileInputStream(feedFile())){
+                List<AuthorizedRomFeed.Entry> parsed=AuthorizedRomFeed.parse(AuthorizedRomFeed.read(in));
+                runOnUiThread(()->{if(alive()){feedEntries.clear();feedEntries.addAll(parsed);render();setBusy(false);}});
+            }catch(Exception e){runOnUiThread(()->{if(alive()){status.setText("Saved catalog error: "+e.getMessage());setBusy(false);}});}
+        });
+    }
+    private void chooseStored(){
+        File[] list=folder().listFiles((dir,name)->name.matches("[0-9a-f]{64}\\.(iso|chd)")&&new File(dir,name).isFile());
+        if(list==null||list.length==0)return;
+        Arrays.sort(list,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
+        String[] labels=new String[list.length];
+        for(int i=0;i<list.length;i++)labels[i]=downloadTitle(list[i]);
+        new android.app.AlertDialog.Builder(this).setTitle("Verified downloads").setItems(labels,(d,i)->{selected=list[i];setBusy(false);}).setNegativeButton("Cancel",null).show();
+    }
+    private String downloadTitle(File file){
+        File meta=new File(folder(),file.getName()+".title");
+        if(meta.isFile()&&meta.length()<=1024)try(InputStream in=new FileInputStream(meta)){
+            byte[] data=new byte[(int)meta.length()];new DataInputStream(in).readFully(data);
+            String name=new String(data,java.nio.charset.StandardCharsets.UTF_8);if(!name.isEmpty())return name;
+        }catch(IOException ignored){}
+        return file.getName();
+    }
+    private void rememberTitle(File file,String name)throws IOException{
+        String label=name.replaceAll("[\\p{Cntrl}]"," ").trim();
+        if(label.length()>180)label=label.substring(0,180);
+        if(label.isEmpty())return;
+        File tmp=File.createTempFile("title-",".tmp",folder());
+        try{
+            try(FileOutputStream out=new FileOutputStream(tmp)){out.write(label.getBytes(java.nio.charset.StandardCharsets.UTF_8));out.getFD().sync();}
+            if(!tmp.renameTo(new File(folder(),file.getName()+".title")))throw new IOException("Cannot save download title");
+        }finally{if(tmp.exists())tmp.delete();}
+    }
+    private void importSelected(){
+        if(busy||selected==null||!BuildConfig.EXPERIMENTAL_PS2)return;
+        File source=selected;String label=downloadTitle(source);
+        setBusy(true);status.setText("Verifying and moving game into PS2 library…");
+        job=worker.submit(()->{
+            try{
+                File base=new File(getFilesDir(),"ps2-diagnostic");
+                File disc=new Ps2DiscStore(base).adoptVerified(source,label);
+                new File(folder(),source.getName()+".title").delete();
+                runOnUiThread(()->{if(alive()){selected=null;restoreLatest();status.setText("Added to PS2 library: "+label);setBusy(false);}});
+            }catch(Exception e){runOnUiThread(()->{if(alive()){status.setText("Import failed: "+e.getMessage());setBusy(false);}});}
+        });
     }
     private void restoreLatest(){
         File[] files=folder().listFiles((dir,name)->name.matches("[0-9a-f]{64}\\.(iso|chd)"));
         if(files!=null)for(File f:files)if(selected==null||f.lastModified()>selected.lastModified())selected=f;
     }
     private File folder(){return new File(getFilesDir(),"verified-rom-downloads");}
-    private Button button(LinearLayout root,String text,Runnable action){Button b=new Button(this);b.setText(text);b.setOnClickListener(v->action.run());root.addView(b);return b;}
+    private Button button(LinearLayout root,String text,Runnable action){Button b=ProductUi.button(this,text,v->action.run());LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=ProductUi.dp(this,8);root.addView(b,lp);return b;}
     private EditText field(LinearLayout root,String hint){EditText e=new EditText(this);e.setHint(hint);root.addView(e);return e;}
     private boolean alive(){return !isFinishing()&&!isDestroyed();}
-    private void setBusy(boolean b){busy=b;load.setEnabled(!b);download.setEnabled(!b);export.setEnabled(!b&&selected!=null);remove.setEnabled(!b&&selected!=null);cancel.setEnabled(false);}
+    private void setBusy(boolean b){
+        busy=b;load.setEnabled(!b);loadFeed.setEnabled(!b);onlineFeed.setEnabled(!b);download.setEnabled(!b);
+        export.setEnabled(!b&&selected!=null);remove.setEnabled(!b&&selected!=null);
+        chooseDownload.setEnabled(!b&&selected!=null);
+        addToLibrary.setEnabled(!b&&selected!=null&&BuildConfig.EXPERIMENTAL_PS2);
+        cancel.setEnabled(false);
+        stored.setText(selected==null?"No verified downloads":downloadTitle(selected)+" · "+(selected.length()/1048576)+" MiB");
+    }
     private void render(){
-        if(results==null)return;
+        if(results==null||catalogRows==null)return;
         String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
-        StringBuilder text=new StringBuilder();int matches=0;
-        for(RomProvider.Entry e:entries)if(e.title.toLowerCase(Locale.ROOT).contains(q)){
-            matches++;if(matches<=100)text.append(e.title).append(" · PS2\n");
+        catalogRows.removeAllViews();int matches=0;
+        for(AuthorizedRomFeed.Entry e:feedEntries)if(e.title.toLowerCase(Locale.ROOT).contains(q)){
+            matches++;
+            if(matches<=100){
+                Button item=button(catalogRows,e.title+" · PS2",()->{
+                    if(busy)return;
+                    titleField.setText(e.title);url.setText(e.url);sha.setText(e.sha);rights.setChecked(false);
+                    status.setText("Publisher-declared terms: "+e.license+". Verify permission before downloading.");
+                    url.requestFocus();
+                });
+                item.setContentDescription(e.title+", select authorized download");
+            }
         }
-        results.setText(matches+" matching titles"+(matches>100?" (first 100)":"")+"\n"+text);
+        for(RomProvider.Entry e:entries)if(e.title.toLowerCase(Locale.ROOT).contains(q)){
+            matches++;
+            if(matches<=100)catalogRows.addView(ProductUi.text(this,e.title+" · PS2 · Metadata only",14,DesignTokens.SECONDARY,false));
+        }
+        results.setText(matches+" matching titles"+(matches>100?" (first 100)":matches==0?" · Import a provider feed to begin":""));
     }
     private void startDownload(){
         if(busy)return;
         if(!rights.isChecked()){status.setText("Confirm download permission first.");return;}
-        String link=url.getText().toString().trim(),hash=sha.getText().toString().trim();
+        String link=url.getText().toString().trim(),hash=sha.getText().toString().trim(),label=titleField.getText().toString();
         try{AuthorizedRomDownload.validate(link,hash);}catch(IOException e){status.setText(e.getMessage());return;}
         cancelRequested=false;setBusy(true);cancel.setEnabled(true);status.setText("Downloading image…");
         job=worker.submit(()->{
@@ -107,7 +218,10 @@ public final class RomCatalogActivity extends Activity {
                 File f=AuthorizedRomDownload.download(link,hash,folder(),(n,total)->runOnUiThread(()->{
                     if(alive())status.setText("Received "+(n/1048576)+" MiB"+(total>0?" / "+(total/1048576)+" MiB":""));
                 }));
-                runOnUiThread(()->{if(alive()){selected=f;status.setText("Verified image ready for export. PS2 playback is not yet available.");setBusy(false);}});
+                String message="Verified download ready. Add to PS2 library or export.";
+                try{rememberTitle(f,label);}catch(IOException e){message="Verified download ready; title could not be saved.";}
+                final String result=message;
+                runOnUiThread(()->{if(alive()){selected=f;status.setText(result);setBusy(false);}});
             }catch(Exception e){runOnUiThread(()->{if(alive()){status.setText("Download failed: "+e.getMessage());setBusy(false);}});}
             finally{downloadThread=null;Thread.interrupted();}
         });
@@ -116,7 +230,17 @@ public final class RomCatalogActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null||data.getData()==null||busy)return;
         Uri uri=data.getData();
-        if(request==HTML){
+        if(request==FEED){
+            setBusy(true);
+            job=worker.submit(()->{
+                try(InputStream in=getContentResolver().openInputStream(uri)){
+                    String value=AuthorizedRomFeed.read(in);
+                    List<AuthorizedRomFeed.Entry> parsed=AuthorizedRomFeed.parse(value);
+                    AuthorizedRomFeed.persist(feedFile(),value);
+                    runOnUiThread(()->{if(alive()){feedEntries.clear();feedEntries.addAll(parsed);render();status.setText("Authorized feed imported. Confirm rights for each download.");setBusy(false);}});
+                }catch(Exception e){runOnUiThread(()->{if(alive()){status.setText("Feed error: "+e.getMessage());setBusy(false);}});}
+            });
+        }else if(request==HTML){
             setBusy(true);
             job=worker.submit(()->{
                 try(InputStream in=getContentResolver().openInputStream(uri)){
@@ -134,7 +258,7 @@ public final class RomCatalogActivity extends Activity {
                         if(out==null)throw new IOException("Cannot open destination");
                         byte[] b=new byte[128*1024];int n;while((n=in.read(b))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Export cancelled");out.write(b,0,n);}
                     }
-                    runOnUiThread(()->{if(alive()){status.setText("Image exported. Keep the file for future PS2 import.");setBusy(false);}});
+                    runOnUiThread(()->{if(alive()){status.setText("Image exported.");setBusy(false);}});
                 }catch(Exception e){runOnUiThread(()->{if(alive()){status.setText("Export failed; destination may be incomplete: "+e.getMessage());setBusy(false);}});}
             });
         }
