@@ -15,7 +15,7 @@ public final class Ps2ProbeActivity extends Activity {
     private static final int IMPORT=210,IMPORT_DISC=211,CARD_IMPORT=220,CARD_EXPORT=230;
     private static final ExecutorService WORKER=Ps2NativeProbe.WORKER;
     private TextView report, firmware;
-    private Button run, addBios, choose, remove, importDisc, playDisc, cards, inspectPlay, bootPlay, playHle;
+    private Button run, addBios, choose, remove, importDisc, playDisc, cards, inspectPlay, bootPlay, playHle, playAuto, corePreferences;
     private TextView engineSummary;
     private boolean biosReady;
     private TextView cardSummary;
@@ -52,9 +52,13 @@ public final class Ps2ProbeActivity extends Activity {
             i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);
             startActivityForResult(i,IMPORT_DISC);
         });content.addView(importDisc);
-        playDisc=new Button(this);playDisc.setText("Play with ARMSX2 (BIOS required)");
+        playAuto=new Button(this);playAuto.setText("Play imported game (automatic / saved engine)");
+        playAuto.setOnClickListener(v->chooseManagedDisc(false));content.addView(playAuto);
+        corePreferences=new Button(this);corePreferences.setText("Game engine preferences");
+        corePreferences.setOnClickListener(v->chooseManagedDisc(true));content.addView(corePreferences);
+        playDisc=new Button(this);playDisc.setText("Play once with ARMSX2 (BIOS required)");
         playDisc.setOnClickListener(v->chooseDisc(false));content.addView(playDisc);
-        playHle=new Button(this);playHle.setText("Play with Play! (no BIOS, experimental)");
+        playHle=new Button(this);playHle.setText("Play once with Play! (no BIOS, experimental)");
         playHle.setOnClickListener(v->chooseDisc(true));content.addView(playHle);
         cardSummary=new TextView(this);content.addView(cardSummary);
         cards=new Button(this);cards.setText("Manage memory cards");
@@ -80,7 +84,7 @@ public final class Ps2ProbeActivity extends Activity {
         return new Ps2BiosStore(Ps2NativeProbe.base(getApplicationContext()));
     }
     private boolean alive() { return !isFinishing()&&!isDestroyed(); }
-    private void busy(boolean b) { jobBusy=b; run.setEnabled(!b); addBios.setEnabled(!b); choose.setEnabled(!b); remove.setEnabled(!b); importDisc.setEnabled(!b); playDisc.setEnabled(!b&&biosReady); cards.setEnabled(!b); inspectPlay.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); bootPlay.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); playHle.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); }
+    private void busy(boolean b) { jobBusy=b; run.setEnabled(!b); addBios.setEnabled(!b); choose.setEnabled(!b); remove.setEnabled(!b); importDisc.setEnabled(!b); playDisc.setEnabled(!b&&biosReady&&Ps2NativeProbe.armsx2Bundled(this)); playAuto.setEnabled(!b); corePreferences.setEnabled(!b); cards.setEnabled(!b); inspectPlay.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); bootPlay.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); playHle.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); }
     private void submit(Job job) {
         busy(true); report.setText("Working…");
         WORKER.execute(()->{
@@ -102,8 +106,12 @@ public final class Ps2ProbeActivity extends Activity {
             final String result=message, summary=inventory, cardText=cardInfo;
             final boolean ready=available;
             final boolean bundled=Ps2NativeProbe.playBundled(getApplicationContext());
+            final boolean arms=Ps2NativeProbe.armsx2Bundled(getApplicationContext());
             runOnUiThread(()->{ if(alive()) { report.setText(result); firmware.setText(summary); cardSummary.setText(cardText); biosReady=ready;
-                engineSummary.setText("ARMSX2 · "+(ready?"BIOS ready":"BIOS required")+"\nPlay! · "+(bundled?"HLE experimental player and diagnostics":"not bundled; integration in progress"));
+                Ps2CoreManager.Core automatic=Ps2CoreManager.select(Ps2CoreManager.Choice.AUTO,arms,ready,bundled);
+                engineSummary.setText("Automatic · "+(automatic==null?"no eligible engine":automatic.label)+
+                    "\nARMSX2 · "+(!arms?"not bundled":ready?"BIOS ready":"BIOS required")+
+                    "\nPlay! · "+(bundled?"HLE experimental player and diagnostics":"not bundled"));
                 busy(false); } });
         });
     }
@@ -200,30 +208,85 @@ public final class Ps2ProbeActivity extends Activity {
             }catch(Exception e){runOnUiThread(()->{if(alive()){report.setText("Failed: "+e.getMessage());busy(false);}});}
         });
     }
+    /** List all games even when neither engine is available: users can reset
+     * an unavailable preference without importing a BIOS or reinstalling. */
+    private void chooseManagedDisc(boolean edit){
+        listGames(edit,null);
+    }
     private void chooseDisc(boolean hle){
+        listGames(false,hle?Ps2CoreManager.Choice.PLAY:Ps2CoreManager.Choice.ARMSX2);
+    }
+    private void listGames(boolean edit,Ps2CoreManager.Choice once){
         if(jobBusy)return;
-        if(hle&&!Ps2NativeProbe.playBundled(this)){report.setText("Play! experimental core not bundled");return;}
-        if(!hle&&!biosReady){report.setText("No valid BIOS for ARMSX2");return;}
         busy(true);
         WORKER.execute(()->{
             try{
                 Ps2DiscStore discs=new Ps2DiscStore(Ps2NativeProbe.base(getApplicationContext()));
+                Ps2CorePreferences prefs=new Ps2CorePreferences(Ps2NativeProbe.base(getApplicationContext()));
                 List<java.io.File> games=discs.list();
-                String[] labels=new String[games.size()];
-                for(int i=0;i<labels.length;i++)labels[i]=discs.title(games.get(i));
+                String[] labels=new String[games.size()],ids=new String[games.size()];
+                for(int i=0;i<labels.length;i++){
+                    ids[i]=games.get(i).getName();
+                    String preference;
+                    try{preference=Ps2CoreManager.label(prefs.get(ids[i]));}
+                    catch(java.io.IOException e){preference="Invalid preference; reset in settings";}
+                    labels[i]=discs.title(games.get(i))+"\nEngine: "+preference;
+                }
                 runOnUiThread(()->{
                     if(!alive())return;
                     busy(false);
                     if(labels.length==0){report.setText("Import an ISO or CHD first");return;}
-                    new AlertDialog.Builder(this).setTitle(hle?"Play! HLE (experimental)":"ARMSX2 · Play PS2 game")
+                    new AlertDialog.Builder(this).setTitle(edit?"Game engine preferences":once==null?"Play PS2 game":"Play once · "+Ps2CoreManager.label(once))
                         .setItems(labels,(d,index)->{
-                            Intent intent=new Intent(this,Ps2PlayerActivity.class);
-                            intent.putExtra("disc",games.get(index).getName());intent.putExtra("core",hle?"play":"armsx2");
-                            if(hle)new AlertDialog.Builder(this).setTitle("Start experimental Play! session?")
-                                .setMessage("No BIOS required. Compatibility, audio, input and safe teardown are not yet device-validated. Quick states are disabled.")
-                                .setPositiveButton("Start",(confirm,w)->startActivity(intent)).setNegativeButton("Cancel",null).show();
-                            else startActivity(intent);
+                            if(edit)editPreference(ids[index],labels[index]);
+                            else resolveLaunch(ids[index],once);
                         }).setNegativeButton("Cancel",null).show();
+                });
+            }catch(Exception e){runOnUiThread(()->{if(alive()){report.setText("Failed: "+e.getMessage());busy(false);}});}
+        });
+    }
+    private void editPreference(String disc,String label){
+        if(jobBusy)return;
+        Ps2CoreManager.Choice[] options={Ps2CoreManager.Choice.AUTO,Ps2CoreManager.Choice.ARMSX2,Ps2CoreManager.Choice.PLAY};
+        String[] names={"Automatic (ARMSX2 with BIOS, otherwise Play!)","Always ARMSX2 (requires BIOS)","Always Play! (no BIOS, experimental)"};
+        new AlertDialog.Builder(this).setTitle("Engine preference · "+label)
+            .setItems(names,(d,index)->{
+                if(!jobBusy)submit(()->{
+                    new Ps2DiscStore(Ps2NativeProbe.base(getApplicationContext())).resolve(disc);
+                    new Ps2CorePreferences(Ps2NativeProbe.base(getApplicationContext())).set(disc,options[index]);
+                    return "Engine preference saved: "+Ps2CoreManager.label(options[index]);
+                });
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private void resolveLaunch(String disc,Ps2CoreManager.Choice once){
+        if(jobBusy)return;
+        busy(true);
+        WORKER.execute(()->{
+            try{
+                android.content.Context app=getApplicationContext();
+                new Ps2DiscStore(Ps2NativeProbe.base(app)).resolve(disc);
+                Ps2CoreManager.Choice preference=once==null?
+                    new Ps2CorePreferences(Ps2NativeProbe.base(app)).get(disc):once;
+                boolean arms=Ps2NativeProbe.armsx2Bundled(app),play=Ps2NativeProbe.playBundled(app),bios=false;
+                // An invalid BIOS inventory is not eligible. It must not block
+                // the independent HLE path.
+                if(arms&&preference!=Ps2CoreManager.Choice.PLAY){
+                    try{bios=Ps2NativeProbe.selectedBiosAvailable(app);}catch(java.io.IOException ignored){}
+                }
+                Ps2CoreManager.Core selected=Ps2CoreManager.select(preference,arms,bios,play);
+                String unavailable=Ps2CoreManager.unavailable(preference,arms,bios,play);
+                runOnUiThread(()->{
+                    if(!alive())return;
+                    busy(false);
+                    if(selected==null){report.setText(unavailable);return;}
+                    Intent intent=new Intent(this,Ps2PlayerActivity.class);
+                    intent.putExtra("disc",disc);intent.putExtra("core",selected.id);
+                    if(selected==Ps2CoreManager.Core.PLAY)new AlertDialog.Builder(this)
+                        .setTitle("Start experimental Play! session?")
+                        .setMessage("Selected engine: "+selected.label+"\nNo BIOS required. Compatibility, audio, input and safe teardown are not yet device-validated. Quick states are disabled.")
+                        .setPositiveButton("Start",(confirm,w)->{if(alive()&&!jobBusy)startActivity(intent);})
+                        .setNegativeButton("Cancel",null).show();
+                    else startActivity(intent);
                 });
             }catch(Exception e){runOnUiThread(()->{if(alive()){report.setText("Failed: "+e.getMessage());busy(false);}});}
         });

@@ -11,6 +11,16 @@ import java.util.Arrays;
 final class Ps2NativeProbe {
     static final java.util.concurrent.ExecutorService WORKER=java.util.concurrent.Executors.newSingleThreadExecutor();
     private Ps2NativeProbe() {}
+    static boolean armsx2Bundled(Context context){
+        return BuildConfig.DEBUG&&BuildConfig.EXPERIMENTAL_PS2&&
+            new File(context.getApplicationInfo().nativeLibraryDir,Ps2CoreManager.Core.ARMSX2.library).isFile();
+    }
+    static boolean selectedBiosAvailable(Context context)throws IOException{
+        Ps2BiosStore store=new Ps2BiosStore(base(context));
+        String selected=store.selected();
+        for(Ps2Bios b:store.list())if(selected.equals("auto")||selected.equals(b.hash))return true;
+        return false;
+    }
     static boolean playBundled(Context context){
         return BuildConfig.DEBUG&&BuildConfig.EXPERIMENTAL_PLAY&&
             new File(context.getApplicationInfo().nativeLibraryDir,Ps2CoreManager.Core.PLAY.library).isFile();

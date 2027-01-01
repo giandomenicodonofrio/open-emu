@@ -187,3 +187,5 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] v0.15.2 HLE offscreen boot gate: explicit Play! core, scoped private Android storage, GLES 3.2 depth target, imported ISO/CHD, neutral input and discarded audio, 180 retro_run calls / 3 hardware-frame callbacks, separate JNI and hub diagnostic. Native calls may block; no on-device result yet. Existing ARMSX2 gameplay path unchanged.
 
 - [ ] v0.15.3 experimental Play! on-screen player: explicit engine launch, shared fixed-size DS2 controls, GLES 3.2 depth surface, 44.1 kHz stereo AAudio, nominal monotonic pacing, session tokens and teardown. Quick states disabled for Play!. Local diagnostic build only; native/Android and device verification pending.
+
+- [ ] v0.15.4 core selection: automatic BIOS-aware resolver, per-disc persisted override with atomic storage, explicit one-session launch, no fallback on unavailable explicit choice, fresh inventory check and selection status in hub. Play! remains restricted to opt-in experimental APK; runtime and Android validation pending.

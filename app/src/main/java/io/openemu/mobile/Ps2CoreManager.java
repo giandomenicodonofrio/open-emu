@@ -21,6 +21,19 @@ final class Ps2CoreManager {
         if(armsx2&&bios)return Core.ARMSX2;
         return playReady?Core.PLAY:null;
     }
+    static String label(Choice choice){
+        switch(choice){
+            case ARMSX2:return "ARMSX2";
+            case PLAY:return "Play! (HLE)";
+            default:return "Automatic";
+        }
+    }
+    static String unavailable(Choice choice,boolean armsx2,boolean bios,boolean playReady){
+        if(select(choice,armsx2,bios,playReady)!=null)return "";
+        if(choice==Choice.ARMSX2)return armsx2?"ARMSX2 requires a valid selected BIOS":"ARMSX2 is not bundled";
+        if(choice==Choice.PLAY)return "Play! is not available in this build";
+        return "No eligible PS2 core. Import a valid BIOS or install a Play! enabled build.";
+    }
     static File coreLibrary(File nativeDir,Core core)throws IOException{
         File path=new File(nativeDir,core.library);
         if(!path.isFile())throw new IOException(core.label+" core is not bundled");
