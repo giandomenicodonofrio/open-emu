@@ -183,3 +183,5 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] Play! build hardening: clean recursive gitlink checkout, disable optional S3 disc backend, hash license and recursive revision manifest in verification report. No change to ARMSX2 or normal APK build.
 
 - [ ] v0.15.1 core manager increment: debug-only Play! bundle opt-in and SHA-256 gates, separate private paths, explicit native identity diagnostic, BIOS readiness display and ARMSX2 launch gating. Play! init/boot and automatic runtime selection not enabled. Host/Android checks pending.
+
+- [ ] v0.15.2 HLE offscreen boot gate: explicit Play! core, scoped private Android storage, GLES 3.2 depth target, imported ISO/CHD, neutral input and discarded audio, 180 retro_run calls / 3 hardware-frame callbacks, separate JNI and hub diagnostic. Native calls may block; no on-device result yet. Existing ARMSX2 gameplay path unchanged.

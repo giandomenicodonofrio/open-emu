@@ -8,6 +8,7 @@
 /* Single owner-thread EGL context, offscreen proof of real GS frame delivery.
  * This is not a production presentation or audio implementation. */
 bool oe_ps2_gl_open(ANativeWindow *window, char *error, size_t size);
+bool oe_ps2_gl_open_play(char *error,size_t size);
 bool oe_ps2_gl_negotiate(struct retro_hw_render_callback *request);
 bool oe_ps2_gl_accepted(void);
 void oe_ps2_gl_reset(void);

@@ -15,7 +15,7 @@ public final class Ps2ProbeActivity extends Activity {
     private static final int IMPORT=210,IMPORT_DISC=211,CARD_IMPORT=220,CARD_EXPORT=230;
     private static final ExecutorService WORKER=Ps2NativeProbe.WORKER;
     private TextView report, firmware;
-    private Button run, addBios, choose, remove, importDisc, playDisc, cards, inspectPlay;
+    private Button run, addBios, choose, remove, importDisc, playDisc, cards, inspectPlay, bootPlay;
     private TextView engineSummary;
     private boolean biosReady;
     private TextView cardSummary;
@@ -33,6 +33,8 @@ public final class Ps2ProbeActivity extends Activity {
         engineSummary=new TextView(this);engineSummary.setText("Checking PS2 engines…");content.addView(engineSummary);
         inspectPlay=new Button(this);inspectPlay.setText("Inspect Play! core (no BIOS)");
         inspectPlay.setOnClickListener(v->submit(()->Ps2NativeProbe.inspectPlay(getApplicationContext())));content.addView(inspectPlay);
+        bootPlay=new Button(this);bootPlay.setText("Test Play! boot (no BIOS, offscreen)");
+        bootPlay.setOnClickListener(v->choosePlayDisc());content.addView(bootPlay);
         firmware=new TextView(this); firmware.setText("Loading BIOS inventory…"); content.addView(firmware);
         addBios=new Button(this); addBios.setText("Import BIOS from your console");
         addBios.setOnClickListener(v->{
@@ -76,7 +78,7 @@ public final class Ps2ProbeActivity extends Activity {
         return new Ps2BiosStore(Ps2NativeProbe.base(getApplicationContext()));
     }
     private boolean alive() { return !isFinishing()&&!isDestroyed(); }
-    private void busy(boolean b) { jobBusy=b; run.setEnabled(!b); addBios.setEnabled(!b); choose.setEnabled(!b); remove.setEnabled(!b); importDisc.setEnabled(!b); playDisc.setEnabled(!b&&biosReady); cards.setEnabled(!b); inspectPlay.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); }
+    private void busy(boolean b) { jobBusy=b; run.setEnabled(!b); addBios.setEnabled(!b); choose.setEnabled(!b); remove.setEnabled(!b); importDisc.setEnabled(!b); playDisc.setEnabled(!b&&biosReady); cards.setEnabled(!b); inspectPlay.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); bootPlay.setEnabled(!b&&Ps2NativeProbe.playBundled(this)); }
     private void submit(Job job) {
         busy(true); report.setText("Working…");
         WORKER.execute(()->{
@@ -99,7 +101,7 @@ public final class Ps2ProbeActivity extends Activity {
             final boolean ready=available;
             final boolean bundled=Ps2NativeProbe.playBundled(getApplicationContext());
             runOnUiThread(()->{ if(alive()) { report.setText(result); firmware.setText(summary); cardSummary.setText(cardText); biosReady=ready;
-                engineSummary.setText("ARMSX2 · "+(ready?"BIOS ready":"BIOS required")+"\nPlay! · "+(bundled?"ABI diagnostic available; gameplay pending":"not bundled; integration in progress"));
+                engineSummary.setText("ARMSX2 · "+(ready?"BIOS ready":"BIOS required")+"\nPlay! · "+(bundled?"ABI and offscreen boot diagnostics; gameplay pending":"not bundled; integration in progress"));
                 busy(false); } });
         });
     }
@@ -170,6 +172,31 @@ public final class Ps2ProbeActivity extends Activity {
                         startActivityForResult(i,CARD_IMPORT+slot);
                     }).setNegativeButton("Cancel",null).show();
             }).setNegativeButton("Close",null).show();
+    }
+    private void choosePlayDisc(){
+        if(jobBusy||!Ps2NativeProbe.playBundled(this))return;
+        busy(true);
+        WORKER.execute(()->{
+            try{
+                Ps2DiscStore discs=new Ps2DiscStore(Ps2NativeProbe.base(getApplicationContext()));
+                List<java.io.File> games=discs.list();
+                String[] labels=new String[games.size()];
+                for(int i=0;i<labels.length;i++)labels[i]=discs.title(games.get(i));
+                runOnUiThread(()->{
+                    if(!alive())return;
+                    busy(false);
+                    if(labels.length==0){report.setText("Import an authorized ISO or CHD first");return;}
+                    new AlertDialog.Builder(this).setTitle("Play! HLE boot diagnostic")
+                        .setItems(labels,(d,index)->new AlertDialog.Builder(this)
+                            .setTitle("Run offscreen boot test?")
+                            .setMessage("No BIOS, controls or audio output. This experimental native test can hang; it does not prove gameplay compatibility.")
+                            .setPositiveButton("Run test",(confirm,w)->{
+                                if(!jobBusy)submit(()->Ps2NativeProbe.bootPlay(getApplicationContext(),games.get(index).getName()));
+                            }).setNegativeButton("Cancel",null).show())
+                        .setNegativeButton("Cancel",null).show();
+                });
+            }catch(Exception e){runOnUiThread(()->{if(alive()){report.setText("Failed: "+e.getMessage());busy(false);}});}
+        });
     }
     private void chooseDisc(){
         if(!biosReady){report.setText("No valid BIOS for ARMSX2. Play! gameplay is not enabled yet.");return;}

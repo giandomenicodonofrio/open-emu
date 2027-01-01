@@ -25,6 +25,17 @@ final class Ps2NativeProbe {
         return nativeInspectPlay(library.getAbsolutePath());
     }
     private static native String nativeInspectPlay(String library);
+    private static native String nativeBootPlay(String library,String root,String game);
+    static String bootPlay(Context context,String disc)throws IOException{
+        if(!BuildConfig.DEBUG||!BuildConfig.EXPERIMENTAL_PS2||!playBundled(context))throw new IOException("Play! diagnostic bundle not installed");
+        if(Build.VERSION.SDK_INT<28||!Process.is64Bit()||!Arrays.asList(Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a"))
+            throw new IOException("Play! requires ARM64 and Android 9+");
+        File library=Ps2CoreManager.coreLibrary(new File(context.getApplicationInfo().nativeLibraryDir),Ps2CoreManager.Core.PLAY);
+        File game=new Ps2DiscStore(base(context)).resolve(disc);
+        File root=Ps2CoreManager.playRoot(context.getFilesDir());
+        System.loadLibrary("openemu_ps2_probe_jni");
+        return nativeBootPlay(library.getAbsolutePath(),root.getAbsolutePath(),game.getAbsolutePath());
+    }
     static String initialize(Context context) throws IOException { return prepare(context,null,null,0); }
     static String play(Context context,File game,android.view.Surface surface,long token)throws IOException {
         return prepare(context,game,surface,token);

@@ -109,3 +109,27 @@ Java_io_openemu_mobile_Ps2NativeProbe_nativeInspectPlay(JNIEnv *env,jclass type,
     }
     return (*env)->NewStringUTF(env,report);
 }
+
+JNIEXPORT jstring JNICALL
+Java_io_openemu_mobile_Ps2NativeProbe_nativeBootPlay(JNIEnv *env,jclass type,jstring library,jstring root,jstring game) {
+    (void)type;
+    const char *l=NULL,*r=NULL,*g=NULL;
+    char report[512]="Missing Play! boot paths";
+    int status=1;
+    if(!library||!root||!game)goto done;
+    l=(*env)->GetStringUTFChars(env,library,NULL);if(!l)goto done;
+    r=(*env)->GetStringUTFChars(env,root,NULL);if(!r)goto done;
+    g=(*env)->GetStringUTFChars(env,game,NULL);if(!g)goto done;
+    status=oe_play_boot_probe(l,r,g,180,report,sizeof(report));
+done:
+    if(g)(*env)->ReleaseStringUTFChars(env,game,g);
+    if(r)(*env)->ReleaseStringUTFChars(env,root,r);
+    if(l)(*env)->ReleaseStringUTFChars(env,library,l);
+    if((*env)->ExceptionCheck(env))return NULL;
+    if(status){
+        jclass exception=(*env)->FindClass(env,"java/lang/IllegalStateException");
+        if(exception)(*env)->ThrowNew(env,exception,report);
+        return NULL;
+    }
+    return (*env)->NewStringUTF(env,report);
+}

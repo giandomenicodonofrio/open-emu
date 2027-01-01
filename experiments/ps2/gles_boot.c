@@ -15,8 +15,8 @@ static struct retro_hw_render_callback hw;
 static bool accepted, reset, failed;
 static unsigned frames;
 static GLint major, minor;
-static bool onscreen;
-static GLuint target, color;
+static bool onscreen,play_depth;
+static GLuint target, color, depth;
 
 static uintptr_t framebuffer(void) { return target; }
 static retro_proc_address_t proc(const char *name) {
@@ -28,6 +28,7 @@ void oe_ps2_gl_close(void) {
         if(context!=EGL_NO_CONTEXT && eglGetCurrentContext()==context) {
             if(target) glDeleteFramebuffers(1,&target);
             if(color) glDeleteTextures(1,&color);
+            if(depth) glDeleteRenderbuffers(1,&depth);
         }
         eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
         if (context != EGL_NO_CONTEXT) eglDestroyContext(display, context);
@@ -37,11 +38,12 @@ void oe_ps2_gl_close(void) {
     eglReleaseThread();
     display=EGL_NO_DISPLAY; context=EGL_NO_CONTEXT; surface=EGL_NO_SURFACE;
     accepted=false; reset=false; failed=false; frames=0; major=minor=0;
-    target=color=0; onscreen=false;
+    target=color=depth=0; onscreen=play_depth=false;
     memset(&hw, 0, sizeof(hw));
 }
-bool oe_ps2_gl_open(ANativeWindow *window, char *error, size_t size) {
+static bool open_context(ANativeWindow *window,bool play,char *error,size_t size) {
     oe_ps2_gl_close();
+    play_depth=play;
     onscreen=window!=NULL;
     const EGLint config_attrs[] = { EGL_SURFACE_TYPE,onscreen?EGL_WINDOW_BIT:EGL_PBUFFER_BIT,
         EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT_KHR, EGL_RED_SIZE,8,
@@ -71,8 +73,8 @@ bool oe_ps2_gl_open(ANativeWindow *window, char *error, size_t size) {
     }
     if(context==EGL_NO_CONTEXT||!eglMakeCurrent(display,surface,surface,context)) goto fail;
     glGetIntegerv(GL_MAJOR_VERSION,&major); glGetIntegerv(GL_MINOR_VERSION,&minor);
-    if(major<3||(major==3&&minor<1)) {
-        snprintf(error,size,"OpenGL ES 3.1+ required; found %d.%d",major,minor);
+    if(major<3||(major==3&&minor<(play?2:1))) {
+        snprintf(error,size,"OpenGL ES 3.%d+ required; found %d.%d",play?2:1,major,minor);
         oe_ps2_gl_close(); return false;
     }
     glGenTextures(1,&color);
@@ -81,7 +83,13 @@ bool oe_ps2_gl_open(ANativeWindow *window, char *error, size_t size) {
     glGenFramebuffers(1,&target);
     glBindFramebuffer(GL_FRAMEBUFFER,target);
     glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,color,0);
-    if(!target||!color||glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE||
+    if(play_depth){
+        glGenRenderbuffers(1,&depth);glBindRenderbuffer(GL_RENDERBUFFER,depth);
+        glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT24,SIDE,SIDE);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,depth);
+        glBindRenderbuffer(GL_RENDERBUFFER,0);
+    }
+    if(!target||!color||(play_depth&&!depth)||glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE||
        glGetError()!=GL_NO_ERROR) {
         snprintf(error,size,"Cannot allocate GLES frame target");
         oe_ps2_gl_close(); return false;
@@ -92,11 +100,19 @@ fail:
     snprintf(error,size,"EGL initialization failed (0x%x)",(unsigned)eglGetError());
     oe_ps2_gl_close(); return false;
 }
+bool oe_ps2_gl_open(ANativeWindow *window,char *error,size_t size) {
+    return open_context(window,false,error,size);
+}
+bool oe_ps2_gl_open_play(char *error,size_t size) {
+    return open_context(NULL,true,error,size);
+}
 bool oe_ps2_gl_negotiate(struct retro_hw_render_callback *r) {
-    if(!r||context==EGL_NO_CONTEXT||accepted||
-       r->context_type!=RETRO_HW_CONTEXT_OPENGLES_VERSION||r->version_major!=3||
-       r->version_minor<1||major<3||(major==3&&(unsigned)minor<r->version_minor)||
-       !r->context_reset||!r->context_destroy||r->depth||r->stencil) return false;
+    if(!r||context==EGL_NO_CONTEXT||accepted||!r->context_reset||!r->context_destroy||r->stencil) return false;
+    if(play_depth){
+        if(r->context_type!=RETRO_HW_CONTEXT_OPENGLES3||r->version_major!=3||
+           r->version_minor!=2||!r->depth||major<3||(major==3&&minor<2))return false;
+    }else if(r->context_type!=RETRO_HW_CONTEXT_OPENGLES_VERSION||r->version_major!=3||
+        r->version_minor<1||major<3||(major==3&&(unsigned)minor<r->version_minor)||r->depth)return false;
     r->get_current_framebuffer=framebuffer;
     r->get_proc_address=proc;
     hw=*r; accepted=true; return true;

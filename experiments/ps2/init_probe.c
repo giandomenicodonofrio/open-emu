@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <stdint.h>
+#include <stdlib.h>
 #ifdef __ANDROID__
 #include <android/log.h>
 #include "gles_boot.h"
@@ -26,6 +27,7 @@ struct frontend {
     struct option options[OPTION_LIMIT];
     unsigned count;
     bool boot;
+    bool play_hle;
     atomic_bool shutdown;
     unsigned long long audio_frames;
     atomic_uint calls;
@@ -177,6 +179,7 @@ static bool environment(unsigned cmd, void *data) {
                     v->value = fe.options[i].value;
                     if(fe.boot && !strcmp(v->key,"armsx2_renderer")) v->value="OpenGL";
                     if(fe.boot && !strcmp(v->key,"armsx2_upscale")) v->value="1x";
+                    if(fe.play_hle && !strcmp(v->key,"play_res_multi")) v->value="1x";
                     return true;
                 }
             }
@@ -354,5 +357,72 @@ int oe_ps2_play(const char *library,const char *system,const char *save,const ch
         return 1;
     }
     return run_probe(library,system,save,game,0,window,token,result,size);
+}
+#endif
+
+#ifdef __ANDROID__
+/* Isolated, bounded-call HLE boot gate. Never use ARMSX2 firmware/resources,
+ * state or memory cards. Play! obtains Android personal data via EXTERNAL_STORAGE
+ * at retro_init; scope the environment override to this serialized PS2 process.
+ * A blocking upstream retro_run/deinit is not a wall-clock bounded operation. */
+int oe_play_boot_probe(const char *library,const char *private_root,const char *game,
+                       unsigned budget,char *result,size_t size) {
+    if(!result||!size)return 1;
+    struct stat st;
+    const char *ext=game?strrchr(game,'.'):NULL;
+    if(!directory(private_root)||!game||game[0]!='/'||stat(game,&st)||!S_ISREG(st.st_mode)||
+       !ext||(strcmp(ext,".iso")&&strcmp(ext,".chd"))||budget<1||budget>600){
+        snprintf(result,size,"Expected private Play! directory, ISO/CHD and bounded boot budget");return 1;
+    }
+    if(pthread_mutex_trylock(&gate)){snprintf(result,size,"PS2 diagnostic already running");return 1;}
+    struct oe_ps2_core core={0};
+    int status=1;
+    const char *previous=getenv("EXTERNAL_STORAGE");
+    char *old=previous?strdup(previous):NULL;
+    bool changed=false,initialized=false,loaded=false;
+    unsigned runs=0,frames=0;
+    if(previous&&!old){snprintf(result,size,"Cannot preserve storage environment");goto done_play;}
+    if(setenv("EXTERNAL_STORAGE",private_root,1)){snprintf(result,size,"Cannot configure Play! storage");goto done_play;}
+    changed=true;
+    if(oe_ps2_open_kind(&core,library,OE_PS2_PLAY,result,size))goto done_play;
+    if(!oe_ps2_gl_open_play(result,size))goto done_play;
+    fe.boot=true;fe.play_hle=true;fe.system=private_root;fe.save=private_root;fe.count=0;fe.audio_frames=0;
+    atomic_store(&fe.shutdown,false);atomic_store(&fe.calls,0);atomic_store(&fe.rejected,0);
+    atomic_store(&active_token,0);
+    core.retro_set_environment(environment);
+    core.retro_set_video_refresh(video);
+    core.retro_set_audio_sample(audio);
+    core.retro_set_audio_sample_batch(audio_batch);
+    core.retro_set_input_poll(poll);
+    core.retro_set_input_state(input);
+    core.retro_init();initialized=true;
+    struct retro_game_info info={0};info.path=game;
+    loaded=core.retro_load_game(&info);
+    if(!loaded){snprintf(result,size,"Play! rejected disc");goto done_play;}
+    if(!oe_ps2_gl_accepted()){snprintf(result,size,"Play! GLES 3.2 depth context not accepted");goto done_play;}
+    oe_ps2_gl_reset();
+    core.retro_set_controller_port_device(0,RETRO_DEVICE_JOYPAD);
+    while(runs<budget&&!atomic_load(&fe.shutdown)&&!oe_ps2_gl_failed()&&oe_ps2_gl_frames()<3){
+        core.retro_run();++runs;
+    }
+    frames=oe_ps2_gl_frames();
+    status=(frames>=3&&!oe_ps2_gl_failed()&&!atomic_load(&fe.shutdown))?0:1;
+    snprintf(result,size,"Play! HLE %s | BIOS not loaded | retro_run=%u | hardware frames=%u | audio received=%llu (not played)",
+        status?"FAILED":"PASS",runs,frames,fe.audio_frames);
+done_play:
+    if(loaded){core.retro_unload_game();oe_ps2_gl_destroy();}
+    // Upstream Play! destroys its GS from retro_deinit; keep EGL current until it returns.
+    if(initialized)core.retro_deinit();
+    oe_ps2_close(&core);
+    oe_ps2_gl_close();
+    fe.boot=false;fe.play_hle=false;fe.system=NULL;fe.save=NULL;fe.count=0;
+    memset(fe.options,0,sizeof(fe.options));
+    if(changed){
+        int restored=old?setenv("EXTERNAL_STORAGE",old,1):unsetenv("EXTERNAL_STORAGE");
+        if(restored){snprintf(result,size,"Failed to restore storage environment; restart PS2 process");status=1;}
+    }
+    free(old);
+    pthread_mutex_unlock(&gate);
+    return status;
 }
 #endif
