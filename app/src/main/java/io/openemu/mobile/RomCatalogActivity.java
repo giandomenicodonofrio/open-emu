@@ -222,7 +222,7 @@ public final class RomCatalogActivity extends Activity {
     }
     private void selectRomsGame(RomProvider.Entry entry){
         if(busy)return;
-        startActivity(StoreGameActivity.intent(this,platform,provider.id(),entry.title,entry.sourceUrl));
+        startActivity(StoreGameActivity.intent(this,platform,provider.id(),entry.title,entry.sourceUrl,entry.artworkUrl));
     }
     private void selectCoolRom(RomProvider.Entry entry){
         if(busy)return;

@@ -14,6 +14,8 @@ import java.util.concurrent.*;
 /** Offline metadata search, independent of provider network availability. */
 public final class StoreSearchActivity extends Activity {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService artworkWorker=Executors.newSingleThreadExecutor();
+    private Future<?> artworkJob;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private StoreCatalogDatabase database;
     private Spinner source,system;
@@ -87,19 +89,35 @@ public final class StoreSearchActivity extends Activity {
         });
     }
     private void show(List<StoreCatalogDatabase.Hit> hits,int skip){
+        if(artworkJob!=null)artworkJob.cancel(true);
         rows.removeAllViews();int count=Math.min(hits.size(),CatalogIndexPolicy.PAGE_SIZE);
+        List<ImageView> covers=new ArrayList<>();int token=generation;
         status.setText((count==0?"No indexed results. Browse and refresh a console catalog first.":"Results "+(skip+1)+"–"+(skip+count)+" · Cached metadata")+(seedFailures>0?" · "+seedFailures+" saved pages could not be indexed":""));
         for(int i=0;i<count;i++){
             StoreCatalogDatabase.Hit hit=hits.get(i);
             String label=ProviderRegistry.ROMS.equals(hit.provider)?"ROMsGames":"CoolROM";
-            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.HORIZONTAL);card.setGravity(android.view.Gravity.CENTER_VERTICAL);
             int p=ProductUi.dp(this,12);card.setPadding(p,p,p,p);card.setBackground(ProductUi.shape(this,DesignTokens.SURFACE,DesignTokens.CARD_RADIUS,true));
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=ProductUi.dp(this,8);rows.addView(card,lp);
-            card.addView(ProductUi.text(this,hit.title,16,DesignTokens.TEXT,true));
-            card.addView(ProductUi.text(this,hit.platform.label+" · "+label,13,DesignTokens.SECONDARY,false));
+            ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setImageResource(android.R.drawable.ic_menu_gallery);
+            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            image.setBackground(ProductUi.shape(this,DesignTokens.ELEVATED,DesignTokens.CONTROL_RADIUS,false));
+            LinearLayout.LayoutParams imageLp=new LinearLayout.LayoutParams(ProductUi.dp(this,64),ProductUi.dp(this,80));imageLp.rightMargin=ProductUi.dp(this,12);card.addView(image,imageLp);covers.add(image);
+            LinearLayout text=new LinearLayout(this);text.setOrientation(LinearLayout.VERTICAL);card.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+            text.addView(ProductUi.text(this,hit.title,16,DesignTokens.TEXT,true));
+            text.addView(ProductUi.text(this,hit.platform.label+" · "+label,13,DesignTokens.SECONDARY,false));
             card.setContentDescription(hit.title+", "+hit.platform.label+", "+label+", cached metadata");
-            card.setFocusable(true);card.setOnClickListener(v->startActivity(StoreGameActivity.intent(this,hit.platform,hit.provider,hit.title,hit.sourceUrl)));
+            card.setFocusable(true);card.setOnClickListener(v->startActivity(StoreGameActivity.intent(this,hit.platform,hit.provider,hit.title,hit.sourceUrl,hit.artwork)));
         }
+        artworkJob=artworkWorker.submit(()->{
+            for(int i=0;i<covers.size()&&!Thread.currentThread().isInterrupted();i++){
+                StoreCatalogDatabase.Hit hit=hits.get(i);ImageView target=covers.get(i);
+                android.graphics.Bitmap bitmap=StoreArtworkCache.cached(this,hit.provider,hit.artwork,160);
+                if(bitmap!=null)runOnUiThread(()->{
+                    if(!closed&&generation==token)target.setImageBitmap(bitmap);else bitmap.recycle();
+                });
+            }
+        });
         previous.setEnabled(skip>0);next.setEnabled(hits.size()>CatalogIndexPolicy.PAGE_SIZE);
     }
     @Override protected void onResume(){super.onResume();if(ready)schedule();}
@@ -107,6 +125,6 @@ public final class StoreSearchActivity extends Activity {
         super.onSaveInstanceState(out);out.putString("query",search.getText().toString());out.putInt("source",source.getSelectedItemPosition());out.putInt("system",system.getSelectedItemPosition());
     }
     @Override protected void onDestroy(){
-        closed=true;handler.removeCallbacksAndMessages(null);worker.execute(()->database.close());worker.shutdown();super.onDestroy();
+        closed=true;if(artworkJob!=null)artworkJob.cancel(true);artworkWorker.shutdownNow();handler.removeCallbacksAndMessages(null);worker.execute(()->database.close());worker.shutdown();super.onDestroy();
     }
 }

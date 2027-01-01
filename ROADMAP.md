@@ -165,3 +165,5 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] Store catalog index increment: existing HTML snapshots migrate lazily on search; previously observed pages remain searchable after visiting other pages. Stale metadata is explicitly labeled, not treated as verified availability. No new provider download integration. Host normalization fixture and Android checks pending.
 
 - [ ] Store 0.7 detail increment: dedicated metadata screen, GBA-observed region/language, size, rating and count parsing, explicit public refresh and exact indexed detail link; additive SQLite v1→v2 migration. Older entries require refresh. No automatic artwork retrieval or verified provider downloads. Host/Android validation pending.
+
+- [ ] Store 0.7 artwork increment: observed ROMsGames cover CDN allowlist, explicit policy-gated JPEG fetch, private bounded cache, sampled decoding, placeholders and offline thumbnails in global search. All 36 GBA cover references match observed CDN path; live image access, rights and Android validation pending. CoolROM artwork layout not yet observed.

@@ -69,6 +69,15 @@ public final class RomProviderSmoke {
         check(meta.title.equals("Demo")&&meta.locale.equals("United States (English)")&&meta.size.equals("5.19 MB")&&meta.rating.equals("3.83")&&meta.votes.equals("14,495"));
         StoreGameMetadata empty=StoreGameMetadata.parseRomsGames("<h1 itemprop='name'>Demo</h1>",gba,detailPage);
         check(empty.size.isEmpty()&&empty.rating.isEmpty());
+        String cover="https://cache.downloadroms.io/static/465a276ce69d99c8a0993c72972149086d369d28/image.jpeg";
+        check(StoreArtworkPolicy.accepts("romsgames",cover));
+        check(!StoreArtworkPolicy.accepts("coolrom",cover));
+        for(String invalid:new String[]{cover+"?token=x",cover+"#x",cover.replace("https:","http:"),
+                cover.replace("cache.downloadroms.io","cache.downloadroms.io.evil.example"),cover.replace("image.jpeg","image.png"),
+                cover.replace("cache.downloadroms.io","user@cache.downloadroms.io"),cover.replace("image.jpeg","%69mage.jpeg")})
+            check(!StoreArtworkPolicy.accepts("romsgames",invalid));
+        check(StoreArtworkPolicy.dimensions(512,512)&&!StoreArtworkPolicy.dimensions(4096,4096)&&!StoreArtworkPolicy.dimensions(0,32));
+        check(StoreArtworkPolicy.key(cover).matches("[0-9a-f]{64}"));
         String detail="https://coolrom.com/roms/ps2/101/Example.php";
         List<String> links=CoolRomProvider.publicDiscLinks("<a href='/files/demo.iso'>Disc</a>"
             +"<a href='https://elsewhere.example/demo.chd'>Other origin</a>"
