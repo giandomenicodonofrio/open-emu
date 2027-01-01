@@ -73,7 +73,7 @@ public final class RomProviderSmoke {
         check(StoreArtworkPolicy.accepts("romsgames",cover));
         check(!StoreArtworkPolicy.accepts("coolrom",cover));
         for(String invalid:new String[]{cover+"?token=x",cover+"#x",cover.replace("https:","http:"),
-                cover.replace("cache.downloadroms.io","cache.downloadroms.io.evil.example"),cover.replace("image.jpeg","image.png"),
+                cover.replace("cache.downloadroms.io","cache.downloadroms.io.evil.example"),cover.replace("image.jpeg","image.zip"),
                 cover.replace("cache.downloadroms.io","user@cache.downloadroms.io"),cover.replace("image.jpeg","%69mage.jpeg")})
             check(!StoreArtworkPolicy.accepts("romsgames",invalid));
         String pngCover="https://cache.downloadroms.io/static/88950ce61d8a0221b9edcb815706230fed1e9015/image.png";
