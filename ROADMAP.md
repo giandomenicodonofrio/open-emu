@@ -179,3 +179,5 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] v0.15.4: automatic HLE selection when no BIOS is available and per-game core override.
 - [ ] v0.15.5: independent memory cards and save states, migration policy.
 - [ ] v0.15.6: compatibility and performance device matrix; package both cores after all gates pass.
+
+- [ ] Play! build hardening: clean recursive gitlink checkout, disable optional S3 disc backend, hash license and recursive revision manifest in verification report. No change to ARMSX2 or normal APK build.

@@ -29,13 +29,16 @@ test "$(git -C "$src" rev-parse HEAD)" = "$PLAY_REV"
 git -C "$src" submodule sync --recursive
 git -C "$src" submodule update --init --recursive --depth 1
 git -C "$src" submodule status --recursive > "$work/submodules.txt"
+test -s "$work/submodules.txt"
+test -z "$(git -C "$src" status --porcelain --untracked-files=all)"
+git -C "$src" submodule foreach --recursive 'test -z "$(git status --porcelain --untracked-files=all)"'
 if grep -Eq '^[-+U]' "$work/submodules.txt"; then
   echo "Submodule revision mismatch" >&2; exit 1
 fi
 # Follow the pinned upstream Libretro build recipe, restricted to ARM64.
 # Explicitly request 16 KiB ELF alignment; verify actual LOAD segments below.
 "$cmake_dir/cmake" -S "$src" -B "$build" -G Ninja \
-  -DBUILD_LIBRETRO_CORE=ON -DBUILD_PLAY=OFF -DBUILD_TESTS=OFF \
+  -DBUILD_LIBRETRO_CORE=ON -DBUILD_PLAY=OFF -DBUILD_TESTS=OFF -DENABLE_AMAZON_S3=OFF \
   -DANDROID_ABI=arm64-v8a -DANDROID_NDK="$ndk" \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
@@ -53,6 +56,7 @@ cp "$src/License.txt" "$work/result/License.txt"
 cp "$work/submodules.txt" "$work/result/submodules.txt"
 printf '%s\n' "$PLAY_REV" > "$work/result/UPSTREAM_COMMIT.txt"
 python3 - "$work/result" "$PLAY_REV" "$PLAY_NDK_VERSION" "$PLAY_CMAKE_VERSION" "$PLAY_ANDROID_API" <<'PY'
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -60,7 +64,9 @@ out = Path(sys.argv[1])
 report = json.loads((out / "elf.json").read_text())
 report.update(core="Play!", upstream=sys.argv[2], ndk=sys.argv[3],
               cmake=sys.argv[4], android_api=int(sys.argv[5]),
-              bios="HLE (upstream contract; runtime unverified)")
+              bios="HLE (upstream contract; runtime unverified)",
+              submodule_manifest_sha256=hashlib.sha256((out / "submodules.txt").read_bytes()).hexdigest(),
+              license_sha256=hashlib.sha256((out / "License.txt").read_bytes()).hexdigest())
 (out / "verified.json").write_text(json.dumps(report, indent=2) + "\n")
 PY
 # Synthetic dual-core ABI contract tests, using the exact Play! header.
