@@ -8,7 +8,7 @@ test -n "$sdk" || { echo "Android SDK not configured" >&2; exit 1; }
 ndk="$sdk/ndk/$PLAY_NDK_VERSION"
 cmake_dir="$sdk/cmake/$PLAY_CMAKE_VERSION/bin"
 llvm="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
-for exe in "$cmake_dir/cmake" "$cmake_dir/ninja" "$llvm/llvm-readelf"; do
+for exe in "$cmake_dir/cmake" "$cmake_dir/ninja" "$llvm/llvm-readelf" "$llvm/llvm-strip"; do
   test -x "$exe" || { echo "Missing tool: $exe" >&2; exit 1; }
 done
 jobs="${PLAY_JOBS:-2}"
@@ -49,12 +49,13 @@ fi
 core="$build/Source/ui_libretro/play_libretro_android.so"
 test -s "$core"
 mkdir -p "$work/result"
-cp "$core" "$work/result/libplay_libretro.so"
+"$llvm/llvm-strip" --strip-unneeded -o "$work/result/libplay_libretro.so" "$core"
 python3 "$root/scripts/verify-ps2-core.py" --readelf "$llvm/llvm-readelf" \
   --core "$work/result/libplay_libretro.so" --report "$work/result/elf.json"
 cp "$src/License.txt" "$work/result/License.txt"
 cp "$work/submodules.txt" "$work/result/submodules.txt"
 printf '%s\n' "$PLAY_REV" > "$work/result/UPSTREAM_COMMIT.txt"
+python3 "$root/scripts/package-play-source.py" --source "$src" --output "$work/result" --revision "$PLAY_REV"
 python3 - "$work/result" "$PLAY_REV" "$PLAY_NDK_VERSION" "$PLAY_CMAKE_VERSION" "$PLAY_ANDROID_API" <<'PY'
 import hashlib
 import json
@@ -66,13 +67,15 @@ report.update(core="Play!", upstream=sys.argv[2], ndk=sys.argv[3],
               cmake=sys.argv[4], android_api=int(sys.argv[5]),
               bios="HLE (upstream contract; runtime unverified)",
               submodule_manifest_sha256=hashlib.sha256((out / "submodules.txt").read_bytes()).hexdigest(),
-              license_sha256=hashlib.sha256((out / "License.txt").read_bytes()).hexdigest())
+              license_sha256=hashlib.sha256((out / "License.txt").read_bytes()).hexdigest(),
+              notices_sha256=hashlib.file_digest((out / "THIRD-PARTY-NOTICES.zip").open("rb"), "sha256").hexdigest(),
+              source_archive_sha256=hashlib.file_digest((out / "Play-corresponding-source.tar.gz").open("rb"), "sha256").hexdigest())
 (out / "verified.json").write_text(json.dumps(report, indent=2) + "\n")
 PY
 # Package an opt-in debug-only Android diagnostic bundle.
 mkdir -p "$work/result/jniLibs/arm64-v8a" "$work/result/assets/ps2/play"
 cp "$work/result/libplay_libretro.so" "$work/result/jniLibs/arm64-v8a/"
-cp "$work/result/License.txt" "$work/result/submodules.txt" "$work/result/UPSTREAM_COMMIT.txt" "$work/result/assets/ps2/play/"
+cp "$work/result/License.txt" "$work/result/submodules.txt" "$work/result/UPSTREAM_COMMIT.txt" "$work/result/THIRD-PARTY-NOTICES.zip" "$work/result/assets/ps2/play/"
 # Synthetic dual-core ABI contract tests, using the exact Play! header.
 bash "$root/scripts/test-ps2-loader.sh" "$src/Source/ui_libretro/ext"
 rm -rf "$base/result"

@@ -191,3 +191,5 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] v0.15.4 core selection: automatic BIOS-aware resolver, per-disc persisted override with atomic storage, explicit one-session launch, no fallback on unavailable explicit choice, fresh inventory check and selection status in hub. Play! remains restricted to opt-in experimental APK; runtime and Android validation pending.
 
 - [ ] v0.15.5 Play! directory-card management: isolated mc0/mc1, slot-specific ZIP export and staged restore, bounded paths/entries/bytes, retained previous snapshot and interrupted-restore recovery. Quick states remain disabled pending synchronized VM/GS serialization (upstream Libretro implementation directly accesses VM state). Device validation pending.
+
+- [ ] v0.15.6 dual-core APK packaging: manual dual_ps2 CI option, Play! stripped ELF and SHA-256 APK gate, source/notice archives, versionCode 62 dual experimental distribution, existing eight-core default retained. Compile/device testing and full linked-license audit pending; quick states remain disabled.

@@ -9,7 +9,8 @@ def experimentalPs2 = providers.gradleProperty('experimentalPs2').orElse('false'
 def combinedPs2 = providers.gradleProperty('combinedPs2').orElse('false').get() == 'true'
 if (combinedPs2 && !experimentalPs2) throw new GradleException('combinedPs2 requires experimentalPs2=true')
 def experimentalPlay = providers.gradleProperty('experimentalPlay').orElse('false').get() == 'true'
-if (experimentalPlay && (!experimentalPs2 || combinedPs2)) throw new GradleException('Play! is a local PS2 debug diagnostic only (experimentalPs2=true, combinedPs2=false)')
+if (experimentalPlay && !experimentalPs2) throw new GradleException('experimentalPlay requires experimentalPs2=true')
+def dualPs2 = experimentalPlay && combinedPs2
 def playResult = null
 def playRevision = 'disabled'
 def ps2Result = null
@@ -84,7 +85,7 @@ if (experimentalPlay) {
         assetFiles.add(assets.toPath().relativize(f.toPath()).toString().replace(File.separator, '/'))
     }
     if (((libs.list()?.toList() ?: []) as Set) != (['libplay_libretro.so'] as Set) ||
-        (assetFiles as Set) != (['ps2/play/License.txt','ps2/play/submodules.txt','ps2/play/UPSTREAM_COMMIT.txt'] as Set) ||
+        (assetFiles as Set) != (['ps2/play/License.txt','ps2/play/submodules.txt','ps2/play/UPSTREAM_COMMIT.txt','ps2/play/THIRD-PARTY-NOTICES.zip'] as Set) ||
         report.core != 'Play!' || report.upstream != pin.PLAY_REV ||
         report.ndk != pin.PLAY_NDK_VERSION || report.cmake != pin.PLAY_CMAKE_VERSION ||
         report.android_api != pin.PLAY_ANDROID_API.toInteger() || report.architecture != 'AArch64' ||
@@ -92,6 +93,8 @@ if (experimentalPlay) {
         report.sha256 != digest(new File(libs, 'libplay_libretro.so')) ||
         report.license_sha256 != digest(new File(assets, 'ps2/play/License.txt')) ||
         report.submodule_manifest_sha256 != digest(new File(assets, 'ps2/play/submodules.txt')) ||
+        report.notices_sha256 != digest(new File(assets, 'ps2/play/THIRD-PARTY-NOTICES.zip')) ||
+        report.source_archive_sha256 != digest(new File(playResult, 'Play-corresponding-source.tar.gz')) ||
         new File(assets, 'ps2/play/UPSTREAM_COMMIT.txt').text.trim() != pin.PLAY_REV) {
         throw new GradleException('Play! bundle does not match the verified build; rebuild it')
     }
@@ -102,10 +105,10 @@ android {
     ndkVersion '28.2.13676358'
     defaultConfig {
         applicationId 'io.openemu.mobile'
-        minSdk (combinedPs2 ? 28 : 23)
+        minSdk (experimentalPs2 ? 28 : 23)
         targetSdk 34
-        versionCode (combinedPs2 ? 61 : 60)
-        versionName (combinedPs2 ? '0.14.0' : '0.13.24')
+        versionCode (dualPs2 ? 62 : combinedPs2 ? 61 : 60)
+        versionName (dualPs2 ? '0.15.0' : combinedPs2 ? '0.14.0' : '0.13.24')
         buildConfigField 'boolean', 'EMBEDDED_PSP', embeddedPsp.toString()
         buildConfigField 'boolean', 'EXPERIMENTAL_PS2', 'false'
         buildConfigField 'boolean', 'EXPERIMENTAL_PLAY', 'false'
@@ -131,7 +134,7 @@ android {
                 if (!combinedPs2) {
                     applicationIdSuffix '.ps2dev'
                     versionNameSuffix '-ps2-dev'
-                } else versionNameSuffix '-experimental'
+                } else versionNameSuffix (dualPs2 ? '-dual-experimental' : '-experimental')
                 buildConfigField 'boolean', 'EXPERIMENTAL_PS2', 'true'
                 manifestPlaceholders = [ps2ProbeEnabled: 'true', openEmuLabel: combinedPs2 ? 'Open Emu' : 'Open Emu PS2 Dev']
             }
@@ -140,6 +143,8 @@ android {
     if (experimentalPlay) {
         sourceSets.debug.jniLibs.srcDir(new File(playResult, 'jniLibs'))
         sourceSets.debug.assets.srcDir(new File(playResult, 'assets'))
+        // Already stripped and hashed by the upstream build gate; preserve exact bytes.
+        packaging { jniLibs { keepDebugSymbols += ['**/libplay_libretro.so'] } }
         buildTypes { debug { buildConfigField 'boolean', 'EXPERIMENTAL_PLAY', 'true' } }
     }
     def signingVars = ['OPENEMU_KEYSTORE_PATH','OPENEMU_STORE_PASSWORD','OPENEMU_KEY_ALIAS','OPENEMU_KEY_PASSWORD']
