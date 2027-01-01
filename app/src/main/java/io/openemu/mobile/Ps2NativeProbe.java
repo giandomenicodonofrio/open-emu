@@ -19,16 +19,20 @@ final class Ps2NativeProbe {
         File library = new File(context.getApplicationInfo().nativeLibraryDir,
                 "libarmsx2_libretro.so");
         if (!library.isFile()) throw new IOException("Bundled ARMSX2 library missing");
-        File base = new File(context.getFilesDir(), "ps2-diagnostic");
-        File system = directory(new File(base, "system"));
-        File save = directory(new File(base, "save"));
+        File base = base(context);
+        File system = Ps2BiosStore.directory(new File(base, "system"));
+        File save = Ps2BiosStore.directory(new File(base, "save"));
+        Ps2Bios bios = new Ps2BiosStore(base).prepareActive();
+        int resources;
+        try (java.io.InputStream in = context.getAssets().open("ps2/armsx2-resources.zip")) {
+            resources = Ps2Resources.install(in, system);
+        }
         System.loadLibrary("openemu_ps2_probe_jni");
-        return nativeInitialize(library.getAbsolutePath(), system.getAbsolutePath(), save.getAbsolutePath());
+        return nativeInitialize(library.getAbsolutePath(), system.getAbsolutePath(), save.getAbsolutePath())
+                + "\nResources: " + resources + "\nBIOS: " + (bios == null ? "not imported (init-only test)" : bios.label());
     }
-    private static File directory(File path) throws IOException {
-        if (!path.isDirectory() && !path.mkdirs() && !path.isDirectory())
-            throw new IOException("Cannot create PS2 diagnostic directory");
-        return path;
+    static File base(Context context) throws IOException {
+        return Ps2BiosStore.directory(new File(context.getFilesDir(), "ps2-diagnostic"));
     }
     private static native String nativeInitialize(String library, String system, String save);
 }

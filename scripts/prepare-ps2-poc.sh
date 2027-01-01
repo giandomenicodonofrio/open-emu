@@ -36,6 +36,7 @@ test "$(git -C "$src" rev-parse HEAD)" = "$ARMSX2_REV"
 test -z "$(git -C "$src" status --porcelain --untracked-files=no)" || { echo "Tracked ARMSX2 sources modified" >&2; exit 1; }
 git -C "$src" submodule update --init --recursive
 bash "$root/scripts/test-ps2-loader.sh" "$src/3rdparty/libretro"
+bash "$root/scripts/test-ps2-firmware.sh"
 # Upstream's pinned recipe builds its dependency sources with static PIC.
 # The recipe uses getconf for parallelism; CMake core compilation is bounded below.
 # Re-run the recipe so a partially prepared prefix is never accepted as complete.
@@ -76,6 +77,8 @@ for repo in repos:
 PY
 python3 "$root/scripts/verify-ps2-core.py" --readelf "$llvm/llvm-readelf" \
   --core "$result/libarmsx2_libretro.so" --report "$result/core-static.json"
+# Stage only tracked upstream resources, no firmware or games.
+python3 "$root/scripts/pack-ps2-resources.py" "$src" "$result/assets/ps2/armsx2-resources.zip"
 # Stage only the exact statically checked core and matching JNI diagnostic.
 python3 - "$result" "$ARMSX2_REV" <<'PY'
 import hashlib, json, pathlib, shutil, sys
@@ -93,6 +96,7 @@ def digest(path):
 if digest(dest / "libarmsx2_libretro.so") != report["sha256"]:
     raise SystemExit("Staged PS2 core hash mismatch")
 report["jni_sha256"] = digest(dest / "libopenemu_ps2_probe_jni.so")
+report["resources_sha256"] = digest(root / "assets" / "ps2" / "armsx2-resources.zip")
 report["upstream"] = sys.argv[2]
 tmp = root / "verified.json.tmp"
 tmp.write_text(json.dumps(report, indent=2) + "\n")

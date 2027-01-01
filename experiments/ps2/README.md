@@ -101,3 +101,28 @@ save directories under /data/local/tmp/openemu-ps2 and invoke:
 
     adb shell /data/local/tmp/openemu-ps2/ps2-probe --init /data/local/tmp/openemu-ps2/libarmsx2_libretro.so /data/local/tmp/openemu-ps2/system /data/local/tmp/openemu-ps2/save
 
+
+## Phase 2 — BIOS and runtime resources
+
+The private debug diagnostic imports user-owned retail console ROM0 through
+Android's document picker. A 4–8 MiB bound, ROMDIR/ROMVER structure, retail
+region/type and date checks screen the dump; SHA-256 deduplicates and verifies
+the inventory. These checks do not certify authenticity or boot compatibility.
+Development/arcade and PS1 firmware, optional ROM1/ROM2/NVM files and archives
+are not supported in this phase. Select automatic (first valid digest in
+lexical order) or a specific image; only active.bin is staged in system/pcsx2/bios
+before the probe. Removal clears the staged copy and returns a deleted manual
+selection to automatic. No BIOS is bundled or uploaded. Up to 32 images are stored.
+
+The build packs tracked upstream bin/resources into a deterministic ZIP,
+checks its SHA-256 at Gradle configuration, and installs it into
+system/pcsx2/resources through a bounded staging directory. BIOS and saves
+are separate. The entire directory is replaced rather than overlaying stale
+resources. This remains a private debug package pending license audit.
+Install a host JDK 17 for the firmware fixture in addition to the prior tools.
+
+    bash scripts/test-ps2-firmware.sh
+
+The fixture synthesizes ROMDIR records without copyrighted firmware. It tests
+metadata, invalid dumps, deduplication, selection, resource extraction and path
+traversal rejection. The init diagnostic still does not boot firmware or games.

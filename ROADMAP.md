@@ -111,7 +111,8 @@ Development policy: direct pushes to develop; main reserved for explicit release
 ## v0.14 — PlayStation 2 integration (develop)
 - [ ] v0.14.0: isolated ARMSX2 ARM64 build and device loader probe. Recipe, static checks and test fixtures implemented; actual build/loading pending.
 - [ ] v0.14.1: dedicated JNI/Libretro bridge and isolated process. Shared ABI loader, init/deinit callback diagnostic, synthetic fixtures, private :ps2 activity and opt-in debug-only packaging implemented. Real core build/device validation and gameplay callbacks still pending.
-- [ ] v0.14.2: BIOS/resources, v0.14.3: ISO/CHD import and storage.
+- [ ] v0.14.2: retail ROM0 structural validation, private deduplicated BIOS inventory, manual/automatic selection, active firmware staging, pinned resource packaging and safe extraction implemented; host/device validation and real firmware boot pending.
+- [ ] v0.14.3: ISO/CHD import and storage.
 - [ ] v0.14.4: GPU context and dynamic presentation.
 - [ ] v0.14.5: DualShock 2 virtual controller, v0.14.6: Smart Touch and physical controller.
 - [ ] v0.14.7: audio and timing, v0.14.8: memory cards, v0.14.9: save states.

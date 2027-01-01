@@ -29,10 +29,18 @@ if (experimentalPs2) {
     def expectedLibs = ['libarmsx2_libretro.so', 'libopenemu_ps2_probe_jni.so'] as Set
     if (((libs.list()?.toList() ?: []) as Set) != expectedLibs)
         throw new GradleException('Unexpected files in PS2 native staging directory')
+    def assetRoot = new File(ps2Result, 'assets')
+    def assetFiles = []
+    if (assetRoot.isDirectory()) assetRoot.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+        assetFiles.add(assetRoot.toPath().relativize(f.toPath()).toString().replace(File.separator, '/'))
+    }
+    if (assetFiles != ['ps2/armsx2-resources.zip'])
+        throw new GradleException('Unexpected files in PS2 asset staging directory')
     if (report.upstream != pin.ARMSX2_REV || report.architecture != 'AArch64' ||
         report.page_alignment != 16384 ||
         report.sha256 != digest(new File(libs, 'libarmsx2_libretro.so')) ||
-        report.jni_sha256 != digest(new File(libs, 'libopenemu_ps2_probe_jni.so'))) {
+        report.jni_sha256 != digest(new File(libs, 'libopenemu_ps2_probe_jni.so')) ||
+        report.resources_sha256 != digest(new File(ps2Result, 'assets/ps2/armsx2-resources.zip'))) {
         throw new GradleException('PS2 bundle does not match the verified build; rebuild it')
     }
 }
@@ -62,6 +70,7 @@ android {
     }
     if (experimentalPs2) {
         sourceSets.debug.jniLibs.srcDir(new File(ps2Result, 'jniLibs'))
+        sourceSets.debug.assets.srcDir(new File(ps2Result, 'assets'))
         buildTypes {
             debug {
                 applicationIdSuffix '.ps2dev'
