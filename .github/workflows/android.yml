@@ -57,6 +57,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - name: PS2 static ELF gate regression test
+        run: python3 scripts/test-ps2-core-verifier.py
       - name: ROM store feed regression test
         run: bash scripts/test-rom-providers.sh
       - name: Control tuning regression test

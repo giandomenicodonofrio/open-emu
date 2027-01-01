@@ -20,7 +20,8 @@ REQUIRED = {
 # separate packaging/linkage decision before the core can be integrated.
 PLATFORM = {
     "libc.so", "libm.so", "libdl.so", "liblog.so", "libandroid.so",
-    "libEGL.so", "libGLESv2.so", "libGLESv3.so", "libvulkan.so",
+    # OpenGL ES 1.x is a public NDK library since API 4; ARMSX2 links it.
+    "libEGL.so", "libGLESv1_CM.so", "libGLESv2.so", "libGLESv3.so", "libvulkan.so",
     "libz.so", "libOpenSLES.so", "libaaudio.so", "libmediandk.so",
     "libjnigraphics.so", "libatomic.so", "libstdc++.so",
 }
