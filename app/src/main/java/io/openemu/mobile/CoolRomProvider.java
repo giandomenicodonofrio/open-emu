@@ -1,0 +1,56 @@
+package io.openemu.mobile;
+
+import java.io.*;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.regex.*;
+
+/** Offline metadata parser for the observed /roms/ps2/<id>/<slug>.php URL
+ * shape. Italian prefix supported, but live catalog DOM is not verified.
+ * Never resolves download buttons, scripts, tokens or queues. */
+final class CoolRomProvider implements RomProvider {
+    static final int MAX_HTML=2*1024*1024, MAX_ENTRIES=500;
+    private static final URI BASE=URI.create("https://coolrom.com/it/roms/ps2/");
+    private static final Pattern DETAIL=Pattern.compile("^/(?:it/)?roms/ps2/([0-9]{1,12})/[^/]{1,512}\\.php$",Pattern.CASE_INSENSITIVE);
+    private static final Pattern ANCHOR=Pattern.compile("(?is)<a\\b([^<>]{0,2048})>(.{0,4096}?)</a\\s*>");
+    private static final Pattern HREF=Pattern.compile("(?i)(?:^|\\s)href\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'<>]+))");
+    public String id(){return "coolrom";}
+    public String catalogUrl(){return BASE.toString();}
+    static String read(InputStream in)throws IOException {
+        if(in==null)throw new IOException("Cannot read catalog");
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        byte[] b=new byte[16384];int n;
+        while((n=in.read(b))!=-1) {
+            if(n>MAX_HTML-out.size())throw new IOException("HTML exceeds 2 MiB");
+            out.write(b,0,n);
+        }
+        return new String(out.toByteArray(),StandardCharsets.UTF_8);
+    }
+    public List<Entry> parse(String html)throws IOException {
+        if(html==null||html.length()>MAX_HTML)throw new IOException("Invalid catalog size");
+        // No JavaScript or remote resources are executed.
+        html=html.replaceAll("(?is)<!--.*?-->|<script\\b[^>]*>.*?</script\\s*>|<style\\b[^>]*>.*?</style\\s*>","");
+        Map<String,Entry> result=new LinkedHashMap<>();
+        Matcher a=ANCHOR.matcher(html);
+        while(a.find()&&result.size()<MAX_ENTRIES) {
+            Matcher href=HREF.matcher(a.group(1));
+            if(!href.find())continue;
+            String raw=href.group(1)!=null?href.group(1):href.group(2)!=null?href.group(2):href.group(3);
+            URI uri;
+            try {uri=BASE.resolve(raw.replace("&amp;","&")).normalize();}catch(IllegalArgumentException ex){continue;}
+            if(!"https".equalsIgnoreCase(uri.getScheme())||uri.getUserInfo()!=null||uri.getPort()!=-1
+                ||!("coolrom.com".equalsIgnoreCase(uri.getHost())||"www.coolrom.com".equalsIgnoreCase(uri.getHost()))
+                ||uri.getRawQuery()!=null||uri.getRawFragment()!=null)continue;
+            Matcher path=DETAIL.matcher(uri.getPath());
+            if(!path.matches())continue;
+            String title=a.group(2).replaceAll("(?s)<[^>]{0,2048}>"," ").replace("&amp;","&")
+                .replace("&quot;","\"").replace("&#39;","'").replace("&nbsp;"," ").replaceAll("\\s+"," ").trim();
+            if(title.isEmpty()||title.length()>200)continue;
+            String id=path.group(1);
+            if(!result.containsKey(id))result.put(id,new Entry(id,title,"PS2",uri.toASCIIString()));
+        }
+        if(result.isEmpty())throw new IOException("No recognized PS2 entries. The HTML may be a challenge page or the catalog layout may have changed.");
+        return new ArrayList<>(result.values());
+    }
+}

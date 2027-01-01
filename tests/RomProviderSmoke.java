@@ -1,0 +1,29 @@
+package io.openemu.mobile;
+
+import java.io.*;
+import java.nio.file.Files;
+import java.util.List;
+
+public final class RomProviderSmoke {
+    static void check(boolean b){if(!b)throw new AssertionError();}
+    public static void main(String[] args)throws Exception{
+        CoolRomProvider p=new CoolRomProvider();
+        List<RomProvider.Entry> e=p.parse("<a href='/it/roms/ps2/101/Example.php'>Example &amp; demo</a>"
+            +"<a href='/roms/ps2/101/Other.php'>Duplicate</a><a href='https://evil.example/roms/ps2/102/Evil.php'>Bad</a>"
+            +"<a href='/roms/psp/102/Other.php'>Other system</a><script><a href='/roms/ps2/103/Hidden.php'>Hidden</a></script>");
+        check(e.size()==1&&e.get(0).id.equals("101")&&e.get(0).title.equals("Example & demo"));
+        try{p.parse("<html>challenge</html>");throw new AssertionError();}catch(IOException expected){}
+        String hash="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        check(AuthorizedRomDownload.validate("https://example.org/demo.iso",hash).equals("iso"));
+        for(String url:new String[]{"http://example.org/demo.iso","https://example.org/demo.exe","https://user@example.org/demo.chd"}){
+            try{AuthorizedRomDownload.validate(url,hash);throw new AssertionError();}catch(IOException expected){}
+        }
+        File f=Files.createTempFile("disc",".iso").toFile();
+        try{
+            try(RandomAccessFile r=new RandomAccessFile(f,"rw")){r.setLength(17*2048);r.seek(16*2048);r.write(new byte[]{1,67,68,48,48,49,1});}
+            AuthorizedRomDownload.verifyHeader(f,"iso");
+            try{AuthorizedRomDownload.verifyHeader(f,"chd");throw new AssertionError();}catch(IOException expected){}
+        }finally{f.delete();}
+        System.out.println("ROM catalog/authorized download fixture passed");
+    }
+}

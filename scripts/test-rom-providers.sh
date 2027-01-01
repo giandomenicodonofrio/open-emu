@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+pkg="$root/app/src/main/java/io/openemu/mobile"
+javac -d "$work" "$pkg/RomProvider.java" "$pkg/CoolRomProvider.java" "$pkg/AuthorizedRomDownload.java" "$root/tests/RomProviderSmoke.java"
+java -cp "$work" io.openemu.mobile.RomProviderSmoke

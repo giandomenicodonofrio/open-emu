@@ -288,7 +288,7 @@ public final class MainActivity extends Activity {
         add(root,section("Gameplay"),0);
         LinearLayout gameplay=card();add(gameplay,SettingsUi.row(this,"Controller settings","Physical controller mapping for retro systems",v->chooseControllerConsole()),0);add(root,gameplay,8);
         add(root,section("Storage"),0);
-        LinearLayout data=card();add(data,SettingsUi.row(this,"Backup & restore","Export or restore supported library data",v->showBackupMenu()),0);add(root,data,8);
+        LinearLayout data=card();add(data,SettingsUi.row(this,"Backup & restore","Export or restore supported library data",v->showBackupMenu()),6);add(data,SettingsUi.row(this,"ROM providers","Browse imported catalog metadata and acquire authorized images",v->startActivity(new Intent(this,RomCatalogActivity.class))),0);add(root,data,8);
         add(root,section("Diagnostics"),0);
         LinearLayout diagnostic=card();add(diagnostic,SettingsUi.row(this,"PSP diagnostics","View native startup and session information",v->showPspDiagnostics()),6);
         if(BuildConfig.EMBEDDED_PSP)add(diagnostic,SettingsUi.row(this,"Vulkan diagnostic","Test the device graphics driver",v->startActivity(new Intent(this,PspVulkanProbeActivity.class))),0);

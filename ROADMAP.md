@@ -118,3 +118,8 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] v0.14.7: audio and timing, v0.14.8: memory cards, v0.14.9: save states.
 - [ ] v0.14.10: graphics settings, v0.14.11: thermal/performance, v0.14.12: compatibility.
 - [ ] v0.14.13: audited eight-core APK and corresponding source.
+
+## ROM providers (parallel experimental track)
+- [ ] Provider interface and offline CoolROM PS2 snapshot metadata adapter implemented; actual listing unavailable, live scraping not verified or enabled.
+- [ ] Authorized HTTPS ISO/CHD acquisition, SHA-256, structural screening and export implemented; host fixtures and Android/device checks pending.
+- [ ] Future: authorized provider API/feeds, persistent catalog, download lifecycle, and integration with PS2 storage/import once the native core works.
