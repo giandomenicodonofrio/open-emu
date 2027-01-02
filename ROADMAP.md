@@ -195,3 +195,5 @@ Development policy: direct pushes to develop; main reserved for explicit release
 - [ ] v0.15.6 dual-core APK packaging: manual dual_ps2 CI option, Play! stripped ELF and SHA-256 APK gate, source/notice archives, versionCode 62 dual experimental distribution, existing eight-core default retained. Compile/device testing and full linked-license audit pending; quick states remain disabled.
 
 - [ ] v0.15.6 delivery increment: nine-core APK default on main (after explicit merge), manual eight-core diagnostic fallback, fail-fast Play! build before ARMSX2, strict packaged ABI/inventory/pin checks and synthetic regression coverage. Actual compilation, install, boot, license and device validation pending. Quick states remain disabled.
+
+- [ ] PS2 usability hotfix: library-first screen, visible working/status and import bytes, explicit empty-library import prompt, collapsible BIOS/diagnostics, direct game launch and copyable errors, automatic first player start. No claim of device boot success.

@@ -16,7 +16,7 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
     private Button start;
     private TextView status;
     private long token;
-    private boolean ready, running, hle;
+    private boolean ready, running, hle, resumed, autoStart=true;
     private int buttons,lx,ly,rx,ry;
     private int physicalButtons,hatButtons,triggerButtons,plx,ply,prx,pry,deviceId=-1;
     private Button quickSave,quickLoad;
@@ -115,6 +115,7 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
     }
     private void launch(){
         if(!ready||running||!video.getHolder().getSurface().isValid())return;
+        autoStart=false;
         running=true;token=SEQUENCE.incrementAndGet();
         final long session=token;final Surface surface=video.getHolder().getSurface();
         final android.content.Context app=getApplicationContext();
@@ -134,6 +135,9 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
                 if(isDestroyed()||token!=session)return;
                 running=false;token=0;resetInput();clearStateUi();
                 start.setText("Start");start.setEnabled(ready);status.setText(message);
+                if(message.startsWith("PS2 failed:")&&!isFinishing()&&resumed)new android.app.AlertDialog.Builder(this)
+                    .setTitle("PS2 launch failed").setMessage(message).setPositiveButton("OK",null)
+                    .setNeutralButton("Copy",(d,w)->{android.content.ClipboardManager c=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(c!=null)c.setPrimaryClip(android.content.ClipData.newPlainText("PS2 failure",message));}).show();
             });
         });
     }
@@ -231,10 +235,16 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
         if(!running)return;
         resetInput();clearStateUi();Ps2NativeProbe.stop(token);start.setEnabled(false);status.setText("Stopping PS2…");
     }
-    @Override public void surfaceCreated(SurfaceHolder holder){ready=true;if(!running)start.setEnabled(true);}
+    private void maybeStart(){
+        if(autoStart&&resumed&&ready&&!running&&video!=null&&video.getHolder().getSurface().isValid()){
+            autoStart=false;launch();
+        }
+    }
+    @Override protected void onResume(){super.onResume();resumed=true;maybeStart();}
+    @Override public void surfaceCreated(SurfaceHolder holder){ready=true;if(!running)start.setEnabled(true);maybeStart();}
     @Override public void surfaceChanged(SurfaceHolder holder,int format,int width,int height){}
     @Override public void surfaceDestroyed(SurfaceHolder holder){ready=false;stop();start.setEnabled(false);}
-    @Override protected void onPause(){super.onPause();stop();}
+    @Override protected void onPause(){resumed=false;super.onPause();stop();}
     @Override protected void onDestroy(){stop();stateHandler.removeCallbacksAndMessages(null);if(inputManager!=null)inputManager.unregisterInputDeviceListener(this);super.onDestroy();}
     private final class Stick extends View {
         private final boolean right;

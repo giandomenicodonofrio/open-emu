@@ -99,7 +99,7 @@ Java_io_openemu_mobile_Ps2NativeProbe_nativeInspectPlay(JNIEnv *env,jclass type,
     struct oe_ps2_core core={0};
     char report[512]="Play! attach failed";
     int status=oe_ps2_open_kind(&core,path,OE_PS2_PLAY,report,sizeof(report));
-    if(!status)snprintf(report,sizeof(report),"Play! ABI and identity verified: %s\nNo guest initialized; BIOS-free gameplay not yet enabled.",core.info.library_version);
+    if(!status)snprintf(report,sizeof(report),"Play! ABI and identity verified: %s\nIdentity check only; no game initialized.",core.info.library_version);
     oe_ps2_close(&core);
     (*env)->ReleaseStringUTFChars(env,library,path);
     if(status){

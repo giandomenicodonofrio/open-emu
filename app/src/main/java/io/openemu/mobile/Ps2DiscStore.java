@@ -18,7 +18,9 @@ final class Ps2DiscStore {
         if(n.endsWith(".chd"))return "chd";
         throw new IOException("Select an uncompressed ISO or CHD v5 image");
     }
-    File importDisc(InputStream in,String name,long expected)throws IOException {
+    interface Progress { void bytes(long count); }
+    File importDisc(InputStream in,String name,long expected)throws IOException { return importDisc(in,name,expected,null); }
+    File importDisc(InputStream in,String name,long expected,Progress progress)throws IOException {
         String ext=extension(name);
         long limit=AuthorizedRomDownload.LIMIT,reserve=AuthorizedRomDownload.RESERVE;
         if(in==null)throw new IOException("Cannot open disc");
@@ -29,7 +31,7 @@ final class Ps2DiscStore {
             MessageDigest digest;
             try{digest=MessageDigest.getInstance("SHA-256");}
             catch(NoSuchAlgorithmException e){throw new AssertionError(e);}
-            long count=0;
+            long count=0,lastReport=0;
             byte[] buffer=new byte[128*1024];
             try(FileOutputStream out=new FileOutputStream(tmp)){
                 int n;
@@ -38,8 +40,10 @@ final class Ps2DiscStore {
                     if(n==0)continue;
                     if(n>limit-count||root.getUsableSpace()<reserve+n)throw new IOException("Disc limit or storage reserve reached");
                     out.write(buffer,0,n);digest.update(buffer,0,n);count+=n;
+                    if(progress!=null&&count-lastReport>=16L*1024*1024){progress.bytes(count);lastReport=count;}
                 }
                 out.getFD().sync();
+                if(progress!=null)progress.bytes(count);
             }
             if(expected>=0&&count!=expected)throw new IOException("Disc size differs from provider metadata");
             AuthorizedRomDownload.verifyHeader(tmp,ext);
@@ -84,7 +88,7 @@ final class Ps2DiscStore {
         return f;
     }
     List<File> list()throws IOException {
-        File[] files=root.listFiles((d,n)->n.matches("[0-9a-f]{64}\\.(iso|chd)"));
+        File[] files=root.listFiles((d,n)->n.matches("[0-9a-f]{64}\\.(iso|chd)")&&new File(d,n).isFile());
         if(files==null)throw new IOException("Cannot list discs");
         Arrays.sort(files,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
         return Arrays.asList(files);
