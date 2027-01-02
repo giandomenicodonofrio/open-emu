@@ -24,12 +24,21 @@ final class PspLinks {
     boolean add(Uri uri,String name)throws IOException{
         if(!"content".equals(uri.getScheme()))throw new IOException("Select a file through Android's document picker");
         String id=key(uri);
+        if(PspFormat.extension(name).equals("iso"))IsoDiscIdentity.require(()->context.getContentResolver().openInputStream(uri),IsoDiscIdentity.Kind.PSP);
         if(prefs.contains("uri_"+id)&&hasGrant(uri))return false;
         try(InputStream in=context.getContentResolver().openInputStream(uri)){PspFormat.validate(name,in);}
         try{context.getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}
         catch(SecurityException e){throw new IOException("This storage provider does not allow persistent read access. Choose a local file.",e);}
         if(!prefs.edit().putString("uri_"+id,uri.toString()).putString("name_"+id,name).commit())throw new IOException("Cannot store PSP library entry");
         return true;
+    }
+    /** Only remove a previous external link AFTER the same URI has been copied
+     * successfully to the PS2 library. Never delete original/owned game bytes. */
+    boolean removeExternalMisclassification(Uri uri)throws IOException{
+        if(OwnedPspProvider.resolve(context,uri)!=null)return false;
+        Game game=find(key(uri));
+        if(game==null||!game.uri.equals(uri))return false;
+        remove(game);return true;
     }
     boolean addOwned(File source,String title)throws IOException{
         if(!UniversalRomDownload.stored(StorePlatform.PSP,source.getName())||!AuthorizedRomDownload.hash(source).equals(source.getName().substring(0,64)))throw new IOException("PSP download integrity mismatch");

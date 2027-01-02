@@ -163,6 +163,7 @@ public final class PspPlayerActivity extends Activity implements InputManager.In
                 if(total==0)throw new IOException("Empty game");
             }
             try(InputStream in=new FileInputStream(file)){PspFormat.validate(name,in);}
+            if(PspFormat.extension(name).equals("iso"))IsoDiscIdentity.require(()->new FileInputStream(file),IsoDiscIdentity.Kind.PSP);
             ok=true;return file;
         }finally{if(!ok)file.delete();}
     }

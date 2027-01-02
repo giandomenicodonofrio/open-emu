@@ -47,6 +47,7 @@ final class Ps2DiscStore {
             }
             if(expected>=0&&count!=expected)throw new IOException("Disc size differs from provider metadata");
             AuthorizedRomDownload.verifyHeader(tmp,ext);
+            if(ext.equals("iso"))IsoDiscIdentity.require(()->new FileInputStream(tmp),IsoDiscIdentity.Kind.PS2);
             StringBuilder id=new StringBuilder(64);
             for(byte b:digest.digest())id.append(String.format(Locale.ROOT,"%02x",b&255));
             File dest=new File(root,id+"."+ext);
@@ -65,6 +66,7 @@ final class Ps2DiscStore {
         String id=source.getName().substring(0,64),ext=extension(source.getName());
         if(!AuthorizedRomDownload.hash(source).equals(id))throw new IOException("Stored image integrity mismatch");
         AuthorizedRomDownload.verifyHeader(source,ext);
+        if(ext.equals("iso"))IsoDiscIdentity.require(()->new FileInputStream(source),IsoDiscIdentity.Kind.PS2);
         File dest=new File(root,source.getName());
         if(dest.exists()){
             if(!AuthorizedRomDownload.hash(dest).equals(id))throw new IOException("Existing library image integrity mismatch");
@@ -84,7 +86,8 @@ final class Ps2DiscStore {
         if(id==null||!id.matches("[0-9a-f]{64}\\.(iso|chd)"))throw new IOException("Invalid disc identifier");
         File f=new File(root,id);
         if(!f.isFile())throw new IOException("Disc not found");
-        AuthorizedRomDownload.verifyHeader(f,extension(id));
+        String ext=extension(id);AuthorizedRomDownload.verifyHeader(f,ext);
+        if(ext.equals("iso"))IsoDiscIdentity.require(()->new FileInputStream(f),IsoDiscIdentity.Kind.PS2);
         return f;
     }
     List<File> list()throws IOException {

@@ -1202,15 +1202,34 @@ public final class MainActivity extends Activity {
         importing=true;
         ProgressDialog progress=new ProgressDialog(this);progress.setTitle("Importing games");progress.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);progress.setMax(uris.size());progress.setCancelable(false);progress.show();
         new Thread(()->{
-            int added=0,duplicates=0,failed=0,processed=0;
+            int added=0,duplicates=0,failed=0,processed=0,ps2Imported=0,ps2Corrected=0;
             ArrayList<String> errors=new ArrayList<>();
             for(Uri uri:uris){
-                String name="Game file";
+                String name="Game file";long size=-1;
                 try{
-                    try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
-                        if(c!=null&&c.moveToFirst()&&!c.isNull(0))name=c.getString(0);
+                    try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE},null,null,null)){
+                        if(c!=null&&c.moveToFirst()){if(!c.isNull(0))name=c.getString(0);if(!c.isNull(1))size=c.getLong(1);}
                     }
-                    if(PspFormat.supported(name)){
+                    String ext=PspFormat.extension(name);
+                    IsoDiscIdentity.Kind iso=ext.equals("iso")?
+                        IsoDiscIdentity.detect(()->getContentResolver().openInputStream(uri)):IsoDiscIdentity.Kind.UNKNOWN;
+                    if(ext.equals("iso")&&iso==IsoDiscIdentity.Kind.UNKNOWN)
+                        throw new IOException("ISO console could not be identified. No PSP entry was created.");
+                    if(iso==IsoDiscIdentity.Kind.PS1)throw new IOException("PlayStation 1 games are not supported yet");
+                    if(iso==IsoDiscIdentity.Kind.PS2||ext.equals("chd")){
+                        if(!BuildConfig.DEBUG||!BuildConfig.EXPERIMENTAL_PS2||android.os.Build.VERSION.SDK_INT<28)
+                            throw new IOException("Install the PS2-enabled Android 9+ build");
+                        Ps2DiscStore discs=new Ps2DiscStore(Ps2NativeProbe.base(getApplicationContext()));
+                        int before=discs.list().size();
+                        try(InputStream in=getContentResolver().openInputStream(uri)){
+                            discs.importDisc(in,name,size,bytes->runOnUiThread(()->{
+                                if(!isDestroyed())progress.setMessage("Importing PlayStation 2 · "+(bytes/1048576)+" MiB");
+                            }));
+                        }
+                        if(discs.list().size()>before)added++;else duplicates++;
+                        ps2Imported++;
+                        if(psp.removeExternalMisclassification(uri))ps2Corrected++;
+                    }else if(PspFormat.supported(name)){
                         if(psp.add(uri,name))added++;else duplicates++;
                     }else try(InputStream in=getContentResolver().openInputStream(uri);StagedRom imported=StagedRom.read(in,name,new File(getFilesDir(),"import-staging"))){
                         ConsoleSystem target=imported.system;String id=hashFile(imported.file);
@@ -1225,14 +1244,19 @@ public final class MainActivity extends Activity {
                 }catch(Exception e){failed++;if(errors.size()<8)errors.add(name+": "+(e.getMessage()==null?"Import failed":e.getMessage()));}
                 final int done=++processed;runOnUiThread(()->{if(!isDestroyed())progress.setProgress(done);});
             }
-            final int a=added,d=duplicates,f=failed;
+            final int a=added,d=duplicates,f=failed,ps2Count=ps2Imported,corrected=ps2Corrected;
             runOnUiThread(()->{
                 if(isDestroyed())return;importing=false;progress.dismiss();
                 if(a>0||d>0)openLibrary(null,false);
                 String message=a+" imported · "+d+" already in library · "+f+" failed";
+                if(ps2Count>0)message+="\nPlayStation 2: "+ps2Count+" games ready in the PS2 library";
+                if(corrected>0)message+="\nCorrected "+corrected+" previous PSP links";
                 for(String error:errors)message+="\n\n"+error;
                 if(f>errors.size())message+="\n\n+"+(f-errors.size())+" more errors";
-                new AlertDialog.Builder(this).setTitle("Import complete").setMessage(message).setPositiveButton("OK",null).show();
+                AlertDialog.Builder complete=new AlertDialog.Builder(this).setTitle("Import complete").setMessage(message);
+                if(ps2Count>0)complete.setPositiveButton("Open PS2 library",(dialog,which)->openPs2Library()).setNegativeButton("Close",null);
+                else complete.setPositiveButton("OK",null);
+                complete.show();
             });
         },"rom-import").start();
     }

@@ -115,6 +115,8 @@ jobs:
           javac -d "$work" "$pkg/Ps2CoreManager.java" "$pkg/Ps2CorePreferences.java" "$pkg/PlayMemoryCards.java" tests/Ps2CoreManagerSmoke.java tests/PlayMemoryCardsSmoke.java
           java -cp "$work" io.openemu.mobile.Ps2CoreManagerSmoke
           java -cp "$work" io.openemu.mobile.PlayMemoryCardsSmoke
+      - name: ISO console identity and PS2 disc import regression tests
+        run: bash scripts/test-ps2-disc.sh
       - name: ROM store feed regression test
         run: bash scripts/test-rom-providers.sh
       - name: Control tuning regression test

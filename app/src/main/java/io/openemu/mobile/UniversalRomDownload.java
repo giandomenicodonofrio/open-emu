@@ -52,9 +52,10 @@ final class UniversalRomDownload {
     static void screen(StorePlatform p,File f,String ext)throws IOException{
         if(!accepts(p,ext)||!f.isFile()||f.length()<=0||f.length()>limit(p,ext))
             throw new IOException("Invalid or oversized "+p.label+" file");
-        if(p==StorePlatform.PS2){AuthorizedRomDownload.verifyHeader(f,ext);return;}
+        if(p==StorePlatform.PS2){AuthorizedRomDownload.verifyHeader(f,ext);if(ext.equals("iso"))IsoDiscIdentity.require(()->new FileInputStream(f),IsoDiscIdentity.Kind.PS2);return;}
         if(p==StorePlatform.PSP){
             try(InputStream in=new FileInputStream(f)){PspFormat.validate("game."+ext,in);}
+            if(ext.equals("iso"))IsoDiscIdentity.require(()->new FileInputStream(f),IsoDiscIdentity.Kind.PSP);
             return;
         }
         if(ext.equals("zip")){

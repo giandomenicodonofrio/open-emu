@@ -6,8 +6,8 @@ public final class Ps2DiscSmoke {
     public static void main(String[] args)throws Exception{
         File root=Files.createTempDirectory("ps2-disc").toFile();
         Ps2DiscStore store=new Ps2DiscStore(root);
-        byte[] iso=new byte[17*2048];
-        System.arraycopy(new byte[]{1,67,68,48,48,49,1},0,iso,16*2048,7);
+        byte[] iso=IsoDiscIdentitySmoke.fixture("PS2");
+        try{byte[] psp=IsoDiscIdentitySmoke.fixture("PSP");store.importDisc(new ByteArrayInputStream(psp),"Wrong.iso",psp.length);throw new AssertionError();}catch(IOException expected){}
         File f=store.importDisc(new ByteArrayInputStream(iso),"Demo.ISO",iso.length);
         check(store.resolve(f.getName()).equals(f)&&store.title(f).equals("Demo.ISO"));
         check(Ps2DiscStore.countExisting(f.getParentFile())==1);
