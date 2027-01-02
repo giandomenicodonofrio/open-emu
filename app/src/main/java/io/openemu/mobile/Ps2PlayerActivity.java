@@ -22,7 +22,23 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
     private Button quickSave,quickLoad;
     private android.hardware.input.InputManager inputManager;
     private final android.os.Handler stateHandler=new android.os.Handler(android.os.Looper.getMainLooper());
-    private boolean statePending;
+    private boolean statePending, stopping;
+    private long phaseSince;
+    private int lastPhase=-1;
+    private final Runnable phasePoll=new Runnable(){
+        @Override public void run(){
+            if(!running||!hle||isDestroyed())return;
+            int phase=Ps2NativeProbe.playPhase(token);
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(phase!=lastPhase){lastPhase=phase;phaseSince=now;}
+            String[] labels={"Waiting for PS2 worker","Loading Play! library","Creating GLES context","Initializing HLE VM","Loading game image","Initializing renderer","Waiting for first frame","Play! · Frame delivered","Closing Play! session"};
+            String label=phase>=0&&phase<labels.length?labels[phase]:"Play! · Unknown phase";
+            if(stopping)label="Stopping · "+label;
+            if(phase!=7&&now-phaseSince>=15000)label+=" · still waiting";
+            status.setText(label);
+            stateHandler.postDelayed(this,500);
+        }
+    };
     private final Runnable statePoll=new Runnable(){
         public void run(){
             if(!running||!statePending)return;
@@ -119,6 +135,8 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
         running=true;token=SEQUENCE.incrementAndGet();
         final long session=token;final Surface surface=video.getHolder().getSurface();
         final android.content.Context app=getApplicationContext();
+        stopping=false;lastPhase=-1;phaseSince=android.os.SystemClock.elapsedRealtime();
+        if(hle)stateHandler.postDelayed(phasePoll,500);
         resetInput();quickSave.setEnabled(!hle);quickLoad.setEnabled(!hle);start.setText("Stop");status.setText(hle?"Preparing Play! HLE (no BIOS)…":"Preparing BIOS, resources and game…");
         Ps2NativeProbe.WORKER.execute(()->{
             String result;
@@ -133,7 +151,7 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
             final String message=result;
             runOnUiThread(()->{
                 if(isDestroyed()||token!=session)return;
-                running=false;token=0;resetInput();clearStateUi();
+                running=false;stopping=false;stateHandler.removeCallbacks(phasePoll);token=0;resetInput();clearStateUi();
                 start.setText("Start");start.setEnabled(ready);status.setText(message);
                 if(message.startsWith("PS2 failed:")&&!isFinishing()&&resumed)new android.app.AlertDialog.Builder(this)
                     .setTitle("PS2 launch failed").setMessage(message).setPositiveButton("OK",null)
@@ -233,7 +251,7 @@ public final class Ps2PlayerActivity extends Activity implements SurfaceHolder.C
     }
     private void stop(){
         if(!running)return;
-        resetInput();clearStateUi();Ps2NativeProbe.stop(token);start.setEnabled(false);status.setText("Stopping PS2…");
+        stopping=true;resetInput();clearStateUi();Ps2NativeProbe.stop(token);start.setEnabled(false);status.setText("Stopping PS2…");
     }
     private void maybeStart(){
         if(autoStart&&resumed&&ready&&!running&&video!=null&&video.getHolder().getSurface().isValid()){

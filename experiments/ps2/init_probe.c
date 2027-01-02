@@ -44,6 +44,11 @@ static struct frontend fe;
 static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
 #ifdef __ANDROID__
 static atomic_uint_fast64_t stopped_token,active_token;
+static atomic_uint_fast64_t play_phase_token;
+static atomic_int play_phase;
+int oe_play_phase(uint64_t token){
+    return token&&atomic_load(&play_phase_token)==token?atomic_load(&play_phase):0;
+}
 /* 0 idle, 1 save pending, 2 load pending, 3 busy, 4 saved, 5 loaded, -1 failed.
  * No frontend thread calls the core while retro_run is active. */
 static atomic_int state_command;
@@ -404,6 +409,7 @@ static int run_play(const char *library,const char *private_root,const char *gam
         snprintf(result,size,"Expected private Play! directory, ISO/CHD and bounded boot budget");return 1;
     }
     if(pthread_mutex_trylock(&gate)){snprintf(result,size,"PS2 diagnostic already running");return 1;}
+    atomic_store(&play_phase,1);atomic_store(&play_phase_token,token);
     struct oe_ps2_core core={0};
     int status=1;
     const char *previous=getenv("EXTERNAL_STORAGE");
@@ -416,6 +422,7 @@ static int run_play(const char *library,const char *private_root,const char *gam
     if(setenv("EXTERNAL_STORAGE",private_root,1)){snprintf(result,size,"Cannot configure Play! storage");goto done_play;}
     changed=true;
     if(oe_ps2_open_kind(&core,library,OE_PS2_PLAY,result,size))goto done_play;
+    atomic_store(&play_phase,2);
     if(!oe_ps2_gl_open_play(window,result,size))goto done_play;
     fe.boot=true;fe.play_hle=true;fe.system=private_root;fe.save=private_root;fe.count=0;fe.audio_frames=0;
     atomic_store(&fe.shutdown,false);atomic_store(&fe.calls,0);atomic_store(&fe.rejected,0);
@@ -430,11 +437,14 @@ static int run_play(const char *library,const char *private_root,const char *gam
     core.retro_set_audio_sample_batch(audio_batch);
     core.retro_set_input_poll(poll);
     core.retro_set_input_state(input);
+    atomic_store(&play_phase,3);
     core.retro_init();initialized=true;
+    atomic_store(&play_phase,4);
     struct retro_game_info info={0};info.path=game;
     loaded=core.retro_load_game(&info);
     if(!loaded){snprintf(result,size,"Play! rejected disc");goto done_play;}
     if(!oe_ps2_gl_accepted()){snprintf(result,size,"Play! GLES 3.2 depth context not accepted");goto done_play;}
+    atomic_store(&play_phase,5);
     oe_ps2_gl_reset();
     core.retro_set_controller_port_device(0,RETRO_DEVICE_JOYPAD);
     struct retro_system_av_info av={0};
@@ -445,9 +455,11 @@ static int run_play(const char *library,const char *private_root,const char *gam
     int64_t period=(int64_t)(1000000000.0/av.timing.fps),deadline=play_now_ns();
     if(token&&deadline<0){snprintf(result,size,"Play! monotonic clock unavailable");goto done_play;}
     if(token&&!stopped(token)){audio_open(44100);started_audio=audio_stream!=NULL;}
+    atomic_store(&play_phase,6);
     while((token||(runs<budget&&oe_ps2_gl_frames()<3))&&!stopped(token)&&
           !atomic_load(&fe.shutdown)&&!oe_ps2_gl_failed()){
         core.retro_run();++runs;
+        if(oe_ps2_gl_frames())atomic_store(&play_phase,7);
         if(token&&runs>=600&&!oe_ps2_gl_frames())break;
         if(token)play_pace(&deadline,period,token);
     }
@@ -457,6 +469,7 @@ static int run_play(const char *library,const char *private_root,const char *gam
         stopped(token)?"STOPPED":status?"FAILED":"PASS",runs,frames,fe.audio_frames,audio_written,
         token?(started_audio?"44.1 kHz":"unavailable"):"discarded");
 done_play:
+    atomic_store(&play_phase,8);
     atomic_store(&active_token,0);atomic_store(&state_ready,false);
     audio_close();
     if(loaded){core.retro_unload_game();oe_ps2_gl_destroy();}
@@ -471,6 +484,7 @@ done_play:
         if(restored){snprintf(result,size,"Failed to restore storage environment; restart PS2 process");status=1;}
     }
     free(old);
+    atomic_store(&play_phase_token,0);
     pthread_mutex_unlock(&gate);
     return status;
 }

@@ -93,6 +93,11 @@ final class Ps2NativeProbe {
     static File base(Context context) throws IOException {
         return Ps2BiosStore.directory(new File(context.getFilesDir(), "ps2-diagnostic"));
     }
+    static int playPhase(long token){
+        if(token<=0)return 0;
+        try{return nativePlayPhase(token);}catch(LinkageError e){return 0;}
+    }
+    private static native int nativePlayPhase(long token);
     static void stop(long token) {
         if(token<=0)return;
         try{System.loadLibrary("openemu_ps2_probe_jni");nativeStop(token);}catch(LinkageError ignored){}

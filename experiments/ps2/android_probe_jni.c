@@ -161,3 +161,9 @@ done:
     }
     return (*env)->NewStringUTF(env,report);
 }
+
+JNIEXPORT jint JNICALL
+Java_io_openemu_mobile_Ps2NativeProbe_nativePlayPhase(JNIEnv *env,jclass type,jlong token){
+    (void)env;(void)type;
+    return token>0?oe_play_phase((uint64_t)token):0;
+}
