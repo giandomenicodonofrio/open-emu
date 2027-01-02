@@ -55,7 +55,7 @@ python3 "$root/scripts/verify-ps2-core.py" --readelf "$llvm/llvm-readelf" \
 cp "$src/License.txt" "$work/result/License.txt"
 cp "$work/submodules.txt" "$work/result/submodules.txt"
 printf '%s\n' "$PLAY_REV" > "$work/result/UPSTREAM_COMMIT.txt"
-python3 "$root/scripts/package-play-source.py" --source "$src" --output "$work/result" --revision "$PLAY_REV"
+python3 "$root/scripts/package-play-source.py" --source "$src" --output "$work/result" --revision "$PLAY_REV" --normalize-zlib
 python3 - "$work/result" "$PLAY_REV" "$PLAY_NDK_VERSION" "$PLAY_CMAKE_VERSION" "$PLAY_ANDROID_API" <<'PY'
 import hashlib
 import json

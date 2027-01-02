@@ -47,26 +47,46 @@ def main():
         init(sub)
         (sub / "LICENSE").write_text("fixture dependency")
         (sub / "dependency.c").write_text("int x;")
+        header = sub / "deps/zlib-1.3.1/zconf.h"
+        header.parent.mkdir(parents=True)
+        header.write_bytes(b"fixture zlib header\n")
         git(sub, "add", ".")
         git(sub, "commit", "-m", "dep")
         repo = root / "source"
         init(repo)
         (repo / "License.txt").write_text("fixture")
         (repo / "source.c").write_text("int main(void){return 0;}")
-        git(repo, "-c", "protocol.file.allow=always", "submodule", "add", str(sub), "deps/sub")
+        git(repo, "-c", "protocol.file.allow=always", "submodule", "add", str(sub), "deps/libchdr")
         git(repo, "add", ".")
         git(repo, "commit", "-m", "root")
         rev = git(repo, "rev-parse", "HEAD")
         result = root / "result"
-        assert source_gate.package(repo, result, rev) == (5, 2)
+        assert source_gate.package(repo, result, rev) == (6, 2)
         with tarfile.open(result / "Play-corresponding-source.tar.gz") as archive:
-            assert "Play/deps/sub/dependency.c" in archive.getnames()
+            assert "Play/deps/libchdr/dependency.c" in archive.getnames()
         with zipfile.ZipFile(result / "THIRD-PARTY-NOTICES.zip") as notices:
-            assert "deps/sub/LICENSE" in notices.namelist()
+            assert "deps/libchdr/LICENSE" in notices.namelist()
         rejects(lambda: source_gate.package(repo, result, "wrong"))
         (repo / "source.c").write_text("dirty")
         rejects(lambda: source_gate.package(repo, result, rev))
         git(repo, "checkout", "--", "source.c")
+
+        dep = repo / "deps/libchdr"
+        header = dep / "deps/zlib-1.3.1/zconf.h"
+        renamed = header.with_name("zconf.h.included")
+        header.rename(renamed)
+        rejects(lambda: source_gate.package(repo, result, rev))
+        assert source_gate.package(repo, result, rev, normalize_zlib=True) == (6, 2)
+        assert header.read_bytes() == b"fixture zlib header\n" and not renamed.exists()
+        header.rename(renamed)
+        renamed.write_bytes(b"tampered")
+        rejects(lambda: source_gate.package(repo, result, rev, normalize_zlib=True))
+        assert not header.exists()
+        renamed.write_bytes(b"fixture zlib header\n")
+        (dep / "dependency.c").write_text("unexpected edit")
+        rejects(lambda: source_gate.package(repo, result, rev, normalize_zlib=True))
+        git(dep, "checkout", "--", "dependency.c")
+        assert source_gate.package(repo, result, rev, normalize_zlib=True) == (6, 2)
 
         elf = bytearray(4096)
         elf[:5] = b"\x7fELF\x02"
