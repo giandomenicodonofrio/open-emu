@@ -18,7 +18,7 @@ public final class Ps2ProbeActivity extends Activity {
     private static final ExecutorService WORKER=Ps2NativeProbe.WORKER;
     private TextView report, firmware;
     private Button run, addBios, choose, remove, importDisc, playDisc, cards, inspectPlay, bootPlay, playHle, playAuto, corePreferences, playCards;
-    private TextView engineSummary;
+    private TextView engineSummary, engineDetails;
     private boolean biosReady;
     private TextView cardSummary;
     private boolean jobBusy, hasResumed;
@@ -36,9 +36,20 @@ public final class Ps2ProbeActivity extends Activity {
         root.setBackgroundColor(DesignTokens.BACKGROUND);
         int p=ProductUi.dp(this,DesignTokens.PAGE);
         root.setPadding(p,p,p,0);
-        root.addView(ProductUi.text(this,"PlayStation 2",DesignTokens.TITLE,DesignTokens.TEXT,true));
-        engineSummary=ProductUi.text(this,"Checking PS2 engines…",14,DesignTokens.SECONDARY,false);
-        root.addView(engineSummary);
+        LinearLayout toolbar=new LinearLayout(this);toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        Button back=ProductUi.button(this,"‹",v->finish());back.setContentDescription("Back");
+        toolbar.addView(back,new LinearLayout.LayoutParams(ProductUi.dp(this,48),ProductUi.dp(this,48)));
+        TextView heading=ProductUi.text(this,"PlayStation 2",26,DesignTokens.TEXT,true);
+        heading.setPadding(ProductUi.dp(this,12),0,0,0);
+        toolbar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));root.addView(toolbar);
+        LinearLayout hero=new LinearLayout(this);hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setPadding(ProductUi.dp(this,16),ProductUi.dp(this,14),ProductUi.dp(this,16),ProductUi.dp(this,14));
+        hero.setBackground(ProductUi.shape(this,DesignTokens.SURFACE,DesignTokens.CARD_RADIUS,true));
+        hero.addView(ProductUi.text(this,"YOUR PS2 COLLECTION",12,0xffc7b5ee,true));
+        engineSummary=ProductUi.text(this,"Checking availability…",16,DesignTokens.TEXT,true);
+        add(hero,engineSummary);
+        hero.addView(ProductUi.text(this,"Choose a game to start playing.",13,DesignTokens.SECONDARY,false));
+        add(root,hero);
         report=ProductUi.text(this,"Loading your PS2 library…",14,DesignTokens.TEXT,false);
         report.setMaxLines(4);
         report.setBackground(ProductUi.shape(this,DesignTokens.SURFACE,DesignTokens.CONTROL_RADIUS,true));
@@ -51,14 +62,14 @@ public final class Ps2ProbeActivity extends Activity {
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        importDisc=action(content,"Import game · ISO / CHD",v->pickDisc());
+        importDisc=action(content,"+ Add PS2 game",v->pickDisc());
         ProductUi.primary(importDisc);
         libraryCount=ProductUi.text(this,"Library",DesignTokens.HEADING,DesignTokens.TEXT,true);
         add(content,libraryCount);
         library=new LinearLayout(this);library.setOrientation(LinearLayout.VERTICAL);content.addView(library);
-        playAuto=action(content,"Browse all games",v->chooseManagedDisc(false));
-        corePreferences=action(content,"Game engine preferences",v->chooseManagedDisc(true));
-        playCards=action(content,"Play! memory cards",v->playCardMenu());
+        playAuto=action(content,"Browse all games",v->chooseManagedDisc(false));playAuto.setVisibility(View.GONE);
+        SettingsUi.section(content,"Game settings");
+        playCards=action(content,"Saved games & backups",v->playCardMenu());
         advancedToggle=action(content,"Advanced settings & diagnostics",v->{
             showAdvanced=!showAdvanced;
             advanced.setVisibility(showAdvanced?View.VISIBLE:View.GONE);
@@ -66,8 +77,12 @@ public final class Ps2ProbeActivity extends Activity {
         });
         advanced=new LinearLayout(this);advanced.setOrientation(LinearLayout.VERTICAL);
         advanced.setVisibility(View.GONE);content.addView(advanced);
+        engineDetails=ProductUi.text(this,"",13,DesignTokens.SECONDARY,false);add(advanced,engineDetails);
+        SettingsUi.section(advanced,"Emulator");
+        corePreferences=action(advanced,"Choose emulator per game",v->chooseManagedDisc(true));
         inspectPlay=action(advanced,"Inspect Play! core (no BIOS)",v->submit(()->Ps2NativeProbe.inspectPlay(getApplicationContext()),true));
         bootPlay=action(advanced,"Test Play! offscreen boot",v->choosePlayDisc());
+        SettingsUi.section(advanced,"Optional BIOS (ARMSX2 only)");
         firmware=ProductUi.text(this,"Loading BIOS inventory…",14,DesignTokens.SECONDARY,false);add(advanced,firmware);
         addBios=action(advanced,"Import BIOS for ARMSX2",v->{
             Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -77,10 +92,11 @@ public final class Ps2ProbeActivity extends Activity {
         remove=action(advanced,"Remove BIOS",v->chooseBios(true));
         playDisc=action(advanced,"Play once with ARMSX2",v->chooseDisc(false));
         playHle=action(advanced,"Play once with Play!",v->chooseDisc(true));
+        SettingsUi.section(advanced,"Memory cards & diagnostics");
         cardSummary=ProductUi.text(this,"",14,DesignTokens.SECONDARY,false);add(advanced,cardSummary);
         cards=action(advanced,"ARMSX2 memory cards",v->cardMenu());
         run=action(advanced,"ARMSX2 initialization probe",v->submit(()->Ps2NativeProbe.initialize(getApplicationContext()),true));
-        action(content,"Back",v->finish());
+        content.setPadding(0,0,0,ProductUi.dp(this,20));
         setContentView(root);
         submit(()->"Ready. Choose a game or import an ISO/CHD.");
     }
@@ -115,15 +131,41 @@ public final class Ps2ProbeActivity extends Activity {
     }
     private void renderLibrary(java.util.List<String> ids,java.util.List<String> labels,String error){
         library.removeAllViews();gameButtons.clear();
-        libraryCount.setText("Library · "+ids.size()+" games");
+        libraryCount.setText("Your games · "+ids.size());
+        playAuto.setVisibility(ids.size()>50?View.VISIBLE:View.GONE);
         if(error!=null){add(library,ProductUi.text(this,error,14,DesignTokens.DANGER,false));return;}
         if(ids.isEmpty()){
-            add(library,ProductUi.text(this,"No games imported. Add an ISO or CHD to begin.",15,DesignTokens.SECONDARY,false));return;
+            LinearLayout empty=new LinearLayout(this);empty.setOrientation(LinearLayout.VERTICAL);
+            empty.setGravity(android.view.Gravity.CENTER);empty.setPadding(ProductUi.dp(this,20),ProductUi.dp(this,22),ProductUi.dp(this,20),ProductUi.dp(this,22));
+            empty.setBackground(ProductUi.shape(this,DesignTokens.SURFACE,DesignTokens.CARD_RADIUS,true));
+            TextView mark=ProductUi.text(this,"PS2",26,0xffc7b5ee,true);mark.setGravity(android.view.Gravity.CENTER);
+            mark.setBackground(ProductUi.shape(this,DesignTokens.ELEVATED,12,false));empty.addView(mark,new LinearLayout.LayoutParams(ProductUi.dp(this,72),ProductUi.dp(this,72)));
+            TextView title=ProductUi.text(this,"Your library is empty",18,DesignTokens.TEXT,true);title.setGravity(android.view.Gravity.CENTER);add(empty,title);
+            TextView help=ProductUi.text(this,"Add a PlayStation 2 game file (ISO or CHD). A BIOS is not needed when using Play!.",14,DesignTokens.SECONDARY,false);
+            help.setGravity(android.view.Gravity.CENTER);add(empty,help);add(library,empty);return;
         }
         for(int i=0;i<Math.min(ids.size(),50);i++){
             final String id=ids.get(i);
-            Button button=action(library,labels.get(i)+"  ·  Play",v->resolveLaunch(id,null));
-            button.setAllCaps(false);gameButtons.add(button);
+            String raw=labels.get(i),title=raw.replaceFirst("(?i)[.](iso|chd)$","");
+            if(title.trim().isEmpty())title=raw;
+            final String gameTitle=title;
+            LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(ProductUi.dp(this,12),ProductUi.dp(this,12),ProductUi.dp(this,12),ProductUi.dp(this,12));
+            card.setBackground(ProductUi.shape(this,DesignTokens.SURFACE,DesignTokens.CARD_RADIUS,true));
+            LinearLayout row=new LinearLayout(this);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            TextView cover=ProductUi.text(this,"PS2",18,0xffc7b5ee,true);cover.setGravity(android.view.Gravity.CENTER);
+            cover.setBackground(ProductUi.shape(this,DesignTokens.ELEVATED,10,false));
+            row.addView(cover,new LinearLayout.LayoutParams(ProductUi.dp(this,60),ProductUi.dp(this,70)));
+            LinearLayout text=new LinearLayout(this);text.setOrientation(LinearLayout.VERTICAL);text.setPadding(ProductUi.dp(this,12),0,0,0);
+            TextView name=ProductUi.text(this,gameTitle,16,DesignTokens.TEXT,true);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);text.addView(name);
+            text.addView(ProductUi.text(this,"PlayStation 2 · "+(id.endsWith(".chd")?"CHD":"ISO"),13,DesignTokens.SECONDARY,false));
+            row.addView(text,new LinearLayout.LayoutParams(0,-2,1));card.addView(row);
+            LinearLayout actions=new LinearLayout(this);
+            Button play=ProductUi.button(this,"Play",v->resolveLaunch(id,null));ProductUi.primary(play);
+            play.setContentDescription("Play "+gameTitle);actions.addView(play,new LinearLayout.LayoutParams(0,ProductUi.dp(this,48),1));
+            Button settings=ProductUi.button(this,"Options",v->editPreference(id,gameTitle));
+            LinearLayout.LayoutParams opt=new LinearLayout.LayoutParams(ProductUi.dp(this,96),ProductUi.dp(this,48));opt.leftMargin=ProductUi.dp(this,8);actions.addView(settings,opt);
+            add(card,actions);add(library,card);gameButtons.add(play);gameButtons.add(settings);
         }
         if(ids.size()>50)add(library,ProductUi.text(this,"Showing 50 games. Browse all games to see the rest.",13,DesignTokens.SECONDARY,false));
     }
@@ -177,9 +219,11 @@ public final class Ps2ProbeActivity extends Activity {
             final boolean arms=Ps2NativeProbe.armsx2Bundled(getApplicationContext());
             runOnUiThread(()->{ if(alive()) { report.setText(result); firmware.setText(summary); cardSummary.setText(cardText); biosReady=ready;
                 Ps2CoreManager.Core automatic=Ps2CoreManager.select(Ps2CoreManager.Choice.AUTO,arms,ready,bundled);
-                engineSummary.setText("Automatic · "+(automatic==null?"no eligible engine":automatic.label)+
+                engineSummary.setText(automatic==Ps2CoreManager.Core.PLAY?"Play! · No BIOS needed":
+                    automatic==Ps2CoreManager.Core.ARMSX2?"ARMSX2 · BIOS ready":"Emulator unavailable");
+                engineDetails.setText("Automatic · "+(automatic==null?"no eligible engine":automatic.label)+
                     "\nARMSX2 · "+(!arms?"not bundled":ready?"BIOS ready":"BIOS required")+
-                    "\nPlay! · "+(bundled?"HLE experimental player and diagnostics":"not bundled"));
+                    "\nPlay! · "+(bundled?"Experimental player available":"not bundled"));
                 renderLibrary(ids,labels,listError);
                 busy(false);
                 if(details||result.startsWith("Failed:"))showMessage(result.startsWith("Failed:")?"Operation failed":"Diagnostic result",result);
@@ -405,11 +449,12 @@ public final class Ps2ProbeActivity extends Activity {
                     if(selected==null){report.setText(unavailable);showMessage("Engine unavailable",unavailable);return;}
                     Intent intent=new Intent(this,Ps2PlayerActivity.class);
                     intent.putExtra("disc",disc);intent.putExtra("core",selected.id);
-                    if(selected==Ps2CoreManager.Core.PLAY)new AlertDialog.Builder(this)
-                        .setTitle("Start experimental Play! session?")
-                        .setMessage("Selected engine: "+selected.label+"\nNo BIOS required. Compatibility, audio, input and safe teardown are not yet device-validated. Quick states are disabled.")
-                        .setPositiveButton("Start",(confirm,w)->{if(alive()&&!jobBusy)startActivity(intent);})
-                        .setNegativeButton("Cancel",null).show();
+                    if(selected==Ps2CoreManager.Core.PLAY&&!getPreferences(MODE_PRIVATE).getBoolean("play_warning_seen",false))
+                        new AlertDialog.Builder(this).setTitle("Play with Play!?")
+                            .setMessage("No BIOS is needed. This emulator is experimental; some games may not work. In-game memory card saves are separate from ARMSX2.")
+                            .setPositiveButton("Play",(confirm,w)->{if(alive()&&!jobBusy){
+                                getPreferences(MODE_PRIVATE).edit().putBoolean("play_warning_seen",true).apply();startActivity(intent);
+                            }}).setNegativeButton("Cancel",null).show();
                     else startActivity(intent);
                 });
             }catch(Exception e){runOnUiThread(()->{if(alive()){report.setText("Failed: "+e.getMessage());busy(false);showMessage("Operation failed",report.getText().toString());}});}
